@@ -5,12 +5,13 @@ mod metrics;
 mod migrations;
 mod ratelimit;
 mod storage;
+mod troops;
 
 use accounts::AccountStore;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        Path, Query, State,
+        DefaultBodyLimit, Path, Query, State,
     },
     http::{header, HeaderMap, StatusCode},
     response::{Html, IntoResponse},
@@ -25,6 +26,7 @@ use serde::Deserialize;
 use std::{sync::Arc, time::Duration};
 use storage::{FileStorage, PostgresStorage, Storage};
 use tokio::sync::broadcast;
+use troops::{CreateTroop, TroopStore};
 
 const MAX_WS_PAYLOAD_BYTES: usize = 4096;
 
@@ -36,6 +38,7 @@ struct AppState {
     metrics: Arc<Metrics>,
     admin_token: Arc<String>,
     geojson: Arc<String>,
+    troops: Arc<TroopStore>,
 }
 
 struct ConnectionGuard(Arc<Metrics>);
@@ -204,6 +207,8 @@ async fn main() {
 
     let admin_token =
         std::env::var("ADMIN_TOKEN").unwrap_or_else(|_| "dev-admin-token".to_string());
+    let troops_dir = std::env::var("TROOPS_DIR").unwrap_or_else(|_| "troops".to_string());
+    let troops = Arc::new(TroopStore::load(troops_dir).expect("falha ao carregar tropas"));
 
     let state = AppState {
         matches: Arc::clone(&manager),
@@ -212,6 +217,7 @@ async fn main() {
         metrics: Arc::clone(&metrics_collector),
         admin_token: Arc::new(admin_token),
         geojson: Arc::new(read_text("data/world.geojson")),
+        troops,
     };
 
     let app = build_router(state);
@@ -241,6 +247,9 @@ fn build_router(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/metrics", get(prometheus_metrics))
         .route("/world.geojson", get(geojson))
+        .route("/troops-admin", get(troops_admin))
+        .route("/troops/:id/:direction", get(troop_image))
+        .route("/api/troops", get(list_troops))
         .route("/api/auth/register", post(auth_register))
         .route("/api/auth/login", post(auth_login))
         .route("/api/auth/me", get(auth_me))
@@ -251,12 +260,38 @@ fn build_router(state: AppState) -> Router {
         .route("/api/matches/:id/replay", get(export_replay))
         .route("/api/admin/stats", get(admin_stats))
         .route("/api/admin/matches/:id/stop", post(admin_stop_match))
+        .route("/api/admin/troops", post(admin_create_troop))
         .route("/ws", get(ws_handler))
+        .layer(DefaultBodyLimit::max(48 * 1024 * 1024))
         .with_state(state)
 }
 
 async fn index() -> Html<&'static str> {
     Html(include_str!("../../client/index.html"))
+}
+
+async fn troops_admin() -> Html<&'static str> {
+    Html(include_str!("../../client/troops-admin.html"))
+}
+
+async fn list_troops(State(s): State<AppState>) -> impl IntoResponse {
+    Json(s.troops.list())
+}
+
+async fn troop_image(
+    Path((id, direction)): Path<(String, String)>,
+    State(s): State<AppState>,
+) -> impl IntoResponse {
+    match s.troops.image(&id, &direction) {
+        Ok((bytes, mime)) => {
+            (StatusCode::OK, [(header::CONTENT_TYPE, mime)], bytes).into_response()
+        }
+        Err(error) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": error })),
+        )
+            .into_response(),
+    }
 }
 
 async fn health(State(s): State<AppState>) -> impl IntoResponse {
@@ -408,6 +443,31 @@ async fn admin_stats(headers: HeaderMap, State(s): State<AppState>) -> impl Into
         })),
     )
         .into_response()
+}
+
+async fn admin_create_troop(
+    headers: HeaderMap,
+    State(s): State<AppState>,
+    Json(req): Json<CreateTroop>,
+) -> impl IntoResponse {
+    if !check_admin(&headers, &s.admin_token) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Acesso administrativo negado" })),
+        )
+            .into_response();
+    }
+    match s.troops.create(req) {
+        Ok(troop) => {
+            tracing::info!(troop_id = %troop.id, "tropa visual registrada");
+            (StatusCode::CREATED, Json(serde_json::json!(troop))).into_response()
+        }
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": error })),
+        )
+            .into_response(),
+    }
 }
 
 async fn admin_stop_match(

@@ -256,6 +256,7 @@
   .unit-badge.moving { border-style: dashed; }
   .unit-badge.retreating { border-color: var(--red); border-style: dashed; }
   .unit-badge svg { width: 20px; height: 20px; }
+  .unit-badge .troop-sprite { width: 26px; height: 26px; object-fit: contain; pointer-events: none; }
   .unit-hp {
     width: 28px;
     height: 5px;
@@ -692,6 +693,7 @@ let matchToken = sessionStorage.getItem('gw_token') || '';
 let accountToken = localStorage.getItem('gw_acc_token') || '';
 let accountProfile = null;
 let selUnit = null, selProv = null, retreatMode = false;
+let troopByCategory = {};
 
 const centroids = {};
 const markers = new Map();
@@ -733,6 +735,13 @@ async function init() {
   $('icoMoney').innerHTML = SPRITES.Money;
   $('icoMetal').innerHTML = SPRITES.Metal;
   $('icoOil').innerHTML = SPRITES.Oil;
+
+  try {
+    const troops = await api('/api/troops');
+    troopByCategory = Object.fromEntries(troops.map(t => [t.category, t]));
+  } catch (e) {
+    console.warn('Catálogo visual de tropas indisponível:', e);
+  }
 
   const geo = await (await fetch('/world.geojson')).json();
   geo.features.forEach(f => { centroids[f.properties.id] = [f.properties.cx, f.properties.cy]; });
@@ -1029,6 +1038,26 @@ function getUnitScale() {
   return Math.max(0.45, Math.min(1.15, 0.35 + z * 0.16));
 }
 
+const KIND_CATEGORY = { Infantry: 'infantry', Tank: 'tank', Artillery: 'artillery', Aircraft: 'aircraft', Navy: 'navy' };
+
+function unitDirection(unit) {
+  const next = unit.movement && unit.movement.path && unit.movement.path[0];
+  const from = centroids[unit.location], to = centroids[next];
+  if (!from || !to) return 'sul';
+  const dx = (to[0] - from[0]) * Math.cos(from[1] * Math.PI / 180);
+  const dy = to[1] - from[1];
+  const octant = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  return ({ 0: 'leste', 1: 'nordeste', 2: 'norte', 3: 'noroeste', 4: 'oeste', '-4': 'oeste', '-3': 'sudoeste', '-2': 'sul', '-1': 'sudeste' })[octant] || 'sul';
+}
+
+function unitVisual(unit) {
+  const troop = troopByCategory[KIND_CATEGORY[unit.kind]];
+  if (!troop) return SPRITES[unit.kind] || '';
+  const direction = unitDirection(unit);
+  const transform = troop.transforms && troop.transforms[direction] ? troop.transforms[direction] : 'none';
+  return `<img class="troop-sprite" style="transform:${transform}" src="/troops/${encodeURIComponent(troop.id)}/${direction}" alt="${troop.name}">`;
+}
+
 function updateUnitZoom() {
   const s = getUnitScale();
   $('map').style.setProperty('--u-scale', s.toFixed(3));
@@ -1080,10 +1109,11 @@ function renderUnits() {
         };
         markers.set(u.id, m);
       }
-      if (m.kind !== u.kind) {
-        m.badge.innerHTML = SPRITES[u.kind] || '';
+      const visualKey = `${u.kind}:${unitDirection(u)}`;
+      if (m.kind !== visualKey) {
+        m.badge.innerHTML = unitVisual(u);
         m.badge.appendChild(m.warn);
-        m.kind = u.kind;
+        m.kind = visualKey;
       }
       m.marker.setLngLat(c).setOffset([(i - (list.length - 1) / 2) * step, 0]);
       m.badge.style.background = colorOf(u.owner);

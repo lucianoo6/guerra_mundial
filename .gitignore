@@ -1,4 +1,7 @@
 /target/
+/.local/
+/rustup-init.exe
+/*.log
 data/cache/
 data/saves/
 backups/

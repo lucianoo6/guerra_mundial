@@ -6,6 +6,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY game-core ./game-core
 COPY server ./server
 COPY client ./client
+COPY troops ./troops
 
 RUN cargo build --release -p server --bin server --bin replay
 
@@ -22,6 +23,7 @@ WORKDIR /app
 COPY --from=builder /src/target/release/server /app/server
 COPY --from=builder /src/target/release/replay /app/replay
 COPY data/world.json data/world.geojson data/scenario.json data/config.json /app/data/
+COPY --from=builder /src/troops /app/troops
 
 RUN mkdir -p /app/data/saves && chown -R guerra:guerra /app
 
@@ -30,7 +32,8 @@ EXPOSE 3000
 
 ENV PORT=3000 \
     LOG_LEVEL=info \
-    SAVES_DIR=/app/data/saves
+    SAVES_DIR=/app/data/saves \
+    TROOPS_DIR=/app/troops
 
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
     CMD curl -fsS http://127.0.0.1:${PORT}/health || exit 1

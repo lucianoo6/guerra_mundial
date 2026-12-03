@@ -1,0 +1,218 @@
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::RwLock,
+};
+
+pub const DIRECTIONS: [&str; 8] = [
+    "norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste",
+];
+pub const BASE_DIRECTIONS: [&str; 5] = ["norte", "nordeste", "leste", "sudeste", "sul"];
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TroopManifest {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub images: BTreeMap<String, String>,
+    #[serde(default)]
+    pub transforms: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+pub struct CreateTroop {
+    pub name: String,
+    #[serde(default = "default_category")]
+    pub category: String,
+    pub images: BTreeMap<String, String>,
+}
+
+fn default_category() -> String {
+    "tank".into()
+}
+
+pub struct TroopStore {
+    root: PathBuf,
+    entries: RwLock<Vec<TroopManifest>>,
+}
+
+impl TroopStore {
+    pub fn load(root: impl Into<PathBuf>) -> Result<Self, String> {
+        let root = root.into();
+        fs::create_dir_all(&root).map_err(|e| format!("não foi possível criar troops: {e}"))?;
+        let registry = root.join("registry.json");
+        let entries = if registry.exists() {
+            serde_json::from_str(&fs::read_to_string(&registry).map_err(|e| e.to_string())?)
+                .map_err(|e| format!("registry.json inválido: {e}"))?
+        } else {
+            Vec::new()
+        };
+        Ok(Self {
+            root,
+            entries: RwLock::new(entries),
+        })
+    }
+
+    pub fn list(&self) -> Vec<TroopManifest> {
+        self.entries.read().expect("troop registry lock").clone()
+    }
+
+    pub fn image(&self, id: &str, direction: &str) -> Result<(Vec<u8>, &'static str), String> {
+        if !DIRECTIONS.contains(&direction) {
+            return Err("direção inválida".into());
+        }
+        let entries = self.entries.read().map_err(|_| "registro indisponível")?;
+        let troop = entries
+            .iter()
+            .find(|t| t.id == id)
+            .ok_or("tropa não encontrada")?;
+        let relative = troop.images.get(direction).ok_or("imagem não encontrada")?;
+        let path = safe_join(&self.root, relative)?;
+        let mime = mime_for_path(&path).ok_or("formato de imagem inválido")?;
+        fs::read(path)
+            .map(|bytes| (bytes, mime))
+            .map_err(|_| "imagem não encontrada".into())
+    }
+
+    pub fn create(&self, req: CreateTroop) -> Result<TroopManifest, String> {
+        let name = req.name.trim();
+        if name.len() < 2 || name.len() > 60 {
+            return Err("o nome deve ter entre 2 e 60 caracteres".into());
+        }
+        if req.images.len() != BASE_DIRECTIONS.len()
+            || BASE_DIRECTIONS.iter().any(|d| !req.images.contains_key(*d))
+        {
+            return Err(
+                "envie exatamente as cinco imagens-base: norte, nordeste, leste, sudeste e sul"
+                    .into(),
+            );
+        }
+        let id = slug(name);
+        if id.len() < 2 {
+            return Err("o nome precisa gerar um identificador válido".into());
+        }
+        let category = slug(&req.category);
+        if category.is_empty() {
+            return Err("categoria inválida".into());
+        }
+
+        let mut entries = self.entries.write().map_err(|_| "registro indisponível")?;
+        if entries.iter().any(|t| t.id == id) {
+            return Err("já existe uma tropa com esse nome".into());
+        }
+        let dir = self.root.join("custom").join(&id);
+        if dir.exists() {
+            return Err("a pasta dessa tropa já existe".into());
+        }
+        fs::create_dir_all(&dir).map_err(|e| format!("falha ao criar pasta: {e}"))?;
+
+        let mut paths = BTreeMap::new();
+        for direction in BASE_DIRECTIONS {
+            let data_url = req.images.get(direction).expect("direção validada");
+            let (extension, bytes) = decode_image(data_url)?;
+            if bytes.len() > 5 * 1024 * 1024 {
+                return Err(format!("{direction}: imagem excede 5 MB"));
+            }
+            let relative = format!("custom/{id}/{direction}.{extension}");
+            fs::write(self.root.join(&relative), bytes)
+                .map_err(|e| format!("falha ao salvar {direction}: {e}"))?;
+            paths.insert(direction.to_string(), relative);
+        }
+        let mirrored = [
+            ("noroeste", "nordeste", "scaleX(-1)"),
+            ("oeste", "leste", "scaleX(-1)"),
+            ("sudoeste", "sudeste", "scaleX(-1)"),
+        ];
+        let mut transforms = BTreeMap::new();
+        for (direction, source, transform) in mirrored {
+            paths.insert(
+                direction.to_string(),
+                paths.get(source).expect("imagem-base validada").clone(),
+            );
+            transforms.insert(direction.to_string(), transform.to_string());
+        }
+        let manifest = TroopManifest {
+            id,
+            name: name.to_string(),
+            category,
+            images: paths,
+            transforms,
+        };
+        entries.push(manifest.clone());
+        entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        let json = serde_json::to_string_pretty(&*entries).map_err(|e| e.to_string())?;
+        fs::write(self.root.join("registry.json"), format!("{json}\n"))
+            .map_err(|e| format!("falha ao salvar registro: {e}"))?;
+        Ok(manifest)
+    }
+}
+
+fn safe_join(root: &Path, relative: &str) -> Result<PathBuf, String> {
+    let rel = Path::new(relative);
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("caminho de imagem inválido".into());
+    }
+    Ok(root.join(rel))
+}
+
+fn decode_image(value: &str) -> Result<(&'static str, Vec<u8>), String> {
+    let (prefix, encoded) = value
+        .split_once(',')
+        .ok_or("imagem deve ser enviada como data URL")?;
+    let extension = match prefix {
+        "data:image/png;base64" => "png",
+        "data:image/jpeg;base64" => "jpg",
+        "data:image/webp;base64" => "webp",
+        _ => return Err("use imagens PNG, JPEG ou WebP".into()),
+    };
+    STANDARD
+        .decode(encoded)
+        .map(|b| (extension, b))
+        .map_err(|_| "imagem base64 inválida".into())
+}
+
+fn mime_for_path(path: &Path) -> Option<&'static str> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn slug(value: &str) -> String {
+    let mut out = String::new();
+    for c in value.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn slug_estavel() {
+        assert_eq!(slug("Leopard 2A4"), "leopard-2a4");
+    }
+    #[test]
+    fn bloqueia_traversal() {
+        assert!(safe_join(Path::new("troops"), "../senha").is_err());
+    }
+    #[test]
+    fn cinco_bases_cobrem_oito_direcoes() {
+        assert_eq!(BASE_DIRECTIONS.len(), 5);
+        assert_eq!(DIRECTIONS.len(), 8);
+    }
+}
