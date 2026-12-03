@@ -30,6 +30,14 @@ pub struct CreateTroop {
     pub images: BTreeMap<String, String>,
 }
 
+#[derive(Deserialize)]
+pub struct UpdateTroop {
+    pub name: String,
+    pub category: String,
+    #[serde(default)]
+    pub images: BTreeMap<String, String>,
+}
+
 fn default_category() -> String {
     "tank".into()
 }
@@ -121,13 +129,8 @@ impl TroopStore {
                 .map_err(|e| format!("falha ao salvar {direction}: {e}"))?;
             paths.insert(direction.to_string(), relative);
         }
-        let mirrored = [
-            ("noroeste", "nordeste", "scaleX(-1)"),
-            ("oeste", "leste", "scaleX(-1)"),
-            ("sudoeste", "sudeste", "scaleX(-1)"),
-        ];
         let mut transforms = BTreeMap::new();
-        for (direction, source, transform) in mirrored {
+        for (direction, source, transform) in mirrored_directions() {
             paths.insert(
                 direction.to_string(),
                 paths.get(source).expect("imagem-base validada").clone(),
@@ -148,6 +151,80 @@ impl TroopStore {
             .map_err(|e| format!("falha ao salvar registro: {e}"))?;
         Ok(manifest)
     }
+
+    pub fn update(&self, id: &str, req: UpdateTroop) -> Result<TroopManifest, String> {
+        let name = req.name.trim();
+        if name.len() < 2 || name.len() > 60 {
+            return Err("o nome deve ter entre 2 e 60 caracteres".into());
+        }
+        if req
+            .images
+            .keys()
+            .any(|direction| !BASE_DIRECTIONS.contains(&direction.as_str()))
+        {
+            return Err("só é possível substituir as cinco imagens-base".into());
+        }
+        let category = slug(&req.category);
+        if category.is_empty() {
+            return Err("categoria inválida".into());
+        }
+
+        let mut entries = self.entries.write().map_err(|_| "registro indisponível")?;
+        let index = entries
+            .iter()
+            .position(|troop| troop.id == id)
+            .ok_or("tropa não encontrada")?;
+        if entries
+            .iter()
+            .enumerate()
+            .any(|(i, troop)| i != index && troop.name.eq_ignore_ascii_case(name))
+        {
+            return Err("já existe uma tropa com esse nome".into());
+        }
+
+        let mut troop = entries[index].clone();
+        let dir = self.root.join("custom").join(id);
+        fs::create_dir_all(&dir).map_err(|e| format!("falha ao criar pasta: {e}"))?;
+        for (direction, data_url) in req.images {
+            let (extension, bytes) = decode_image(&data_url)?;
+            if bytes.len() > 5 * 1024 * 1024 {
+                return Err(format!("{direction}: imagem excede 5 MB"));
+            }
+            let relative = format!("custom/{id}/{direction}.{extension}");
+            fs::write(self.root.join(&relative), bytes)
+                .map_err(|e| format!("falha ao salvar {direction}: {e}"))?;
+            troop.images.insert(direction, relative);
+        }
+        for (direction, source, transform) in mirrored_directions() {
+            troop.images.insert(
+                direction.to_string(),
+                troop
+                    .images
+                    .get(source)
+                    .ok_or("registro sem uma imagem-base obrigatória")?
+                    .clone(),
+            );
+            troop
+                .transforms
+                .insert(direction.to_string(), transform.to_string());
+        }
+        troop.name = name.to_string();
+        troop.category = category;
+        entries[index] = troop.clone();
+        entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        let json = serde_json::to_string_pretty(&*entries).map_err(|e| e.to_string())?;
+        fs::write(self.root.join("registry.json"), format!("{json}\n"))
+            .map_err(|e| format!("falha ao salvar registro: {e}"))?;
+        Ok(troop)
+    }
+}
+
+fn mirrored_directions() -> [(&'static str, &'static str, &'static str); 3] {
+    [
+        ("noroeste", "nordeste", "scaleX(-1)"),
+        ("oeste", "leste", "scaleX(-1)"),
+        ("sudoeste", "sudeste", "scaleX(-1)"),
+    ]
 }
 
 fn safe_join(root: &Path, relative: &str) -> Result<PathBuf, String> {

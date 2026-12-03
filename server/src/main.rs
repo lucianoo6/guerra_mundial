@@ -15,7 +15,7 @@ use axum::{
     },
     http::{header, HeaderMap, StatusCode},
     response::{Html, IntoResponse},
-    routing::{get, post},
+    routing::{get, post, put},
     Json, Router,
 };
 use game_core::{Command, GameConfig, PlayerId, Scenario, StateDelta, World};
@@ -26,7 +26,7 @@ use serde::Deserialize;
 use std::{sync::Arc, time::Duration};
 use storage::{FileStorage, PostgresStorage, Storage};
 use tokio::sync::broadcast;
-use troops::{CreateTroop, TroopStore};
+use troops::{CreateTroop, TroopStore, UpdateTroop};
 
 const MAX_WS_PAYLOAD_BYTES: usize = 4096;
 
@@ -261,6 +261,7 @@ fn build_router(state: AppState) -> Router {
         .route("/api/admin/stats", get(admin_stats))
         .route("/api/admin/matches/:id/stop", post(admin_stop_match))
         .route("/api/admin/troops", post(admin_create_troop))
+        .route("/api/admin/troops/:id", put(admin_update_troop))
         .route("/ws", get(ws_handler))
         .layer(DefaultBodyLimit::max(48 * 1024 * 1024))
         .with_state(state)
@@ -462,6 +463,37 @@ async fn admin_create_troop(
             tracing::info!(troop_id = %troop.id, "tropa visual registrada");
             (StatusCode::CREATED, Json(serde_json::json!(troop))).into_response()
         }
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": error })),
+        )
+            .into_response(),
+    }
+}
+
+async fn admin_update_troop(
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    State(s): State<AppState>,
+    Json(req): Json<UpdateTroop>,
+) -> impl IntoResponse {
+    if !check_admin(&headers, &s.admin_token) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Acesso administrativo negado" })),
+        )
+            .into_response();
+    }
+    match s.troops.update(&id, req) {
+        Ok(troop) => {
+            tracing::info!(troop_id = %troop.id, "tropa visual atualizada");
+            (StatusCode::OK, Json(serde_json::json!(troop))).into_response()
+        }
+        Err(error) if error == "tropa não encontrada" => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": error })),
+        )
+            .into_response(),
         Err(error) => (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": error })),
