@@ -366,15 +366,47 @@ def main():
                          "coordinates": simplify_polygons(it["polys"], args.simplify, args.min_area)},
         })
 
+    # Fronteiras nacionais (linhas) e centróides de países para bordas grossas e rótulos
+    country_features = []
+    seen_countries = set()
+    for f in raw0["features"]:
+        p = f.get("properties", {})
+        iso = prop(p, "ADM0_A3", "adm0_a3", "ISO_A3", "iso_a3")
+        name = prop(p, "NAME", "name", "ADMIN", "admin")
+        if not iso or not name or iso == "ATA" or not f.get("geometry") or iso in seen_countries:
+            continue
+        it = make_item(f, iso, name, iso)
+        if not it:
+            continue
+        seen_countries.add(iso)
+        simp = simplify_polygons(it["polys"], args.simplify, args.min_area)
+        lines = [ring for pg in simp for ring in pg]
+        country_features.append({
+            "type": "Feature",
+            "properties": {
+                "iso": iso,
+                "name": name,
+                "cx": round(it["cx"], 3),
+                "cy": round(it["cy"], 3),
+                "area": round(it["area"], 3),
+            },
+            "geometry": {
+                "type": "MultiLineString",
+                "coordinates": lines,
+            },
+        })
+
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "world.json").write_text(json.dumps({"provinces": provinces}, ensure_ascii=False), encoding="utf-8")
     geo_text = json.dumps({"type": "FeatureCollection", "features": features}, ensure_ascii=False, separators=(",", ":"))
     (out / "world.geojson").write_text(geo_text, encoding="utf-8")
+    countries_text = json.dumps({"type": "FeatureCollection", "features": country_features}, ensure_ascii=False, separators=(",", ":"))
+    (out / "countries.geojson").write_text(countries_text, encoding="utf-8")
     total = sum(len(v) for v in adj.values()) // 2
     print(f"{len(items)} províncias ({len(split_done)} países divididos) | "
           f"{land_edges} fronteiras terrestres | {total - land_edges} ligações marítimas")
-    print(f"world.geojson: {len(geo_text) / 1e6:.1f} MB")
+    print(f"world.geojson: {len(geo_text) / 1e6:.1f} MB | countries.geojson: {len(countries_text) / 1e6:.1f} MB ({len(country_features)} países)")
     print("Ilhas ligadas por mar:", ", ".join(by_id[i]["iso"] for i in islands) or "nenhuma")
     print("Gravado em", out.resolve())
 

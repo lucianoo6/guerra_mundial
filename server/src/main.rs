@@ -36,6 +36,7 @@ struct AppState {
     metrics: Arc<Metrics>,
     admin_token: Arc<String>,
     geojson: Arc<String>,
+    countries_geojson: Arc<String>,
 }
 
 struct ConnectionGuard(Arc<Metrics>);
@@ -205,6 +206,9 @@ async fn main() {
     let admin_token =
         std::env::var("ADMIN_TOKEN").unwrap_or_else(|_| "dev-admin-token".to_string());
 
+    let countries_geojson = std::fs::read_to_string("data/countries.geojson")
+        .unwrap_or_else(|_| r#"{"type":"FeatureCollection","features":[]}"#.to_string());
+
     let state = AppState {
         matches: Arc::clone(&manager),
         storage: Arc::clone(&storage),
@@ -212,6 +216,7 @@ async fn main() {
         metrics: Arc::clone(&metrics_collector),
         admin_token: Arc::new(admin_token),
         geojson: Arc::new(read_text("data/world.geojson")),
+        countries_geojson: Arc::new(countries_geojson),
     };
 
     let app = build_router(state);
@@ -241,6 +246,7 @@ fn build_router(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/metrics", get(prometheus_metrics))
         .route("/world.geojson", get(geojson))
+        .route("/countries.geojson", get(countries_geojson))
         .route("/api/auth/register", post(auth_register))
         .route("/api/auth/login", post(auth_login))
         .route("/api/auth/me", get(auth_me))
@@ -286,6 +292,13 @@ async fn geojson(State(s): State<AppState>) -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "application/geo+json")],
         s.geojson.as_ref().clone(),
+    )
+}
+
+async fn countries_geojson(State(s): State<AppState>) -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "application/geo+json")],
+        s.countries_geojson.as_ref().clone(),
     )
 }
 

@@ -3,128 +3,168 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GUERRA MUNDIAL // COMANDO TÁTICO</title>
+<title>Guerra Mundial — Comando Estratégico</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
   :root {
-    --bg: #0e140e;
-    --panel: #1b2419;
-    --panel-dark: #131a12;
-    --panel-hi: #2b3826;
-    --border: #5a6948;
-    --border-hi: #94a674;
-    --border-lo: #0a0f0a;
-    --text: #e2e8c8;
-    --muted: #8c9977;
-    --gold: #f0c028;
-    --green: #4ade80;
-    --red: #e04638;
-    --cyan: #38bdf8;
-    --font-pixel: 'Press Start 2P', 'Courier New', monospace;
-    --font-term: 'VT323', 'Consolas', 'Courier New', monospace;
+    --bg: #080e16;
+    --surface: #101824;
+    --surface-2: #162130;
+    --surface-3: #1d2b3e;
+    --border: #253549;
+    --border-hi: #3a506b;
+    --text: #e2e8f0;
+    --muted: #8ea0b5;
+    --accent: #38bdf8;
+    --gold: #f59e0b;
+    --green: #22c55e;
+    --red: #ef4444;
+    --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   }
-  * { box-sizing: border-box; border-radius: 0 !important; image-rendering: pixelated; }
-  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-term); font-size: 18px; letter-spacing: 0.03em; }
-  body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background: repeating-linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0.08) 0px,
-      rgba(0, 0, 0, 0.08) 1px,
-      transparent 1px,
-      transparent 3px
-    );
-    z-index: 9999;
-  }
-
-  .px-box {
-    background: var(--panel);
-    border: 2px solid var(--border);
-    box-shadow: inset 2px 2px 0 var(--panel-hi), inset -2px -2px 0 var(--border-lo), 2px 2px 0 #050805;
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
   }
 
   header {
     display: flex;
     gap: 10px;
     align-items: center;
-    padding: 8px 12px;
-    background: var(--panel);
-    border-bottom: 3px solid var(--border);
-    box-shadow: inset 0 -2px 0 var(--border-lo);
+    padding: 8px 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
     flex-wrap: wrap;
+    min-height: 52px;
   }
   .brand {
-    font-family: var(--font-pixel);
-    font-size: 12px;
-    color: var(--gold);
-    text-shadow: 2px 2px 0 #000;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #f8fafc;
+    margin-right: 6px;
+  }
+  .brand-emblem {
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+  }
+  .status-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--red);
     margin-right: 4px;
   }
-  .led {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    border: 2px solid #000;
-    background: var(--red);
-    vertical-align: middle;
+  .status-dot.on {
+    background: var(--green);
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
   }
-  .led.on { background: var(--green); box-shadow: 0 0 6px var(--green); }
 
   select, input, button {
-    font-family: var(--font-term);
-    font-size: 17px;
-    padding: 4px 8px;
-    background: var(--panel-dark);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    padding: 5px 9px;
+    background: var(--surface-2);
     color: var(--text);
-    border: 2px solid var(--border);
-    box-shadow: inset 1px 1px 0 #000;
+    border: 1px solid var(--border);
+    border-radius: 4px;
     outline: none;
+    transition: border-color 0.15s, background-color 0.15s;
   }
+  select:focus, input:focus { border-color: var(--accent); }
   button {
     cursor: pointer;
-    background: #273522;
-    box-shadow: inset 2px 2px 0 #3f5237, inset -2px -2px 0 #11180f, 2px 2px 0 #050805;
-    text-transform: uppercase;
-    font-weight: bold;
-    letter-spacing: 0.05em;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    background: var(--surface-3);
   }
-  button:hover { background: #34472d; border-color: var(--border-hi); color: #fff; }
-  button:active { transform: translate(1px, 1px); box-shadow: inset 2px 2px 0 #11180f; }
-  button.gold { background: #59440c; border-color: var(--gold); color: var(--gold); }
-  button.gold:hover { background: #735811; }
-  button.danger { background: #4a1915; border-color: var(--red); color: #ffb4ac; }
-  button.danger:hover { background: #66221c; }
-  button.active-mode { background: #7a261d; border-color: var(--gold); color: var(--gold); }
-  button.sm { font-size: 15px; padding: 2px 6px; }
+  button:hover:not(:disabled) { background: #26384f; border-color: var(--border-hi); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: #0369a1; border-color: #0284c7; color: #f8fafc; }
+  button.primary:hover:not(:disabled) { background: #0284c7; }
+  button.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+  button.danger:hover:not(:disabled) { background: #991b1b; }
+  button.active-mode { background: #b45309; border-color: var(--gold); color: #fff; }
+  button.sm { font-size: 11.5px; padding: 3px 8px; }
+
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
   main {
     display: grid;
-    grid-template-columns: 1fr 340px;
+    grid-template-columns: 1fr 348px;
     gap: 10px;
     padding: 10px;
-    height: calc(100vh - 58px);
+    height: calc(100vh - 52px);
   }
-  @media (max-width: 900px) {
+  @media (max-width: 960px) {
     main { grid-template-columns: 1fr; height: auto; }
-    #mapWrap { height: 55vh; }
+    #mapWrap { height: 58vh; }
   }
 
   #mapWrap {
     position: relative;
-    border: 3px solid var(--border);
-    box-shadow: inset 0 0 0 2px #000, 3px 3px 0 #050805;
-    background: #0a151c;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #0a1521;
     overflow: hidden;
   }
   #map { width: 100%; height: 100%; }
+
+  #labelLayer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 4;
+  }
+  .map-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .map-label.country {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(226, 232, 240, 0.78);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 8px rgba(5, 10, 18, 0.9);
+  }
+  .map-label.country.owned {
+    color: #f8fafc;
+    font-size: 11.5px;
+  }
+  .map-label.province {
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: rgba(203, 213, 225, 0.72);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  }
+  .nation-emblem { width: 14px; height: 14px; flex-shrink: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9)); }
 
   #victoryBanner {
     display: none;
@@ -133,14 +173,16 @@
     left: 50%;
     transform: translateX(-50%);
     z-index: 20;
-    padding: 10px 18px;
-    background: #3d2e08;
-    border: 3px solid var(--gold);
-    box-shadow: 4px 4px 0 #000;
-    font-family: var(--font-pixel);
-    font-size: 12px;
+    padding: 10px 20px;
+    background: rgba(16, 24, 36, 0.96);
+    border: 1px solid var(--gold);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.08em;
     color: var(--gold);
-    text-align: center;
+    text-transform: uppercase;
   }
   #mapHud {
     position: absolute;
@@ -148,10 +190,13 @@
     left: 10px;
     max-width: calc(100% - 20px);
     z-index: 10;
-    background: rgba(15, 22, 14, 0.92);
-    border: 2px solid var(--border);
-    padding: 4px 8px;
-    font-size: 16px;
+    background: rgba(12, 19, 29, 0.9);
+    backdrop-filter: blur(4px);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 5px 10px;
+    font-size: 12px;
+    color: #cbd5e1;
     pointer-events: none;
   }
   #terrainLegend {
@@ -159,15 +204,19 @@
     top: 10px;
     right: 10px;
     z-index: 10;
-    padding: 6px 8px;
+    padding: 7px 10px;
     display: grid;
     grid-template-columns: repeat(2, auto);
-    gap: 4px 10px;
-    font-size: 14px;
-    background: rgba(21, 30, 19, 0.93);
+    gap: 5px 12px;
+    font-size: 11px;
+    color: #cbd5e1;
+    background: rgba(12, 19, 29, 0.88);
+    backdrop-filter: blur(4px);
+    border: 1px solid var(--border);
+    border-radius: 5px;
   }
-  .leg-item { display: flex; align-items: center; gap: 5px; }
-  .leg-swatch { width: 16px; height: 16px; border: 1px solid #000; image-rendering: pixelated; flex-shrink: 0; }
+  .leg-item { display: flex; align-items: center; gap: 6px; }
+  .leg-swatch { width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.22); flex-shrink: 0; }
 
   aside {
     display: flex;
@@ -177,36 +226,44 @@
     padding-right: 2px;
   }
   section.card {
-    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
   }
   h3 {
-    margin: 0 0 6px;
-    font-family: var(--font-pixel);
-    font-size: 9px;
-    color: var(--gold);
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
     letter-spacing: 0.08em;
-    border-bottom: 2px solid var(--border);
-    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 5px;
     display: flex;
     justify-content: space-between;
     align-items: center;
   }
-  .muted { color: var(--muted); }
+
   .res-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
   }
   .res-item {
-    background: var(--panel-dark);
-    border: 2px solid var(--border);
-    padding: 4px 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 19px;
-    font-weight: bold;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
   }
+  .res-ico { width: 16px; height: 16px; flex-shrink: 0; }
+
   .prod-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -215,103 +272,170 @@
   .prod-btn {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     text-align: left;
-    padding: 5px 6px;
-    font-size: 15px;
+    padding: 6px 8px;
+    background: var(--surface-2);
   }
-  .prod-btn .cost { display: block; font-size: 13px; color: var(--muted); font-weight: normal; }
-  .px-icon { width: 20px; height: 20px; flex-shrink: 0; image-rendering: pixelated; }
+  .prod-btn:hover { background: var(--surface-3); }
+  .prod-btn .u-name { display: block; font-size: 12px; font-weight: 600; color: #f1f5f9; }
+  .prod-btn .cost { display: block; font-size: 10.5px; color: var(--muted); font-family: var(--font-mono); font-weight: 400; white-space: nowrap; }
+  .sym-icon { width: 24px; height: 18px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .sym-icon svg { width: 24px; height: 18px; }
 
-  .unit-marker {
+  .roster { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .roster-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 7px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11.5px;
+  }
+  .roster-item:hover { border-color: var(--border-hi); }
+  .roster-item.selected { border-color: var(--gold); background: rgba(245, 158, 11, 0.12); }
+
+  /* Marcadores de exército (simbologia militar SVG + formas distintas por facção para daltonismo) */
+  .army-marker {
     position: absolute;
     top: 0;
     left: 0;
-    width: 30px;
-    height: 34px;
+    width: 38px;
+    height: 36px;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     user-select: none;
+    z-index: 6;
   }
-  .unit-inner {
+  .army-inner {
     display: flex;
     flex-direction: column;
     align-items: center;
     transform: scale(var(--u-scale, 1));
     transform-origin: center center;
   }
-  .unit-badge {
-    width: 28px;
-    height: 28px;
-    border: 2px solid #090d09;
-    box-shadow: 2px 2px 0 rgba(0,0,0,0.85);
+  .army-badge {
+    width: 34px;
+    height: 24px;
+    border: 1.8px solid #0b121b;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
+    color: #ffffff;
   }
-  .unit-badge.selected { border-color: var(--gold); box-shadow: 0 0 0 2px #000, 0 0 8px var(--gold); }
-  .unit-badge.moving { border-style: dashed; }
-  .unit-badge.retreating { border-color: var(--red); border-style: dashed; }
-  .unit-badge svg { width: 20px; height: 20px; }
-  .unit-hp {
-    width: 28px;
-    height: 5px;
-    background: #111;
-    border: 1px solid #000;
-    margin-top: 1px;
+  .army-badge.shape-rect { border-radius: 3px; }
+  .army-badge.shape-oct { clip-path: polygon(16% 0%, 84% 0%, 100% 24%, 100% 76%, 84% 100%, 16% 100%, 0% 76%, 0% 24%); }
+  .army-badge.shape-shield { border-radius: 3px 3px 11px 11px; }
+  .army-badge.shape-hex { clip-path: polygon(14% 0%, 86% 0%, 100% 50%, 86% 100%, 14% 100%, 0% 50%); }
+
+  .army-badge.selected {
+    outline: 2px solid var(--gold);
+    outline-offset: 1px;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.85);
   }
-  .unit-hp-fill { height: 100%; background: var(--green); }
-  .unit-warn {
+  .army-badge.combat {
+    outline: 2px solid #f87171;
+    outline-offset: 1px;
+  }
+  .army-badge svg { width: 22px; height: 16px; }
+  .army-count {
     position: absolute;
     top: -6px;
     right: -6px;
-    background: var(--red);
-    color: #fff;
-    border: 1px solid #000;
-    font-family: var(--font-pixel);
-    font-size: 7px;
-    padding: 1px 2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 9px;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
+  .army-state {
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #0f172a;
+    border: 1px solid #94a3b8;
+    color: #f8fafc;
+    font-size: 9px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .army-state.warn { background: #b91c1c; border-color: #fca5a5; }
+  .army-state.move { background: #0369a1; border-color: #7dd3fc; }
+  .army-state.retreat { background: #b45309; border-color: #fde68a; }
+  .army-state.fight { background: #991b1b; border-color: #f87171; }
+  .army-hp {
+    width: 32px;
+    height: 4px;
+    background: rgba(10, 15, 24, 0.9);
+    border: 1px solid rgba(0, 0, 0, 0.85);
+    border-radius: 2px;
+    margin-top: 2px;
+    overflow: hidden;
+  }
+  .army-hp-fill { height: 100%; background: var(--green); }
 
   .dip-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    padding: 4px 0;
-    border-bottom: 1px dashed #2e3b29;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(37, 53, 73, 0.65);
   }
-  .tag {
-    font-family: var(--font-pixel);
-    font-size: 7px;
-    padding: 2px 4px;
-    border: 1px solid #000;
+  .dip-row:last-child { border-bottom: none; }
+  .pill {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 6px;
+    border-radius: 999px;
+    text-transform: uppercase;
   }
-  .tag.ally { background: #14532d; color: var(--green); }
-  .tag.war { background: #5c1914; color: #fca5a5; }
-  .tag.prop { background: #59440c; color: var(--gold); }
+  .pill.ally { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); }
+  .pill.war { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+  .pill.prop { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
 
   #chatBox, #log {
-    height: 100px;
+    height: 92px;
     overflow-y: auto;
-    background: var(--panel-dark);
-    border: 2px solid var(--border);
-    padding: 4px 6px;
-    font-size: 16px;
-    line-height: 1.2;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    font-family: var(--font-mono);
   }
-  .chat-form { display: flex; gap: 4px; margin-top: 4px; }
+  .chat-form { display: flex; gap: 5px; margin-top: 6px; }
   .chat-form input { flex: 1; min-width: 0; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
   .modal-bg {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(5, 10, 5, 0.8);
+    background: rgba(4, 8, 14, 0.78);
+    backdrop-filter: blur(3px);
     z-index: 1000;
     align-items: center;
     justify-content: center;
@@ -319,26 +443,39 @@
   .modal-bg.open { display: flex; }
   .modal {
     width: min(440px, 94vw);
-    padding: 14px;
+    padding: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
   }
-  table.rank { width: 100%; border-collapse: collapse; font-size: 17px; }
-  table.rank th, table.rank td { border-bottom: 1px solid var(--border); padding: 4px; text-align: left; }
-  table.rank th { color: var(--gold); }
+  table.rank { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.rank th, table.rank td { border-bottom: 1px solid var(--border); padding: 6px 4px; text-align: left; }
+  table.rank th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 </style>
 </head>
 <body>
 <header>
-  <span class="brand">★ GUERRA MUNDIAL ★</span>
+  <span class="brand">
+    <span class="brand-emblem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20">
+        <circle cx="12" cy="12" r="9"/>
+        <ellipse cx="12" cy="12" rx="4" ry="9"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+      </svg>
+    </span>
+    Guerra Mundial
+  </span>
   <select id="matchSelect" title="Partida"></select>
-  <button id="btnNewMatch" class="sm">+ SALA</button>
-  <select id="slotSelect" title="Facção"></select>
-  <button id="btnJoin" class="gold sm">ENTRAR</button>
+  <button id="btnNewMatch" class="sm">+ Nova Sala</button>
+  <select id="slotSelect" title="Nação"></select>
+  <button id="btnJoin" class="primary sm">Entrar</button>
   <span style="margin-left:auto" class="row">
-    <span id="accountBadge" class="muted">CONVIDADO</span>
-    <button id="btnAccount" class="sm">CONTA</button>
-    <button id="btnRanking" class="sm">RANKING</button>
-    <span><i id="led" class="led"></i> <span id="status" class="muted">OFFLINE</span></span>
-    <span id="tick" style="color:var(--gold)">T:0</span>
+    <span id="accountBadge" class="muted">Convidado</span>
+    <button id="btnAccount" class="sm">Conta</button>
+    <button id="btnRanking" class="sm">Ranking</button>
+    <span class="mono" style="font-size:12px"><i id="led" class="status-dot"></i><span id="status" class="muted">Offline</span></span>
+    <span id="tick" class="mono" style="color:var(--accent);font-weight:600">T:0</span>
   </span>
 </header>
 
@@ -346,59 +483,61 @@
   <div id="mapWrap">
     <div id="victoryBanner"></div>
     <div id="map"></div>
-    <div id="mapHud">Carregando mapa tático...</div>
-    <div id="terrainLegend" class="px-box"></div>
+    <div id="labelLayer"></div>
+    <div id="mapHud">Carregando mapa estratégico...</div>
+    <div id="terrainLegend"></div>
   </div>
 
   <aside>
-    <section class="card px-box">
-      <h3>RECURSOS <span id="myFaction" class="muted">---</span></h3>
-      <div class="res-grid" id="resGrid">
-        <div class="res-item"><span id="icoMoney"></span><span id="rMoney">-</span></div>
-        <div class="res-item"><span id="icoMetal"></span><span id="rMetal">-</span></div>
-        <div class="res-item"><span id="icoOil"></span><span id="rOil">-</span></div>
+    <section class="card">
+      <h3>Recursos <span id="myFaction" style="color:#f8fafc">---</span></h3>
+      <div class="res-grid">
+        <div class="res-item" title="Dinheiro"><span id="icoMoney" class="res-ico"></span><span id="rMoney">-</span></div>
+        <div class="res-item" title="Metal"><span id="icoMetal" class="res-ico"></span><span id="rMetal">-</span></div>
+        <div class="res-item" title="Petróleo"><span id="icoOil" class="res-ico"></span><span id="rOil">-</span></div>
       </div>
     </section>
 
-    <section class="card px-box">
-      <h3>COMANDO & SELEÇÃO</h3>
-      <div id="sel" class="muted">Entre numa partida e clique num território ou unidade sua.</div>
-      <div class="row" style="margin-top:6px">
-        <button id="btnRetreat" class="danger sm" disabled>RECUAR UNIDADE</button>
-        <button id="btnClearSel" class="sm">LIMPAR</button>
+    <section class="card">
+      <h3>Comando &amp; Seleção</h3>
+      <div id="sel" class="muted">Entre numa partida e selecione uma província ou exército.</div>
+      <div id="unitRoster" class="roster"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnRetreat" class="danger sm" disabled>Recuar Unidade</button>
+        <button id="btnClearSel" class="sm">Limpar</button>
       </div>
     </section>
 
-    <section class="card px-box">
-      <h3>PRODUÇÃO MILITAR</h3>
+    <section class="card">
+      <h3>Mobilização Militar</h3>
       <div class="prod-grid" id="prodGrid"></div>
     </section>
 
-    <section class="card px-box">
-      <h3>FILA DE PRODUÇÃO</h3>
-      <div id="queue" class="muted" style="white-space:pre-line">vazia</div>
+    <section class="card">
+      <h3>Fila de Produção</h3>
+      <div id="queue" class="muted mono" style="white-space:pre-line;font-size:11.5px">vazia</div>
     </section>
 
-    <section class="card px-box">
-      <h3>DIPLOMACIA & ALIANÇAS</h3>
+    <section class="card">
+      <h3>Diplomacia &amp; Alianças</h3>
       <div id="diplomacy" class="muted">-</div>
     </section>
 
-    <section class="card px-box">
-      <h3>RÁDIO TÁTICO <span id="chatChanLabel" class="muted">GLOBAL</span></h3>
+    <section class="card">
+      <h3>Comunicações <span id="chatChanLabel" class="muted">Global</span></h3>
       <div id="chatBox"></div>
       <form class="chat-form" id="chatForm">
         <select id="chatChan">
-          <option value="global">GLOBAL</option>
-          <option value="allies">ALIADOS</option>
+          <option value="global">Global</option>
+          <option value="allies">Aliados</option>
         </select>
-        <input id="chatInput" maxlength="240" placeholder="Mensagem de rádio..." autocomplete="off">
-        <button type="submit" class="sm">ENV</button>
+        <input id="chatInput" maxlength="240" placeholder="Enviar mensagem..." autocomplete="off">
+        <button type="submit" class="sm primary">Enviar</button>
       </form>
     </section>
 
-    <section class="card px-box">
-      <h3>LOG DO QG</h3>
+    <section class="card">
+      <h3>Registro Operacional</h3>
       <div id="log"></div>
     </section>
   </aside>
@@ -406,15 +545,15 @@
 
 <!-- Modal Conta -->
 <div class="modal-bg" id="modalAccount">
-  <div class="modal px-box">
-    <h3>CONTA DE COMANDANTE <button class="sm" onclick="closeModal('modalAccount')">X</button></h3>
+  <div class="modal">
+    <h3>Conta de Comandante <button class="sm" onclick="closeModal('modalAccount')">✕</button></h3>
     <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
-      <input id="accUser" placeholder="Usuário (3-24 chars)">
-      <input id="accPass" type="password" placeholder="Senha (mín. 6 chars)">
+      <input id="accUser" placeholder="Usuário (3-24 caracteres)">
+      <input id="accPass" type="password" placeholder="Senha (mín. 6 caracteres)">
       <div class="row">
-        <button id="btnLogin" class="gold">ENTRAR</button>
-        <button id="btnRegister">REGISTRAR</button>
-        <button id="btnLogout" class="danger" style="margin-left:auto">SAIR</button>
+        <button id="btnLogin" class="primary">Entrar</button>
+        <button id="btnRegister">Criar Conta</button>
+        <button id="btnLogout" class="danger" style="margin-left:auto">Sair</button>
       </div>
       <div id="accMsg" class="muted"></div>
     </div>
@@ -423,295 +562,176 @@
 
 <!-- Modal Ranking -->
 <div class="modal-bg" id="modalRanking">
-  <div class="modal px-box">
-    <h3>QUADRO DE HONRA // RANKING <button class="sm" onclick="closeModal('modalRanking')">X</button></h3>
+  <div class="modal">
+    <h3>Ranking Global <button class="sm" onclick="closeModal('modalRanking')">✕</button></h3>
     <table class="rank">
-      <thead><tr><th>#</th><th>COMANDANTE</th><th>PTS</th><th>V/D</th></tr></thead>
+      <thead><tr><th>#</th><th>Comandante</th><th>Pontos</th><th>V / D</th></tr></thead>
       <tbody id="rankBody"><tr><td colspan="4" class="muted">Carregando...</td></tr></tbody>
     </table>
   </div>
 </div>
 
 <script>
-// ---------- Sprites 100% Pixel Art Retrô Militar (SVG 16x16 originais) ----------
-const SPRITES = {
-  Infantry: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-    <rect x="6" y="2" width="4" height="2" fill="#3f5934"/><rect x="5" y="3" width="6" height="2" fill="#527343"/>
-    <rect x="6" y="5" width="4" height="2" fill="#e6c095"/>
-    <rect x="5" y="7" width="6" height="4" fill="#466139"/><rect x="6" y="8" width="4" height="1" fill="#2b3b23"/>
-    <rect x="11" y="5" width="1" height="5" fill="#7a5430"/><rect x="11" y="2" width="1" height="3" fill="#b8c4cc"/>
-    <rect x="5" y="11" width="2" height="3" fill="#2e3d28"/><rect x="9" y="11" width="2" height="3" fill="#2e3d28"/>
-    <rect x="4" y="14" width="3" height="1" fill="#1a1a1a"/><rect x="9" y="14" width="3" height="1" fill="#1a1a1a"/>
+// ---------- Simbologia militar vetorial original (grade 24x18, traço uniforme 1.8px) ----------
+const UNIT_SYMBOLS = {
+  // Infantaria: diagonais cruzadas clássicas
+  Infantry: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square">
+    <line x1="3" y1="3" x2="21" y2="15"/><line x1="21" y1="3" x2="3" y2="15"/>
   </svg>`,
-  Tank: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-    <rect x="8" y="4" width="7" height="2" fill="#a8b590"/>
-    <rect x="5" y="3" width="5" height="4" fill="#5e7548"/><rect x="6" y="4" width="3" height="1" fill="#829e68"/>
-    <rect x="2" y="7" width="12" height="3" fill="#4a5e39"/><rect x="3" y="8" width="10" height="1" fill="#728c5a"/>
-    <rect x="1" y="10" width="14" height="3" fill="#262925"/>
-    <rect x="2" y="11" width="2" height="1" fill="#7a8278"/><rect x="5" y="11" width="2" height="1" fill="#7a8278"/>
-    <rect x="9" y="11" width="2" height="1" fill="#7a8278"/><rect x="12" y="11" width="2" height="1" fill="#7a8278"/>
+  // Blindado: oval de lagarta blindada
+  Tank: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8">
+    <rect x="4" y="4.5" width="16" height="9" rx="4.5"/>
+    <line x1="9" y1="9" x2="15" y2="9"/>
   </svg>`,
-  Artillery: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-    <rect x="11" y="2" width="3" height="2" fill="#9ca88c"/><rect x="9" y="4" width="3" height="2" fill="#859175"/>
-    <rect x="7" y="6" width="3" height="2" fill="#6b785c"/><rect x="5" y="7" width="4" height="3" fill="#4f5e42"/>
-    <rect x="2" y="10" width="6" height="2" fill="#3a4530"/><rect x="1" y="11" width="2" height="2" fill="#242b1e"/>
-    <rect x="6" y="9" width="4" height="4" fill="#262925"/><rect x="7" y="10" width="2" height="2" fill="#8e9980"/>
+  // Artilharia: ponto central de fogo pesado + miras laterais
+  Artillery: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8">
+    <circle cx="12" cy="9" r="3.4" fill="currentColor"/>
+    <line x1="4" y1="9" x2="7" y2="9"/><line x1="17" y1="9" x2="20" y2="9"/>
   </svg>`,
-  Aircraft: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-    <rect x="7" y="1" width="2" height="13" fill="#cbd5e1"/><rect x="7" y="3" width="2" height="2" fill="#38bdf8"/>
-    <rect x="2" y="6" width="12" height="3" fill="#94a3b8"/><rect x="4" y="5" width="8" height="1" fill="#cbd5e1"/>
-    <rect x="4" y="12" width="8" height="2" fill="#64748b"/><rect x="7" y="14" width="2" height="1" fill="#f0c028"/>
+  // Aviação: asa enflechada tática
+  Aircraft: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+    <path d="M12 2.5 L20.5 13 L14.5 11.5 L12 15.5 L9.5 11.5 L3.5 13 Z"/>
   </svg>`,
-  Navy: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-    <rect x="7" y="2" width="2" height="4" fill="#cbd5e1"/><rect x="6" y="4" width="4" height="3" fill="#94a3b8"/>
-    <rect x="4" y="6" width="8" height="2" fill="#64748b"/><rect x="11" y="5" width="3" height="1" fill="#e2e8f0"/>
-    <rect x="1" y="8" width="14" height="3" fill="#475569"/><rect x="2" y="11" width="12" height="1" fill="#c93b2b"/>
-    <rect x="1" y="13" width="14" height="2" fill="#1d4ed8"/><rect x="3" y="13" width="3" height="1" fill="#93c5fd"/>
-    <rect x="9" y="13" width="4" height="1" fill="#93c5fd"/>
+  // Marinha: âncora tática geométrica
+  Navy: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="12" y1="3" x2="12" y2="15"/>
+    <line x1="8" y1="6" x2="16" y2="6"/>
+    <path d="M6.5 11.5 C6.5 14.5 17.5 14.5 17.5 11.5"/>
   </svg>`,
-  Money: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-    <rect x="4" y="2" width="8" height="12" fill="#eab308"/><rect x="2" y="4" width="12" height="8" fill="#eab308"/>
-    <rect x="4" y="4" width="8" height="8" fill="#fde047"/><rect x="7" y="5" width="2" height="6" fill="#92400e"/>
-  </svg>`,
-  Metal: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-    <rect x="3" y="6" width="10" height="6" fill="#64748b"/><rect x="4" y="4" width="8" height="3" fill="#cbd5e1"/>
-    <rect x="2" y="10" width="12" height="3" fill="#475569"/>
-  </svg>`,
-  Oil: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-    <rect x="4" y="2" width="8" height="12" fill="#334155"/><rect x="3" y="5" width="10" height="2" fill="#94a3b8"/>
-    <rect x="3" y="9" width="10" height="2" fill="#94a3b8"/><rect x="7" y="6" width="2" height="4" fill="#facc15"/>
-  </svg>`,
+};
+
+const RESOURCE_ICONS = {
+  Money: `<svg viewBox="0 0 20 20" fill="none" stroke="#f59e0b" stroke-width="1.7"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5v9M12.5 7.7c0-1-1.1-1.7-2.5-1.7s-2.5.7-2.5 1.7c0 2.2 5 1.1 5 3.6 0 1-1.1 1.7-2.5 1.7s-2.5-.7-2.5-1.7" stroke-linecap="round"/></svg>`,
+  Metal: `<svg viewBox="0 0 20 20" fill="none" stroke="#94a3b8" stroke-width="1.7" stroke-linejoin="round"><polygon points="4,14 6.5,7 13.5,7 16,14"/><line x1="6.5" y1="10.5" x2="13.5" y2="10.5"/></svg>`,
+  Oil: `<svg viewBox="0 0 20 20" fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round"><path d="M10 3.2 C10 3.2 15 9.2 15 12.2 A5 5 0 0 1 5 12.2 C5 9.2 10 3.2 10 3.2 Z"/></svg>`,
 };
 
 const UNIT_LABELS = {
   Infantry: 'Infantaria',
-  Tank: 'Tanque',
+  Tank: 'Blindado',
   Artillery: 'Artilharia',
   Aircraft: 'Aviação',
   Navy: 'Marinha',
 };
 
+const UNIT_POWER_RANK = { Navy: 5, Aircraft: 4, Tank: 3, Artillery: 2, Infantry: 1 };
+
 const TERRAIN_INFO = {
-  Plains:   { label: 'Planície',  def: '+0', mov: '100%' },
-  Forest:   { label: 'Floresta',  def: '+2', mov: '125%' },
-  Jungle:   { label: 'Selva',     def: '+3', mov: '140%' },
-  Desert:   { label: 'Deserto',   def: '+0', mov: '120%' },
-  Mountain: { label: 'Montanha',  def: '+4', mov: '160%' },
-  Tundra:   { label: 'Tundra',    def: '+1', mov: '135%' },
+  Plains:   { label: 'Planície', color: '#2d3b30', def: '+0', mov: '100%' },
+  Forest:   { label: 'Floresta', color: '#213127', def: '+2', mov: '125%' },
+  Jungle:   { label: 'Selva',    color: '#192d22', def: '+3', mov: '140%' },
+  Desert:   { label: 'Deserto',  color: '#4c4333', def: '+0', mov: '120%' },
+  Mountain: { label: 'Montanha', color: '#3b3e44', def: '+4', mov: '160%' },
+  Tundra:   { label: 'Tundra',   color: '#44525c', def: '+1', mov: '135%' },
 };
 
-// ---------- Gerador procedural de texturas 100% Pixel Art (tiles 128x128 HiDPI pixelRatio:2) ----------
-function makePixelTile(drawFn) {
-  const S = 64, SCALE = 2;
+// Paleta de facções com formas distintas (acessibilidade para daltonismo) e emblemas originais
+const FACTIONS = [
+  { color: '#2563eb', light: '#60a5fa', shape: 'shape-rect',   emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="1.5" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1.2"/><polygon points="8,4.2 12.2,8 8,11.8 3.8,8" fill="#22c55e"/><circle cx="8" cy="8" r="1.8" fill="#f8fafc"/></svg>` },
+  { color: '#dc2626', light: '#f87171', shape: 'shape-oct',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><polygon points="4,1.5 12,1.5 14.5,4 14.5,12 12,14.5 4,14.5 1.5,12 1.5,4" fill="#b91c1c" stroke="#fca5a5" stroke-width="1.2"/><rect x="3" y="6.5" width="10" height="3" fill="#f8fafc"/><circle cx="8" cy="8" r="1.6" fill="#f59e0b"/></svg>` },
+  { color: '#059669', light: '#34d399', shape: 'shape-shield', emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><path d="M2 2h12v7c0 3.2-6 5.5-6 5.5S2 12.2 2 9V2z" fill="#047857" stroke="#6ee7b7" stroke-width="1.2"/><polygon points="8,4 9.5,9 6.5,9" fill="#f8fafc"/></svg>` },
+  { color: '#d97706', light: '#fbbf24', shape: 'shape-hex',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><polygon points="4,2 12,2 15,8 12,14 4,14 1,8" fill="#b45309" stroke="#fde68a" stroke-width="1.2"/><circle cx="8" cy="8" r="2.6" fill="none" stroke="#fef3c7" stroke-width="1.4"/></svg>` },
+  { color: '#7c3aed', light: '#a78bfa', shape: 'shape-rect',   emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><rect x="1.5" y="2" width="13" height="12" rx="2" fill="#6d28d9" stroke="#c4b5fd" stroke-width="1.2"/><line x1="4" y1="8" x2="12" y2="8" stroke="#f8fafc" stroke-width="2"/></svg>` },
+  { color: '#0891b2', light: '#22d3ee', shape: 'shape-shield', emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#0e7490" stroke="#67e8f9" stroke-width="1.2"/><circle cx="8" cy="8" r="2.2" fill="#f8fafc"/></svg>` },
+];
+
+function factionOf(ownerId) {
+  if (ownerId == null) return null;
+  return FACTIONS[(ownerId - 1) % FACTIONS.length];
+}
+
+// ---------- Relevo suave cartográfico e grade marítima (sem pixel art, 100% local) ----------
+function makeSmoothReliefImage() {
+  const S = 256;
   const c = document.createElement('canvas');
-  c.width = S * SCALE;
-  c.height = S * SCALE;
+  c.width = S;
+  c.height = S;
   const ctx = c.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  const px = (x, y, col, w = 1, h = 1) => {
-    ctx.fillStyle = col;
-    for (let dy = 0; dy < h; dy++) {
-      for (let dx = 0; dx < w; dx++) {
-        const wx = (((x + dx) % S) + S) % S;
-        const wy = (((y + dy) % S) + S) % S;
-        ctx.fillRect(wx * SCALE, wy * SCALE, SCALE, SCALE);
-      }
-    }
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+  // Ruído de valor suave periódico (tileável sem emendas) para simular relevo sutil
+  const hash = (x, y, p) => {
+    const xi = ((x % p) + p) % p;
+    const yi = ((y % p) + p) % p;
+    const n = Math.sin(xi * 127.1 + yi * 311.7) * 43758.5453;
+    return n - Math.floor(n);
   };
-  const rect = (x, y, w, h, col) => {
-    ctx.fillStyle = col;
-    ctx.fillRect(x * SCALE, y * SCALE, w * SCALE, h * SCALE);
+  const vnoise = (u, v, freq) => {
+    const fx = u * freq, fy = v * freq;
+    const ix = Math.floor(fx), iy = Math.floor(fy);
+    const tx = fx - ix, ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const a = hash(ix, iy, freq), b = hash(ix + 1, iy, freq);
+    const e = hash(ix, iy + 1, freq), f = hash(ix + 1, iy + 1, freq);
+    return (a + (b - a) * sx) * (1 - sy) + (e + (f - e) * sx) * sy;
   };
-  drawFn(rect, px, S);
-  const img = ctx.getImageData(0, 0, S * SCALE, S * SCALE);
-  return { width: img.width, height: img.height, data: new Uint8Array(img.data.buffer), canvas: c };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S, v = y / S;
+      const h0 = vnoise(u, v, 8) * 0.55 + vnoise(u, v, 16) * 0.30 + vnoise(u, v, 32) * 0.15;
+      const hx = vnoise(u + 1 / S, v, 8) * 0.55 + vnoise(u + 1 / S, v, 16) * 0.30 + vnoise(u + 1 / S, v, 32) * 0.15;
+      const hy = vnoise(u, v + 1 / S, 8) * 0.55 + vnoise(u, v + 1 / S, 16) * 0.30 + vnoise(u, v + 1 / S, 32) * 0.15;
+      // Sombreamento direcional NW -> SE
+      const slope = (hx - h0) * 6.5 + (hy - h0) * 6.5;
+      const shade = Math.max(0, Math.min(255, Math.round(128 + slope * 110)));
+      const idx = (y * S + x) * 4;
+      d[idx] = shade;
+      d[idx + 1] = shade;
+      d[idx + 2] = Math.min(255, shade + 6);
+      d[idx + 3] = 44; // transparência sutil para dar relevo sem poluir
+    }
+  }
+  return { width: S, height: S, data: new Uint8Array(d.buffer) };
 }
 
-function buildTerrainTextures() {
-  const textures = {};
-
-  // Oceano tático retrô com micro-ondas suaves e grade náutica discreta
-  textures['ocean'] = makePixelTile((rect, px, S) => {
-    rect(0, 0, S, S, '#0c1e2b');
-    for (let y = 0; y < S; y += 32) {
-      for (let x = 0; x < S; x += 32) { px(x, y, '#143144'); }
-    }
-    const waves = [
-      [5,6],[24,4],[46,9],[14,18],[37,16],[56,22],
-      [6,30],[28,28],[48,34],[18,44],[40,42],[58,50],
-      [9,56],[31,58],[51,60],
-    ];
-    waves.forEach(([x, y]) => {
-      px(x, y, '#132e42', 5, 1);
-      px(x + 1, y - 1, '#1b4059', 3, 1);
-    });
-  });
-
-  // Planície: grama oliva com tufos finos e variações sutis
-  textures['Plains'] = makePixelTile((rect, px, S) => {
-    rect(0, 0, S, S, '#546e3e');
-    for (let i = 0; i < 42; i++) {
-      const x = (i * 19 + 5) % S;
-      const y = (i * 29 + 3) % S;
-      px(x, y, i % 3 === 0 ? '#67854d' : '#475e34', 2, 1);
-      if (i % 5 === 0) px(x + 1, y - 1, '#759458', 1, 1);
-    }
-    for (let i = 0; i < 14; i++) {
-      px((i * 23 + 11) % S, (i * 37 + 7) % S, '#6e6b3f', 1, 1);
-    }
-  });
-
-  // Floresta: mosaico denso de pinheiros pixelados pequenos
-  textures['Forest'] = makePixelTile((rect, px, S) => {
-    rect(0, 0, S, S, '#284223');
-    const trees = [
-      [4,3],[18,5],[33,2],[49,6],[58,13],
-      [11,15],[26,17],[41,14],[54,23],
-      [3,27],[17,29],[32,26],[46,31],
-      [9,39],[23,41],[38,38],[53,42],
-      [4,51],[19,53],[34,50],[48,54],[60,57],
-    ];
-    trees.forEach(([x, y]) => {
-      px(x + 2, y, '#47703b', 1, 1);
-      px(x + 1, y + 1, '#3b6131', 3, 1);
-      px(x, y + 2, '#2f5027', 5, 1);
-      px(x + 1, y + 3, '#1f381a', 3, 1);
-      px(x + 2, y + 4, '#3d2c1e', 1, 2);
-    });
-  });
-
-  // Selva tropical: folhagem densa esmeralda com profundidade
-  textures['Jungle'] = makePixelTile((rect, px, S) => {
-    rect(0, 0, S, S, '#163822');
-    const canopies = [
-      [3,3],[15,6],[28,2],[41,5],[54,3],
-      [9,14],[22,16],[35,13],[49,17],[60,15],
-      [4,25],[17,28],[30,24],[43,27],[56,29],
-      [11,37],[24,39],[37,36],[51,40],[61,42],
-      [5,49],[18,52],[31,48],[44,51],[57,54],
-      [12,59],[26,60],[39,58],
-    ];
-    canopies.forEach(([x, y]) => {
-      px(x, y + 2, '#0e2616', 5, 3);
-      px(x + 1, y, '#215432', 4, 3);
-      px(x + 2, y, '#327042', 2, 2);
-      px(x + 2, y + 1, '#478c4b', 1, 1);
-    });
-  });
-
-  // Deserto: dunas suaves e areia ondulada sem xadrez
-  textures['Desert'] = makePixelTile((rect, px, S) => {
-    rect(0, 0, S, S, '#b5955a');
-    const dunes = [
-      [3,6],[24,8],[45,5],[12,17],[34,19],[54,16],
-      [5,28],[26,30],[47,27],[15,39],[36,41],[56,38],
-      [7,50],[28,52],[49,49],[18,60],[41,61],
-    ];
-    dunes.forEach(([x, y]) => {
-      px(x, y, '#c9ab6d', 8, 1);
-      px(x + 2, y - 1, '#d6ba7c', 4, 1);
-      px(x + 1, y + 1, '#9c7d46', 7, 1);
-    });
-    for (let i = 0; i < 16; i++) {
-      px((i * 17 + 9) % S, (i * 23 + 4) % S, '#82673a', 1, 1);
-    }
-  });
-
-  // Montanha: cordilheiras pixeladas finas com sombras e topos discretos
-  textures['Mountain'] = makePixelTile((rect, px, S) => {
-    rect(0, 0, S, S, '#575752');
-    const peaks = [
-      [5,4],[22,6],[40,3],[55,8],
-      [13,17],[31,19],[48,16],
-      [4,30],[21,32],[39,29],[56,34],
-      [12,44],[29,46],[47,43],
-      [6,56],[24,58],[42,55],[58,59],
-    ];
-    peaks.forEach(([x, y]) => {
-      px(x + 3, y, '#c7d4db', 2, 1);
-      px(x + 2, y + 1, '#a6b4bd', 3, 1);
-      px(x + 1, y + 2, '#787870', 3, 1); px(x + 4, y + 2, '#3d3e3b', 3, 1);
-      px(x, y + 3, '#6e6e66', 4, 1);     px(x + 4, y + 3, '#343633', 4, 1);
-      px(x - 1, y + 4, '#63635c', 5, 1); px(x + 4, y + 4, '#2c2e2b', 4, 1);
-    });
-  });
-
-  // Tundra / Ártico: neve pixelada e gelo azulado fino
-  textures['Tundra'] = makePixelTile((rect, px, S) => {
-    rect(0, 0, S, S, '#aec2cc');
-    const drifts = [
-      [4,6],[25,8],[46,5],[14,18],[36,20],[55,17],
-      [6,31],[28,33],[48,30],[16,44],[38,46],[57,43],
-      [9,56],[31,58],[51,55],
-    ];
-    drifts.forEach(([x, y]) => {
-      px(x, y, '#cddde6', 7, 1);
-      px(x + 2, y - 1, '#e1edf2', 3, 1);
-      px(x + 1, y + 1, '#8fa6b3', 6, 1);
-    });
-    for (let i = 0; i < 16; i++) {
-      px((i * 19 + 7) % S, (i * 29 + 11) % S, '#6d818c', 2, 1);
-    }
-  });
-
-  return textures;
+function makeOceanGridImage() {
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#091420';
+  ctx.fillRect(0, 0, S, S);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0.5, 0); ctx.lineTo(0.5, S);
+  ctx.moveTo(0, 0.5); ctx.lineTo(S, 0.5);
+  ctx.stroke();
+  const img = ctx.getImageData(0, 0, S, S);
+  return { width: S, height: S, data: new Uint8Array(img.data.buffer) };
 }
-
-function buildTerrainLegend(textures) {
-  const el = $('terrainLegend');
-  el.replaceChildren();
-  Object.entries(TERRAIN_INFO).forEach(([key, info]) => {
-    const item = document.createElement('div');
-    item.className = 'leg-item';
-    item.title = `${info.label}: Defesa ${info.def}, Movimento terrestre ${info.mov}`;
-    const sw = document.createElement('canvas');
-    sw.className = 'leg-swatch';
-    sw.width = 16;
-    sw.height = 16;
-    const ctx = sw.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    if (textures[key]) {
-      ctx.drawImage(textures[key].canvas, 0, 0, 64, 64, 0, 0, 16, 16);
-    }
-    const lbl = document.createElement('span');
-    lbl.textContent = `${info.label} (${info.def})`;
-    item.appendChild(sw);
-    item.appendChild(lbl);
-    el.appendChild(item);
-  });
-}
-
-const PALETTE = ['#3b82f6', '#dc2626', '#16a34a', '#ca8a04', '#9333ea', '#0891b2'];
-const NEUTRAL = '#324236';
 
 let map, ws = null, mapReady = false;
-let state = null;          // PlayerView mantida via Snapshot + Delta
+let state = null;
 let matchesList = [];
 let currentMatchId = sessionStorage.getItem('gw_match') || 'default';
 let matchToken = sessionStorage.getItem('gw_token') || '';
 let accountToken = localStorage.getItem('gw_acc_token') || '';
 let accountProfile = null;
-let selUnit = null, selProv = null, retreatMode = false;
+let selUnit = null, selProv = null, selCountryIso = null, retreatMode = false;
 
-const centroids = {};
-const markers = new Map();
+const centroids = {};        // province id -> [lon, lat]
+const provMeta = {};         // province id -> { name, country, terrain }
+let countryMeta = [];        // [{ iso, name, cx, cy, area }]
+const armyMarkers = new Map(); // "provId:ownerId" -> { wrap, badge, countEl, stateEl, hpFill, marker, ... }
 const appliedVisual = new Map();
 
 const $ = id => document.getElementById(id);
-const colorOf = o => (o == null ? NEUTRAL : PALETTE[(o - 1) % PALETTE.length]);
 const me = () => (state ? state.viewer : null);
 
 function logMsg(text, isErr = false) {
   const d = document.createElement('div');
   d.textContent = text;
-  if (isErr) d.style.color = '#fca5a5';
+  if (isErr) d.style.color = '#f87171';
   $('log').prepend(d);
 }
 
 function addChat(m) {
   const d = document.createElement('div');
   const tag = m.channel === 'allies' ? '[ALIADOS]' : '[GLOBAL]';
-  d.style.color = m.channel === 'allies' ? '#86efac' : '#e2e8c8';
+  d.style.color = m.channel === 'allies' ? '#4ade80' : '#e2e8f0';
   d.textContent = `${tag} ${m.from_name}: ${m.text}`;
   $('chatBox').appendChild(d);
   $('chatBox').scrollTop = $('chatBox').scrollHeight;
@@ -729,23 +749,57 @@ async function api(url, opts = {}) {
   return data;
 }
 
-async function init() {
-  $('icoMoney').innerHTML = SPRITES.Money;
-  $('icoMetal').innerHTML = SPRITES.Metal;
-  $('icoOil').innerHTML = SPRITES.Oil;
+function buildTerrainLegend() {
+  const el = $('terrainLegend');
+  el.replaceChildren();
+  Object.entries(TERRAIN_INFO).forEach(([, info]) => {
+    const item = document.createElement('div');
+    item.className = 'leg-item';
+    item.title = `${info.label}: Defesa ${info.def}, Movimento ${info.mov}`;
+    const sw = document.createElement('span');
+    sw.className = 'leg-swatch';
+    sw.style.background = info.color;
+    const lbl = document.createElement('span');
+    lbl.textContent = `${info.label} (${info.def})`;
+    item.appendChild(sw);
+    item.appendChild(lbl);
+    el.appendChild(item);
+  });
+}
 
-  const geo = await (await fetch('/world.geojson')).json();
-  geo.features.forEach(f => { centroids[f.properties.id] = [f.properties.cx, f.properties.cy]; });
+async function init() {
+  $('icoMoney').innerHTML = RESOURCE_ICONS.Money;
+  $('icoMetal').innerHTML = RESOURCE_ICONS.Metal;
+  $('icoOil').innerHTML = RESOURCE_ICONS.Oil;
+  buildTerrainLegend();
+
+  const [geo, countriesGeo] = await Promise.all([
+    fetch('/world.geojson').then(r => r.json()),
+    fetch('/countries.geojson').then(r => r.json()).catch(() => ({ type: 'FeatureCollection', features: [] })),
+  ]);
+
+  geo.features.forEach(f => {
+    const p = f.properties;
+    centroids[p.id] = [p.cx, p.cy];
+    provMeta[p.id] = { name: p.name, country: p.country || p.iso, terrain: p.terrain || 'Plains' };
+  });
+  countryMeta = (countriesGeo.features || []).map(f => ({
+    iso: f.properties.iso,
+    name: f.properties.name,
+    cx: f.properties.cx,
+    cy: f.properties.cy,
+    area: f.properties.area || 0,
+  }));
 
   map = new maplibregl.Map({
     container: 'map',
     style: {
       version: 8,
       sources: {},
-      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0c1e2b' } }],
+      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#091420' } }],
     },
-    center: [-55, -25],
-    zoom: 3.1,
+    center: [-56, -24],
+    zoom: 3.0,
     minZoom: 1.2,
     maxZoom: 8,
     renderWorldCopies: false,
@@ -753,35 +807,42 @@ async function init() {
   });
 
   map.on('load', () => {
-    const textures = buildTerrainTextures();
-    Object.entries(textures).forEach(([name, t]) => {
-      map.addImage('tex-' + name, { width: t.width, height: t.height, data: t.data }, { pixelRatio: 2 });
-    });
-    buildTerrainLegend(textures);
+    const ocean = makeOceanGridImage();
+    map.addImage('ocean-grid', ocean, { pixelRatio: 1 });
+    map.setPaintProperty('bg', 'background-pattern', 'ocean-grid');
 
-    // Oceano em pixel art retrô
-    map.setPaintProperty('bg', 'background-pattern', 'tex-ocean');
+    const relief = makeSmoothReliefImage();
+    map.addImage('land-relief', relief, { pixelRatio: 2 });
 
     map.addSource('prov', { type: 'geojson', data: geo, promoteId: 'id' });
-    // 1) Textura pixel art do bioma/terreno
+    map.addSource('countries', { type: 'geojson', data: countriesGeo });
+
+    // 1) Cor base suave por terreno (dessaturada)
     map.addLayer({
       id: 'prov-terrain',
       type: 'fill',
       source: 'prov',
       paint: {
-        'fill-pattern': [
+        'fill-color': [
           'match', ['get', 'terrain'],
-          'Forest', 'tex-Forest',
-          'Jungle', 'tex-Jungle',
-          'Desert', 'tex-Desert',
-          'Mountain', 'tex-Mountain',
-          'Tundra', 'tex-Tundra',
-          'tex-Plains',
+          'Forest',   TERRAIN_INFO.Forest.color,
+          'Jungle',   TERRAIN_INFO.Jungle.color,
+          'Desert',   TERRAIN_INFO.Desert.color,
+          'Mountain', TERRAIN_INFO.Mountain.color,
+          'Tundra',   TERRAIN_INFO.Tundra.color,
+          TERRAIN_INFO.Plains.color,
         ],
         'fill-opacity': 1.0,
       },
     });
-    // 2) Tinta translúcida da facção dona (mantém textura do terreno visível por baixo)
+    // 2) Relevo sombreado cartográfico próprio (sem tiles externos)
+    map.addLayer({
+      id: 'prov-relief',
+      type: 'fill',
+      source: 'prov',
+      paint: { 'fill-pattern': 'land-relief', 'fill-opacity': 0.9 },
+    });
+    // 3) Cor da nação dona em baixa opacidade para manter o terreno visível por baixo
     map.addLayer({
       id: 'prov-fill',
       type: 'fill',
@@ -791,38 +852,49 @@ async function init() {
         'fill-opacity': ['coalesce', ['feature-state', 'ownerOpacity'], 0.0],
       },
     });
-    // 3) Fog of War sólido tático (sem moiré/xadrez ao dar zoom)
+    // 4) Fog of War limpo sobre territórios fora de visão
     map.addLayer({
       id: 'prov-fog',
       type: 'fill',
       source: 'prov',
       paint: {
-        'fill-color': '#060c08',
+        'fill-color': '#040910',
         'fill-opacity': ['coalesce', ['feature-state', 'fogOpacity'], 0.0],
       },
     });
-    // 4) Fronteiras táticas + contorno da facção + seleção dourada
+    // 5) Fronteiras finas de províncias
     map.addLayer({
       id: 'prov-line',
       type: 'line',
       source: 'prov',
-      paint: { 'line-color': '#0b120b', 'line-width': 1.0 },
+      paint: { 'line-color': 'rgba(10, 18, 28, 0.72)', 'line-width': 0.8 },
+    });
+    // 6) Fronteiras grossas de países (casing escuro + linha metálica)
+    map.addLayer({
+      id: 'country-casing',
+      type: 'line',
+      source: 'countries',
+      paint: { 'line-color': 'rgba(4, 9, 15, 0.9)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 1.4, 5, 2.8] },
     });
     map.addLayer({
-      id: 'prov-owner-line',
+      id: 'country-line',
       type: 'line',
-      source: 'prov',
-      paint: {
-        'line-color': ['coalesce', ['feature-state', 'borderColor'], 'rgba(0,0,0,0)'],
-        'line-width': 1.6,
-        'line-opacity': 0.85,
-      },
+      source: 'countries',
+      paint: { 'line-color': 'rgba(148, 163, 184, 0.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 0.7, 5, 1.3] },
+    });
+    // 7) Destaque do país selecionado e da província selecionada
+    map.addLayer({
+      id: 'country-sel',
+      type: 'line',
+      source: 'countries',
+      paint: { 'line-color': '#38bdf8', 'line-width': 2.4, 'line-opacity': 0.9 },
+      filter: ['==', ['get', 'iso'], ''],
     });
     map.addLayer({
       id: 'prov-sel',
       type: 'line',
       source: 'prov',
-      paint: { 'line-color': '#f0c028', 'line-width': 2.6 },
+      paint: { 'line-color': '#f59e0b', 'line-width': 2.2 },
       filter: ['==', ['get', 'id'], -1],
     });
 
@@ -833,46 +905,125 @@ async function init() {
       const pv = state && state.provinces[id];
       const terrainKey = (pv && pv.terrain) || props.terrain || 'Plains';
       const ti = TERRAIN_INFO[terrainKey] || TERRAIN_INFO.Plains;
-      const vis = pv ? (pv.visible ? 'VISÍVEL' : 'FOG OF WAR') : '---';
+      const vis = pv ? (pv.visible ? 'Visível' : 'Névoa de Guerra') : '---';
       const owner = pv && pv.owner && state.players[pv.owner] ? state.players[pv.owner].name : 'Neutro';
-      $('mapHud').textContent = `${props.name} [${owner}] | ${ti.label} (DEF ${ti.def}, MOV ${ti.mov}) — ${vis}`;
+      $('mapHud').textContent = `${props.name} (${props.country || props.iso}) · ${owner} · ${ti.label} (Def ${ti.def}, Mov ${ti.mov}) · ${vis}`;
       map.getCanvas().style.cursor = 'pointer';
     });
     map.on('mouseleave', 'prov-fill', () => {
-      $('mapHud').textContent = 'Clique num território seu para produzir, ou numa unidade para mover/recuar.';
+      $('mapHud').textContent = 'Selecione uma província para mobilizar tropas, ou um exército para ordenar movimento.';
       map.getCanvas().style.cursor = '';
     });
 
-    map.on('zoom', updateUnitZoom);
+    map.on('zoom', () => { updateUnitZoom(); renderLabels(); });
+    map.on('move', renderLabels);
+
     mapReady = true;
-    $('mapHud').textContent = 'Passe o cursor no mapa tático. Áreas escuras = FOG OF WAR.';
+    $('mapHud').textContent = 'Selecione uma província ou entre em uma partida para iniciar.';
     updateUnitZoom();
+    renderLabels();
     render();
   });
 
   await refreshAccount();
   await refreshMatches();
+  if (matchToken && currentMatchId) connectWs();
+}
 
-  // Reconecta automaticamente se já tiver token na aba.
-  if (matchToken && currentMatchId) {
-    connectWs();
+function getCountryOwner(iso) {
+  if (!state) return null;
+  const counts = {};
+  for (const pid in state.provinces) {
+    const meta = provMeta[pid];
+    if (!meta || meta.country !== iso) continue;
+    const o = state.provinces[pid].owner;
+    if (o != null) counts[o] = (counts[o] || 0) + 1;
   }
+  let best = null, bestN = 0;
+  for (const o in counts) {
+    if (counts[o] > bestN) { bestN = counts[o]; best = Number(o); }
+  }
+  return best;
+}
+
+function renderLabels() {
+  if (!mapReady) return;
+  const layer = $('labelLayer');
+  const z = map.getZoom();
+  const bounds = map.getBounds();
+  const frag = document.createDocumentFragment();
+
+  // Rótulos de países (ordenados por área + detecção de colisão para não sobrepor)
+  const minArea = z < 2.1 ? 30 : z < 3.2 ? 10 : z < 4.4 ? 3 : 0.8;
+  const placedBoxes = [];
+  const fits = (x, y, w, h) => {
+    for (const b of placedBoxes) {
+      if (Math.abs(x - b.x) < (w + b.w) * 0.5 && Math.abs(y - b.y) < (h + b.h) * 0.5) return false;
+    }
+    placedBoxes.push({ x, y, w, h });
+    return true;
+  };
+  if (z < 5.4) {
+    const sortedCountries = countryMeta.slice().sort((a, b) => b.area - a.area);
+    for (const c of sortedCountries) {
+      if (c.area < minArea) continue;
+      if (c.cx < bounds.getWest() - 8 || c.cx > bounds.getEast() + 8 ||
+          c.cy < bounds.getSouth() - 6 || c.cy > bounds.getNorth() + 6) continue;
+      const pt = map.project([c.cx, c.cy]);
+      const estW = c.name.length * 7.8 + 26;
+      if (!fits(pt.x, pt.y, estW, 18)) continue;
+      const el = document.createElement('div');
+      const owner = getCountryOwner(c.iso);
+      el.className = 'map-label country' + (owner != null ? ' owned' : '');
+      el.style.left = pt.x.toFixed(1) + 'px';
+      el.style.top = pt.y.toFixed(1) + 'px';
+      const fac = factionOf(owner);
+      if (fac) el.innerHTML = fac.emblem;
+      const txt = document.createElement('span');
+      txt.textContent = c.name;
+      el.appendChild(txt);
+      frag.appendChild(el);
+    }
+  }
+
+  // Rótulos de províncias quando com zoom regional
+  if (z >= 4.0) {
+    let shown = 0;
+    for (const pid in centroids) {
+      if (shown >= 80) break;
+      const [lon, lat] = centroids[pid];
+      if (lon < bounds.getWest() || lon > bounds.getEast() ||
+          lat < bounds.getSouth() || lat > bounds.getNorth()) continue;
+      const meta = provMeta[pid];
+      if (!meta) continue;
+      const pt = map.project([lon, lat]);
+      const el = document.createElement('div');
+      el.className = 'map-label province';
+      el.style.left = pt.x.toFixed(1) + 'px';
+      el.style.top = (pt.y + 18).toFixed(1) + 'px';
+      el.textContent = meta.name;
+      frag.appendChild(el);
+      shown++;
+    }
+  }
+
+  layer.replaceChildren(frag);
 }
 
 async function refreshAccount() {
   if (!accountToken) {
     accountProfile = null;
-    $('accountBadge').textContent = 'CONVIDADO';
+    $('accountBadge').textContent = 'Convidado';
     return;
   }
   try {
     accountProfile = await api('/api/auth/me');
-    $('accountBadge').textContent = `${accountProfile.username.toUpperCase()} (${accountProfile.rating} PTS)`;
+    $('accountBadge').textContent = `${accountProfile.username} (${accountProfile.rating} pts)`;
   } catch {
     accountToken = '';
     localStorage.removeItem('gw_acc_token');
     accountProfile = null;
-    $('accountBadge').textContent = 'CONVIDADO';
+    $('accountBadge').textContent = 'Convidado';
   }
 }
 
@@ -891,12 +1042,8 @@ async function refreshMatches() {
     o.textContent = `${m.name} (T:${m.tick})${m.finished ? ' [FIM]' : ''}`;
     ms.appendChild(o);
   });
-  if (matchesList.some(m => m.id === currentMatchId)) {
-    ms.value = currentMatchId;
-  } else if (matchesList.length) {
-    currentMatchId = matchesList[0].id;
-    ms.value = currentMatchId;
-  }
+  if (matchesList.some(m => m.id === currentMatchId)) ms.value = currentMatchId;
+  else if (matchesList.length) { currentMatchId = matchesList[0].id; ms.value = currentMatchId; }
   fillSlotSelect();
 }
 
@@ -908,7 +1055,7 @@ function fillSlotSelect() {
   m.players.forEach(p => {
     const o = document.createElement('option');
     o.value = p.id;
-    const tag = p.claimed ? (p.account ? ` [${p.account}]` : ' [OCUPADO]') : ' [LIVRE]';
+    const tag = p.claimed ? (p.account ? ` [${p.account}]` : ' [Ocupado]') : ' [Livre]';
     o.textContent = p.name + tag;
     ss.appendChild(o);
   });
@@ -929,7 +1076,7 @@ async function joinSelectedMatch() {
     matchToken = res.token;
     sessionStorage.setItem('gw_match', currentMatchId);
     sessionStorage.setItem('gw_token', matchToken);
-    logMsg(`Conectado como ${res.player_name} na sala ${res.match_id}.`);
+    logMsg(`Conectado como ${res.player_name} (${res.match_id}).`);
     connectWs();
     await refreshMatches();
   } catch (e) {
@@ -938,22 +1085,13 @@ async function joinSelectedMatch() {
 }
 
 function connectWs() {
-  if (ws) {
-    try { ws.close(); } catch {}
-    ws = null;
-  }
+  if (ws) { try { ws.close(); } catch {} ws = null; }
   if (!currentMatchId || !matchToken) return;
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
   const url = `${proto}${location.host}/ws?match=${encodeURIComponent(currentMatchId)}&token=${encodeURIComponent(matchToken)}`;
   ws = new WebSocket(url);
-  ws.onopen = () => {
-    $('status').textContent = 'ONLINE';
-    $('led').classList.add('on');
-  };
-  ws.onclose = () => {
-    $('status').textContent = 'OFFLINE';
-    $('led').classList.remove('on');
-  };
+  ws.onopen = () => { $('status').textContent = 'Online'; $('led').classList.add('on'); };
+  ws.onclose = () => { $('status').textContent = 'Offline'; $('led').classList.remove('on'); };
   ws.onmessage = e => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
@@ -962,15 +1100,16 @@ function connectWs() {
       appliedVisual.clear();
       buildProductionButtons();
       render();
+      renderLabels();
     } else if (m.type === 'Delta' && state) {
       applyDelta(m.delta);
       render();
     } else if (m.type === 'Chat') {
       addChat(m.message);
     } else if (m.error) {
-      logMsg('ERRO: ' + m.error, true);
+      logMsg('Erro: ' + m.error, true);
     } else if (m.ok) {
-      logMsg('ORDEM CONFIRMADA');
+      logMsg('Ordem confirmada.');
     }
   };
 }
@@ -979,41 +1118,29 @@ function applyDelta(d) {
   state.tick = d.tick;
   if (d.finished !== undefined) state.finished = d.finished;
   if (d.winner !== undefined) state.winner = d.winner;
-  if (d.my_resources && state.players[state.viewer]) {
-    state.players[state.viewer].resources = d.my_resources;
-  }
-  if (d.provinces_changed) {
-    d.provinces_changed.forEach(p => { state.provinces[p.id] = p; });
-  }
-  if (d.units_removed) {
-    d.units_removed.forEach(uid => { delete state.units[uid]; });
-  }
-  if (d.units_upsert) {
-    d.units_upsert.forEach(u => { state.units[u.id] = u; });
-  }
+  if (d.my_resources && state.players[state.viewer]) state.players[state.viewer].resources = d.my_resources;
+  if (d.provinces_changed) d.provinces_changed.forEach(p => { state.provinces[p.id] = p; });
+  if (d.units_removed) d.units_removed.forEach(uid => { delete state.units[uid]; });
+  if (d.units_upsert) d.units_upsert.forEach(u => { state.units[u.id] = u; });
   if (d.production !== undefined) state.production = d.production;
   if (d.alliances !== undefined) state.alliances = d.alliances;
   if (d.alliance_proposals !== undefined) state.alliance_proposals = d.alliance_proposals;
 }
 
 function send(cmd) {
-  if (!ws || ws.readyState !== 1) {
-    logMsg('Entre numa partida primeiro.', true);
-    return;
-  }
+  if (!ws || ws.readyState !== 1) { logMsg('Entre em uma partida primeiro.', true); return; }
   ws.send(JSON.stringify(cmd));
 }
 
 function buildProductionButtons() {
   const grid = $('prodGrid');
   grid.replaceChildren();
-  const kinds = ['Infantry', 'Tank', 'Artillery', 'Aircraft', 'Navy'];
-  kinds.forEach(kind => {
+  ['Infantry', 'Tank', 'Artillery', 'Aircraft', 'Navy'].forEach(kind => {
     const st = state && state.config && state.config.units ? state.config.units[kind] : null;
-    const costTxt = st ? `$${st.cost.money} M:${st.cost.metal} P:${st.cost.oil}` : '';
+    const costTxt = st ? `$${st.cost.money} M${st.cost.metal} P${st.cost.oil}` : '';
     const btn = document.createElement('button');
     btn.className = 'prod-btn';
-    btn.innerHTML = `<span class="px-icon">${SPRITES[kind]}</span><span>${UNIT_LABELS[kind]}<span class="cost">${costTxt}</span></span>`;
+    btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${UNIT_LABELS[kind]}</span><span class="cost">${costTxt}</span></span>`;
     btn.onclick = () => {
       if (selProv == null) { logMsg('Selecione uma província sua primeiro.', true); return; }
       send({ type: 'Produce', province: selProv, kind });
@@ -1025,8 +1152,8 @@ function buildProductionButtons() {
 function getUnitScale() {
   if (!map) return 1;
   const z = map.getZoom();
-  // Escala proporcional ao zoom para unidades nunca cobrirem continentes inteiros no zoom afastado.
-  return Math.max(0.45, Math.min(1.15, 0.35 + z * 0.16));
+  // Três níveis legíveis: mapa-múndi (~0.62), continente (~0.88), regional (~1.12)
+  return Math.max(0.58, Math.min(1.15, 0.42 + z * 0.15));
 }
 
 function updateUnitZoom() {
@@ -1036,77 +1163,157 @@ function updateUnitZoom() {
 }
 
 function renderUnits() {
+  // Agrupa unidades por (província, dono) como marcadores de exército/grupo
   const byProv = {};
-  Object.values(state.units).forEach(u => (byProv[u.location] ||= []).push(u));
+  Object.values(state.units).forEach(u => {
+    const p = (byProv[u.location] ||= {});
+    (p[u.owner] ||= []).push(u);
+  });
+
   const seen = new Set();
   const scale = getUnitScale();
-  const step = Math.round(30 * scale);
+  const sideStep = Math.round(34 * scale);
 
   for (const pid in byProv) {
     const c = centroids[pid];
     if (!c) continue;
-    const list = byProv[pid];
-    list.forEach((u, i) => {
-      seen.add(u.id);
-      let m = markers.get(u.id);
+    const ownerIds = Object.keys(byProv[pid]).map(Number).sort((a, b) => a - b);
+    const inCombat = ownerIds.length >= 2 && ownerIds.some(a => ownerIds.some(b =>
+      a !== b && !state.alliances.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
+    ));
+
+    ownerIds.forEach((ownerId, idx) => {
+      const group = byProv[pid][ownerId];
+      const key = `${pid}:${ownerId}`;
+      seen.add(key);
+
+      // Tipo predominante pelo maior poder/ocorrência
+      const primary = group.slice().sort((a, b) => (UNIT_POWER_RANK[b.kind] || 0) - (UNIT_POWER_RANK[a.kind] || 0))[0];
+      const fac = factionOf(ownerId) || FACTIONS[0];
+
+      let hpSum = 0, hpMaxSum = 0;
+      let anyMoving = false, anyRetreating = false, anyUnsupplied = false, containsSel = false;
+      for (const u of group) {
+        const mhp = state.config?.units?.[u.kind]?.max_hp || 100;
+        hpSum += u.hp;
+        hpMaxSum += mhp;
+        if (u.movement) {
+          anyMoving = true;
+          if (u.movement.retreating) anyRetreating = true;
+        }
+        if (!u.supplied) anyUnsupplied = true;
+        if (u.id === selUnit) containsSel = true;
+      }
+
+      let m = armyMarkers.get(key);
       if (!m) {
         const wrap = document.createElement('div');
-        wrap.className = 'unit-marker';
+        wrap.className = 'army-marker';
         const inner = document.createElement('div');
-        inner.className = 'unit-inner';
+        inner.className = 'army-inner';
         const badge = document.createElement('div');
-        badge.className = 'unit-badge';
+        badge.className = 'army-badge';
+        const symSpan = document.createElement('span');
+        symSpan.style.display = 'inline-flex';
+        const countEl = document.createElement('span');
+        countEl.className = 'army-count';
+        const stateEl = document.createElement('span');
+        stateEl.className = 'army-state';
+        badge.appendChild(symSpan);
+        badge.appendChild(countEl);
+        badge.appendChild(stateEl);
         const hpBar = document.createElement('div');
-        hpBar.className = 'unit-hp';
+        hpBar.className = 'army-hp';
         const hpFill = document.createElement('div');
-        hpFill.className = 'unit-hp-fill';
+        hpFill.className = 'army-hp-fill';
         hpBar.appendChild(hpFill);
-        const warn = document.createElement('span');
-        warn.className = 'unit-warn';
-        warn.textContent = '!';
-        warn.title = 'Sem suprimento';
-        badge.appendChild(warn);
         inner.appendChild(badge);
         inner.appendChild(hpBar);
         wrap.appendChild(inner);
         wrap.addEventListener('click', ev => {
           ev.stopPropagation();
-          const cur = state.units[u.id];
-          if (cur) onUnit(cur);
+          onArmyClick(Number(pid), ownerId);
         });
         m = {
-          wrap, badge, hpFill, warn, kind: null,
+          wrap, badge, symSpan, countEl, stateEl, hpFill, lastKind: null,
           marker: new maplibregl.Marker({ element: wrap, anchor: 'center' }).setLngLat(c).addTo(map),
         };
-        markers.set(u.id, m);
+        armyMarkers.set(key, m);
       }
-      if (m.kind !== u.kind) {
-        m.badge.innerHTML = SPRITES[u.kind] || '';
-        m.badge.appendChild(m.warn);
-        m.kind = u.kind;
-      }
-      m.marker.setLngLat(c).setOffset([(i - (list.length - 1) / 2) * step, 0]);
-      m.badge.style.background = colorOf(u.owner);
-      m.badge.classList.toggle('selected', u.id === selUnit);
-      m.badge.classList.toggle('moving', Boolean(u.movement));
-      m.badge.classList.toggle('retreating', Boolean(u.movement && u.movement.retreating));
-      m.warn.style.display = u.supplied ? 'none' : 'block';
 
-      const maxHp = (state.config && state.config.units && state.config.units[u.kind])
-        ? state.config.units[u.kind].max_hp : 100;
-      const pct = Math.max(0, Math.min(100, Math.round((u.hp / maxHp) * 100)));
+      if (m.lastKind !== primary.kind) {
+        m.symSpan.innerHTML = UNIT_SYMBOLS[primary.kind] || '';
+        m.lastKind = primary.kind;
+      }
+
+      m.marker.setLngLat(c).setOffset([(idx - (ownerIds.length - 1) / 2) * sideStep, 0]);
+      m.badge.className = `army-badge ${fac.shape}` +
+        (containsSel ? ' selected' : '') +
+        (inCombat ? ' combat' : '');
+      m.badge.style.background = fac.color;
+      m.badge.style.borderColor = containsSel ? '#f59e0b' : fac.light;
+
+      if (group.length > 1) {
+        m.countEl.style.display = 'flex';
+        m.countEl.textContent = String(group.length);
+      } else {
+        m.countEl.style.display = 'none';
+      }
+
+      if (inCombat) {
+        m.stateEl.style.display = 'flex';
+        m.stateEl.className = 'army-state fight';
+        m.stateEl.textContent = '⚔';
+      } else if (anyUnsupplied) {
+        m.stateEl.style.display = 'flex';
+        m.stateEl.className = 'army-state warn';
+        m.stateEl.textContent = '!';
+      } else if (anyRetreating) {
+        m.stateEl.style.display = 'flex';
+        m.stateEl.className = 'army-state retreat';
+        m.stateEl.textContent = '↩';
+      } else if (anyMoving) {
+        m.stateEl.style.display = 'flex';
+        m.stateEl.className = 'army-state move';
+        m.stateEl.textContent = '▸';
+      } else {
+        m.stateEl.style.display = 'none';
+      }
+
+      const pct = Math.max(0, Math.min(100, Math.round((hpSum / Math.max(1, hpMaxSum)) * 100)));
       m.hpFill.style.width = pct + '%';
-      m.hpFill.style.background = pct > 50 ? '#4ade80' : pct > 25 ? '#facc15' : '#ef4444';
-      m.wrap.title = `#${u.id} ${UNIT_LABELS[u.kind] || u.kind} | HP ${u.hp}/${maxHp} | ${u.supplied ? 'Suprida' : 'SEM SUPRIMENTO'}`;
+      m.hpFill.style.background = pct > 55 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444';
+      const ownerName = state.players[ownerId]?.name || `J${ownerId}`;
+      m.wrap.title = `${ownerName} · ${group.length} unid. (${UNIT_LABELS[primary.kind]}) · HP ${pct}%${inCombat ? ' · EM COMBATE' : ''}${anyUnsupplied ? ' · SEM SUPRIMENTO' : ''}`;
     });
   }
 
-  for (const [id, m] of markers) {
-    if (!seen.has(id)) {
+  for (const [key, m] of armyMarkers) {
+    if (!seen.has(key)) {
       m.marker.remove();
-      markers.delete(id);
+      armyMarkers.delete(key);
     }
   }
+}
+
+function onArmyClick(provId, ownerId) {
+  if (ownerId !== me()) {
+    if (selUnit != null) { onProvince(provId); return; }
+    selProv = provId;
+    selCountryIso = provMeta[provId]?.country || null;
+    render();
+    return;
+  }
+  const ownUnits = Object.values(state.units)
+    .filter(u => u.location === provId && u.owner === me())
+    .sort((a, b) => a.id - b.id);
+  if (!ownUnits.length) return;
+  const curIdx = ownUnits.findIndex(u => u.id === selUnit);
+  selUnit = ownUnits[(curIdx + 1) % ownUnits.length].id;
+  selProv = provId;
+  selCountryIso = provMeta[provId]?.country || null;
+  retreatMode = false;
+  render();
 }
 
 function renderDiplomacy() {
@@ -1114,10 +1321,8 @@ function renderDiplomacy() {
   box.replaceChildren();
   const myId = me();
   const others = Object.values(state.players).filter(p => p.id !== myId);
-  if (!others.length) {
-    box.textContent = 'Sem outros jogadores.';
-    return;
-  }
+  if (!others.length) { box.textContent = 'Sem outros jogadores.'; return; }
+
   const isAllied = id => state.alliances.some(([a, b]) => (a === myId && b === id) || (b === myId && a === id));
   const incoming = id => state.alliance_proposals.some(([a, b]) => a === id && b === myId);
   const outgoing = id => state.alliance_proposals.some(([a, b]) => a === myId && b === id);
@@ -1126,38 +1331,39 @@ function renderDiplomacy() {
     const row = document.createElement('div');
     row.className = 'dip-row';
     const left = document.createElement('span');
-    left.textContent = p.name + ' ';
-    const tag = document.createElement('span');
-    if (isAllied(p.id)) {
-      tag.className = 'tag ally'; tag.textContent = 'ALIADO';
-    } else if (incoming(p.id) || outgoing(p.id)) {
-      tag.className = 'tag prop'; tag.textContent = 'PROPOSTA';
-    } else {
-      tag.className = 'tag war'; tag.textContent = 'GUERRA';
-    }
-    left.appendChild(tag);
+    left.className = 'row';
+    const fac = factionOf(p.id);
+    if (fac) left.innerHTML = fac.emblem;
+    const nameEl = document.createElement('span');
+    nameEl.textContent = p.name;
+    const pill = document.createElement('span');
+    if (isAllied(p.id)) { pill.className = 'pill ally'; pill.textContent = 'Aliado'; }
+    else if (incoming(p.id) || outgoing(p.id)) { pill.className = 'pill prop'; pill.textContent = 'Proposta'; }
+    else { pill.className = 'pill war'; pill.textContent = 'Guerra'; }
+    left.appendChild(nameEl);
+    left.appendChild(pill);
     row.appendChild(left);
 
     const actions = document.createElement('span');
     actions.className = 'row';
     if (isAllied(p.id)) {
       const b = document.createElement('button');
-      b.className = 'danger sm'; b.textContent = 'ROMPER';
+      b.className = 'danger sm'; b.textContent = 'Romper';
       b.onclick = () => send({ type: 'BreakAlliance', target: p.id });
       actions.appendChild(b);
     } else if (incoming(p.id)) {
       const b = document.createElement('button');
-      b.className = 'gold sm'; b.textContent = 'ACEITAR';
+      b.className = 'primary sm'; b.textContent = 'Aceitar';
       b.onclick = () => send({ type: 'AcceptAlliance', from: p.id });
       actions.appendChild(b);
     } else if (outgoing(p.id)) {
       const b = document.createElement('button');
-      b.className = 'sm'; b.textContent = 'CANCELAR';
+      b.className = 'sm'; b.textContent = 'Cancelar';
       b.onclick = () => send({ type: 'BreakAlliance', target: p.id });
       actions.appendChild(b);
     } else {
       const b = document.createElement('button');
-      b.className = 'sm'; b.textContent = 'ALIANÇA';
+      b.className = 'sm'; b.textContent = 'Propor Aliança';
       b.onclick = () => send({ type: 'ProposeAlliance', target: p.id });
       actions.appendChild(b);
     }
@@ -1166,12 +1372,38 @@ function renderDiplomacy() {
   });
 }
 
+function renderRoster() {
+  const box = $('unitRoster');
+  box.replaceChildren();
+  if (selProv == null || !state) return;
+  const unitsHere = Object.values(state.units).filter(u => u.location === selProv);
+  if (!unitsHere.length) return;
+  unitsHere.forEach(u => {
+    const item = document.createElement('div');
+    item.className = 'roster-item' + (u.id === selUnit ? ' selected' : '');
+    const fac = factionOf(u.owner) || FACTIONS[0];
+    const maxHp = state.config?.units?.[u.kind]?.max_hp || 100;
+    const status = u.movement
+      ? (u.movement.retreating ? `Recuando (${u.movement.ticks_left}t)` : `Marcha (${u.movement.ticks_left}t)`)
+      : 'Posição';
+    item.innerHTML = `<span class="row"><span class="sym-icon" style="color:${fac.light}">${UNIT_SYMBOLS[u.kind]}</span><span>#${u.id} ${UNIT_LABELS[u.kind]}</span></span><span class="mono muted">${u.hp}/${maxHp} · ${status}</span>`;
+    item.onclick = () => {
+      if (u.owner === me()) {
+        selUnit = u.id;
+        retreatMode = false;
+        render();
+      }
+    };
+    box.appendChild(item);
+  });
+}
+
 function render() {
   if (!state) return;
   $('tick').textContent = 'T:' + state.tick;
 
   const myPlayer = state.players[me()];
-  $('myFaction').textContent = myPlayer ? myPlayer.name.toUpperCase() : '---';
+  $('myFaction').textContent = myPlayer ? myPlayer.name : '---';
   if (myPlayer && myPlayer.resources) {
     $('rMoney').textContent = myPlayer.resources.money;
     $('rMetal').textContent = myPlayer.resources.metal;
@@ -1180,8 +1412,8 @@ function render() {
 
   const banner = $('victoryBanner');
   if (state.finished) {
-    const wName = state.winner && state.players[state.winner] ? state.players[state.winner].name : 'EMPATE';
-    banner.textContent = `★ VITÓRIA: ${wName.toUpperCase()} ★`;
+    const wName = state.winner && state.players[state.winner] ? state.players[state.winner].name : 'Empate';
+    banner.textContent = `Vitória Estratégica: ${wName}`;
     banner.style.display = 'block';
   } else {
     banner.style.display = 'none';
@@ -1189,21 +1421,18 @@ function render() {
 
   if (mapReady) {
     Object.values(state.provinces).forEach(pr => {
-      const owned = pr.owner != null;
-      const c = owned ? colorOf(pr.owner) : '#000000';
-      const ownerOpacity = owned ? (pr.visible ? 0.40 : 0.28) : 0.0;
-      const borderColor = owned ? colorOf(pr.owner) : 'rgba(0,0,0,0)';
-      const fogOpacity = pr.visible ? 0.0 : 0.48;
+      const fac = factionOf(pr.owner);
+      const c = fac ? fac.color : '#000000';
+      const ownerOpacity = fac ? (pr.visible ? 0.34 : 0.22) : 0.0;
+      const fogOpacity = pr.visible ? 0.0 : 0.50;
       const key = `${c}|${ownerOpacity}|${fogOpacity}`;
       if (appliedVisual.get(pr.id) !== key) {
-        map.setFeatureState(
-          { source: 'prov', id: pr.id },
-          { color: c, ownerOpacity, borderColor, fogOpacity },
-        );
+        map.setFeatureState({ source: 'prov', id: pr.id }, { color: c, ownerOpacity, fogOpacity });
         appliedVisual.set(pr.id, key);
       }
     });
     map.setFilter('prov-sel', ['==', ['get', 'id'], selProv == null ? -1 : selProv]);
+    map.setFilter('country-sel', ['==', ['get', 'iso'], selCountryIso || '']);
     renderUnits();
   }
 
@@ -1212,41 +1441,27 @@ function render() {
     const p = state.provinces[selProv];
     const own = p.owner && state.players[p.owner] ? state.players[p.owner].name : 'Neutro';
     const ti = TERRAIN_INFO[p.terrain || 'Plains'] || TERRAIN_INFO.Plains;
-    parts.push(`TERRITÓRIO: ${p.name} (${own}) [${ti.label} DEF ${ti.def} / MOV ${ti.mov}]`);
+    parts.push(`${p.name} (${own}) · ${ti.label} (Def ${ti.def}, Mov ${ti.mov})`);
   }
   if (selUnit != null && state.units[selUnit]) {
     const u = state.units[selUnit];
-    const sup = u.supplied ? 'SUPRIDA' : 'SEM SUPRIMENTO';
-    const ord = u.movement ? (u.movement.retreating ? `RECUANDO (${u.movement.ticks_left}t)` : `MARCHA (${u.movement.ticks_left}t)`) : 'PARADA';
-    parts.push(`UNIDADE #${u.id} ${UNIT_LABELS[u.kind] || u.kind} HP:${u.hp} [${sup}] [${ord}]`);
-    if (retreatMode) parts.push('>> CLIQUE NUM VIZINHO SEGURO PARA RECUAR <<');
-    else parts.push('Clique no destino para mover.');
+    const sup = u.supplied ? 'Suprida' : 'Sem suprimento';
+    parts.push(`Unidade #${u.id} (${UNIT_LABELS[u.kind]}) · ${sup}`);
+    parts.push(retreatMode ? 'Clique em uma província vizinha segura para recuar.' : 'Clique em uma província de destino para mover.');
   } else {
     selUnit = null;
     retreatMode = false;
   }
-  $('sel').textContent = parts.length ? parts.join(' | ') : 'Clique num território ou numa unidade sua.';
+  $('sel').textContent = parts.length ? parts.join(' — ') : 'Selecione uma província ou uma unidade sua.';
   $('btnRetreat').disabled = selUnit == null;
   $('btnRetreat').classList.toggle('active-mode', retreatMode);
+  renderRoster();
 
   $('queue').textContent = state.production.length
     ? state.production.map(o => `${UNIT_LABELS[o.kind] || o.kind} em ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t)`).join('\n')
     : 'vazia';
 
   renderDiplomacy();
-}
-
-function onUnit(u) {
-  if (u.owner !== me()) {
-    // Clicar numa unidade inimiga quando você tem unidade selecionada direciona o ataque para a província dela.
-    if (selUnit != null) {
-      onProvince(u.location);
-    }
-    return;
-  }
-  selUnit = u.id;
-  retreatMode = false;
-  render();
 }
 
 function onProvince(id) {
@@ -1260,38 +1475,27 @@ function onProvince(id) {
     selUnit = null;
   }
   selProv = id;
+  selCountryIso = provMeta[id]?.country || null;
   render();
 }
 
-// ---------- Eventos da UI ----------
 $('matchSelect').onchange = fillSlotSelect;
 $('btnJoin').onclick = joinSelectedMatch;
 $('btnNewMatch').onclick = async () => {
-  const name = prompt('Nome da nova operação:', 'Frente Atlântica');
+  const name = prompt('Nome da nova operação:', 'Campanha Global');
   if (name === null) return;
   try {
     const m = await api('/api/matches', { method: 'POST', body: JSON.stringify({ name: name.trim() || null }) });
     currentMatchId = m.id;
     await refreshMatches();
     logMsg(`Sala criada: ${m.name}`);
-  } catch (e) {
-    logMsg('Erro ao criar sala: ' + e.message, true);
-  }
+  } catch (e) { logMsg('Erro ao criar sala: ' + e.message, true); }
 };
 
-$('btnRetreat').onclick = () => {
-  if (selUnit == null) return;
-  retreatMode = !retreatMode;
-  render();
-};
-$('btnClearSel').onclick = () => {
-  selUnit = null; selProv = null; retreatMode = false;
-  render();
-};
+$('btnRetreat').onclick = () => { if (selUnit != null) { retreatMode = !retreatMode; render(); } };
+$('btnClearSel').onclick = () => { selUnit = null; selProv = null; selCountryIso = null; retreatMode = false; render(); };
 
-$('chatChan').onchange = () => {
-  $('chatChanLabel').textContent = $('chatChan').value === 'allies' ? 'ALIADOS' : 'GLOBAL';
-};
+$('chatChan').onchange = () => { $('chatChanLabel').textContent = $('chatChan').value === 'allies' ? 'Aliados' : 'Global'; };
 $('chatForm').onsubmit = ev => {
   ev.preventDefault();
   const txt = $('chatInput').value.trim();
@@ -1347,12 +1551,10 @@ $('btnRanking').onclick = async () => {
     }
     list.forEach((p, idx) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${idx + 1}</td><td>${p.username}</td><td>${p.rating}</td><td>${p.wins}/${p.losses}</td>`;
+      tr.innerHTML = `<td>${idx + 1}</td><td>${p.username}</td><td class="mono">${p.rating}</td><td class="mono">${p.wins} / ${p.losses}</td>`;
       tbody.appendChild(tr);
     });
-  } catch (e) {
-    tbody.innerHTML = `<tr><td colspan="4" class="muted">Erro: ${e.message}</td></tr>`;
-  }
+  } catch (e) { tbody.innerHTML = `<tr><td colspan="4" class="muted">Erro: ${e.message}</td></tr>`; }
 };
 
 init();
