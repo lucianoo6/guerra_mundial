@@ -1,0 +1,76 @@
+{
+  "income_interval": 10,
+  "victory_control_percent": 60,
+  "unsupplied_attack_percent": 50,
+  "unsupplied_attrition": 5,
+  "terrains": {
+    "Plains": { "move_cost_percent": 100, "defense_bonus": 0 },
+    "Forest": { "move_cost_percent": 125, "defense_bonus": 2 },
+    "Jungle": { "move_cost_percent": 140, "defense_bonus": 3 },
+    "Desert": { "move_cost_percent": 120, "defense_bonus": 0 },
+    "Mountain": { "move_cost_percent": 160, "defense_bonus": 4 },
+    "Tundra": { "move_cost_percent": 135, "defense_bonus": 1 }
+  },
+  "units": {
+    "Infantry": {
+      "cost": { "money": 100, "metal": 10, "oil": 0 },
+      "upkeep": { "money": 5, "metal": 0, "oil": 0 },
+      "max_hp": 100,
+      "attack": 10,
+      "defense": 3,
+      "build_ticks": 5,
+      "speed_km_per_tick": 100,
+      "sea_speed_percent": 50,
+      "vision_range": 1,
+      "bonus_vs": { "Artillery": 130 }
+    },
+    "Tank": {
+      "cost": { "money": 300, "metal": 50, "oil": 30 },
+      "upkeep": { "money": 15, "metal": 2, "oil": 3 },
+      "max_hp": 200,
+      "attack": 28,
+      "defense": 8,
+      "build_ticks": 10,
+      "speed_km_per_tick": 200,
+      "sea_speed_percent": 50,
+      "vision_range": 1,
+      "bonus_vs": { "Infantry": 150, "Artillery": 120 }
+    },
+    "Artillery": {
+      "cost": { "money": 240, "metal": 40, "oil": 15 },
+      "upkeep": { "money": 12, "metal": 2, "oil": 1 },
+      "max_hp": 90,
+      "attack": 32,
+      "defense": 2,
+      "build_ticks": 8,
+      "speed_km_per_tick": 90,
+      "sea_speed_percent": 45,
+      "vision_range": 1,
+      "bonus_vs": { "Tank": 160, "Infantry": 130 }
+    },
+    "Aircraft": {
+      "cost": { "money": 400, "metal": 60, "oil": 60 },
+      "upkeep": { "money": 20, "metal": 2, "oil": 6 },
+      "max_hp": 120,
+      "attack": 34,
+      "defense": 4,
+      "build_ticks": 12,
+      "speed_km_per_tick": 450,
+      "sea_speed_percent": 100,
+      "vision_range": 2,
+      "bonus_vs": { "Tank": 150, "Artillery": 170 }
+    },
+    "Navy": {
+      "cost": { "money": 450, "metal": 80, "oil": 50 },
+      "upkeep": { "money": 22, "metal": 3, "oil": 5 },
+      "max_hp": 260,
+      "attack": 30,
+      "defense": 10,
+      "build_ticks": 14,
+      "speed_km_per_tick": 180,
+      "sea_speed_percent": 160,
+      "vision_range": 2,
+      "bonus_vs": { "Aircraft": 150, "Infantry": 125, "Tank": 120 }
+    }
+  }
+}

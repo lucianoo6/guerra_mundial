@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar toolchain Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verificar formatação (rustfmt)
+        run: cargo fmt --all -- --check
+
+      - name: Lint (clippy -D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rodar testes unitários e de integração
+        run: cargo test --workspace
+
+      - name: Compilar servidor (release)
+        run: cargo build -p server --release
+
+  tools-and-client:
+    name: Ferramentas Python e Cliente JS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Testar build_world.py offline (dados de exemplo)
+        run: |
+          python3 tools/build_world.py \
+            --input tools/sample_countries.geojson \
+            --admin1-input tools/sample_admin1.geojson \
+            --split AAA \
+            --out /tmp/ci-world
+
+      - name: Validar sintaxe JS do cliente
+        run: |
+          python3 -c "import re, pathlib; html=pathlib.Path('client/index.html').read_text(encoding='utf-8'); pathlib.Path('/tmp/client.js').write_text(re.search(r'<script>(.*)</script>', html, re.S).group(1), encoding='utf-8')"
+          node --check /tmp/client.js

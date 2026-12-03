@@ -1,0 +1,1361 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GUERRA MUNDIAL // COMANDO TÁTICO</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root {
+    --bg: #0e140e;
+    --panel: #1b2419;
+    --panel-dark: #131a12;
+    --panel-hi: #2b3826;
+    --border: #5a6948;
+    --border-hi: #94a674;
+    --border-lo: #0a0f0a;
+    --text: #e2e8c8;
+    --muted: #8c9977;
+    --gold: #f0c028;
+    --green: #4ade80;
+    --red: #e04638;
+    --cyan: #38bdf8;
+    --font-pixel: 'Press Start 2P', 'Courier New', monospace;
+    --font-term: 'VT323', 'Consolas', 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; border-radius: 0 !important; image-rendering: pixelated; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-term); font-size: 18px; letter-spacing: 0.03em; }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.08) 0px,
+      rgba(0, 0, 0, 0.08) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    z-index: 9999;
+  }
+
+  .px-box {
+    background: var(--panel);
+    border: 2px solid var(--border);
+    box-shadow: inset 2px 2px 0 var(--panel-hi), inset -2px -2px 0 var(--border-lo), 2px 2px 0 #050805;
+  }
+
+  header {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 12px;
+    background: var(--panel);
+    border-bottom: 3px solid var(--border);
+    box-shadow: inset 0 -2px 0 var(--border-lo);
+    flex-wrap: wrap;
+  }
+  .brand {
+    font-family: var(--font-pixel);
+    font-size: 12px;
+    color: var(--gold);
+    text-shadow: 2px 2px 0 #000;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 4px;
+  }
+  .led {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 2px solid #000;
+    background: var(--red);
+    vertical-align: middle;
+  }
+  .led.on { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+  select, input, button {
+    font-family: var(--font-term);
+    font-size: 17px;
+    padding: 4px 8px;
+    background: var(--panel-dark);
+    color: var(--text);
+    border: 2px solid var(--border);
+    box-shadow: inset 1px 1px 0 #000;
+    outline: none;
+  }
+  button {
+    cursor: pointer;
+    background: #273522;
+    box-shadow: inset 2px 2px 0 #3f5237, inset -2px -2px 0 #11180f, 2px 2px 0 #050805;
+    text-transform: uppercase;
+    font-weight: bold;
+    letter-spacing: 0.05em;
+  }
+  button:hover { background: #34472d; border-color: var(--border-hi); color: #fff; }
+  button:active { transform: translate(1px, 1px); box-shadow: inset 2px 2px 0 #11180f; }
+  button.gold { background: #59440c; border-color: var(--gold); color: var(--gold); }
+  button.gold:hover { background: #735811; }
+  button.danger { background: #4a1915; border-color: var(--red); color: #ffb4ac; }
+  button.danger:hover { background: #66221c; }
+  button.active-mode { background: #7a261d; border-color: var(--gold); color: var(--gold); }
+  button.sm { font-size: 15px; padding: 2px 6px; }
+
+  main {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 10px;
+    padding: 10px;
+    height: calc(100vh - 58px);
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; height: auto; }
+    #mapWrap { height: 55vh; }
+  }
+
+  #mapWrap {
+    position: relative;
+    border: 3px solid var(--border);
+    box-shadow: inset 0 0 0 2px #000, 3px 3px 0 #050805;
+    background: #0a151c;
+    overflow: hidden;
+  }
+  #map { width: 100%; height: 100%; }
+
+  #victoryBanner {
+    display: none;
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    padding: 10px 18px;
+    background: #3d2e08;
+    border: 3px solid var(--gold);
+    box-shadow: 4px 4px 0 #000;
+    font-family: var(--font-pixel);
+    font-size: 12px;
+    color: var(--gold);
+    text-align: center;
+  }
+  #mapHud {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    max-width: calc(100% - 20px);
+    z-index: 10;
+    background: rgba(15, 22, 14, 0.92);
+    border: 2px solid var(--border);
+    padding: 4px 8px;
+    font-size: 16px;
+    pointer-events: none;
+  }
+  #terrainLegend {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 10;
+    padding: 6px 8px;
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 4px 10px;
+    font-size: 14px;
+    background: rgba(21, 30, 19, 0.93);
+  }
+  .leg-item { display: flex; align-items: center; gap: 5px; }
+  .leg-swatch { width: 16px; height: 16px; border: 1px solid #000; image-rendering: pixelated; flex-shrink: 0; }
+
+  aside {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  section.card {
+    padding: 8px;
+  }
+  h3 {
+    margin: 0 0 6px;
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    color: var(--gold);
+    letter-spacing: 0.08em;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .muted { color: var(--muted); }
+  .res-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .res-item {
+    background: var(--panel-dark);
+    border: 2px solid var(--border);
+    padding: 4px 6px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 19px;
+    font-weight: bold;
+  }
+  .prod-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .prod-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    text-align: left;
+    padding: 5px 6px;
+    font-size: 15px;
+  }
+  .prod-btn .cost { display: block; font-size: 13px; color: var(--muted); font-weight: normal; }
+  .px-icon { width: 20px; height: 20px; flex-shrink: 0; image-rendering: pixelated; }
+
+  .unit-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 30px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+  }
+  .unit-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: scale(var(--u-scale, 1));
+    transform-origin: center center;
+  }
+  .unit-badge {
+    width: 28px;
+    height: 28px;
+    border: 2px solid #090d09;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .unit-badge.selected { border-color: var(--gold); box-shadow: 0 0 0 2px #000, 0 0 8px var(--gold); }
+  .unit-badge.moving { border-style: dashed; }
+  .unit-badge.retreating { border-color: var(--red); border-style: dashed; }
+  .unit-badge svg { width: 20px; height: 20px; }
+  .unit-hp {
+    width: 28px;
+    height: 5px;
+    background: #111;
+    border: 1px solid #000;
+    margin-top: 1px;
+  }
+  .unit-hp-fill { height: 100%; background: var(--green); }
+  .unit-warn {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    background: var(--red);
+    color: #fff;
+    border: 1px solid #000;
+    font-family: var(--font-pixel);
+    font-size: 7px;
+    padding: 1px 2px;
+  }
+
+  .dip-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 0;
+    border-bottom: 1px dashed #2e3b29;
+  }
+  .tag {
+    font-family: var(--font-pixel);
+    font-size: 7px;
+    padding: 2px 4px;
+    border: 1px solid #000;
+  }
+  .tag.ally { background: #14532d; color: var(--green); }
+  .tag.war { background: #5c1914; color: #fca5a5; }
+  .tag.prop { background: #59440c; color: var(--gold); }
+
+  #chatBox, #log {
+    height: 100px;
+    overflow-y: auto;
+    background: var(--panel-dark);
+    border: 2px solid var(--border);
+    padding: 4px 6px;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .chat-form { display: flex; gap: 4px; margin-top: 4px; }
+  .chat-form input { flex: 1; min-width: 0; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  .modal-bg {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 10, 5, 0.8);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: min(440px, 94vw);
+    padding: 14px;
+  }
+  table.rank { width: 100%; border-collapse: collapse; font-size: 17px; }
+  table.rank th, table.rank td { border-bottom: 1px solid var(--border); padding: 4px; text-align: left; }
+  table.rank th { color: var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">★ GUERRA MUNDIAL ★</span>
+  <select id="matchSelect" title="Partida"></select>
+  <button id="btnNewMatch" class="sm">+ SALA</button>
+  <select id="slotSelect" title="Facção"></select>
+  <button id="btnJoin" class="gold sm">ENTRAR</button>
+  <span style="margin-left:auto" class="row">
+    <span id="accountBadge" class="muted">CONVIDADO</span>
+    <button id="btnAccount" class="sm">CONTA</button>
+    <button id="btnRanking" class="sm">RANKING</button>
+    <span><i id="led" class="led"></i> <span id="status" class="muted">OFFLINE</span></span>
+    <span id="tick" style="color:var(--gold)">T:0</span>
+  </span>
+</header>
+
+<main>
+  <div id="mapWrap">
+    <div id="victoryBanner"></div>
+    <div id="map"></div>
+    <div id="mapHud">Carregando mapa tático...</div>
+    <div id="terrainLegend" class="px-box"></div>
+  </div>
+
+  <aside>
+    <section class="card px-box">
+      <h3>RECURSOS <span id="myFaction" class="muted">---</span></h3>
+      <div class="res-grid" id="resGrid">
+        <div class="res-item"><span id="icoMoney"></span><span id="rMoney">-</span></div>
+        <div class="res-item"><span id="icoMetal"></span><span id="rMetal">-</span></div>
+        <div class="res-item"><span id="icoOil"></span><span id="rOil">-</span></div>
+      </div>
+    </section>
+
+    <section class="card px-box">
+      <h3>COMANDO & SELEÇÃO</h3>
+      <div id="sel" class="muted">Entre numa partida e clique num território ou unidade sua.</div>
+      <div class="row" style="margin-top:6px">
+        <button id="btnRetreat" class="danger sm" disabled>RECUAR UNIDADE</button>
+        <button id="btnClearSel" class="sm">LIMPAR</button>
+      </div>
+    </section>
+
+    <section class="card px-box">
+      <h3>PRODUÇÃO MILITAR</h3>
+      <div class="prod-grid" id="prodGrid"></div>
+    </section>
+
+    <section class="card px-box">
+      <h3>FILA DE PRODUÇÃO</h3>
+      <div id="queue" class="muted" style="white-space:pre-line">vazia</div>
+    </section>
+
+    <section class="card px-box">
+      <h3>DIPLOMACIA & ALIANÇAS</h3>
+      <div id="diplomacy" class="muted">-</div>
+    </section>
+
+    <section class="card px-box">
+      <h3>RÁDIO TÁTICO <span id="chatChanLabel" class="muted">GLOBAL</span></h3>
+      <div id="chatBox"></div>
+      <form class="chat-form" id="chatForm">
+        <select id="chatChan">
+          <option value="global">GLOBAL</option>
+          <option value="allies">ALIADOS</option>
+        </select>
+        <input id="chatInput" maxlength="240" placeholder="Mensagem de rádio..." autocomplete="off">
+        <button type="submit" class="sm">ENV</button>
+      </form>
+    </section>
+
+    <section class="card px-box">
+      <h3>LOG DO QG</h3>
+      <div id="log"></div>
+    </section>
+  </aside>
+</main>
+
+<!-- Modal Conta -->
+<div class="modal-bg" id="modalAccount">
+  <div class="modal px-box">
+    <h3>CONTA DE COMANDANTE <button class="sm" onclick="closeModal('modalAccount')">X</button></h3>
+    <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
+      <input id="accUser" placeholder="Usuário (3-24 chars)">
+      <input id="accPass" type="password" placeholder="Senha (mín. 6 chars)">
+      <div class="row">
+        <button id="btnLogin" class="gold">ENTRAR</button>
+        <button id="btnRegister">REGISTRAR</button>
+        <button id="btnLogout" class="danger" style="margin-left:auto">SAIR</button>
+      </div>
+      <div id="accMsg" class="muted"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Ranking -->
+<div class="modal-bg" id="modalRanking">
+  <div class="modal px-box">
+    <h3>QUADRO DE HONRA // RANKING <button class="sm" onclick="closeModal('modalRanking')">X</button></h3>
+    <table class="rank">
+      <thead><tr><th>#</th><th>COMANDANTE</th><th>PTS</th><th>V/D</th></tr></thead>
+      <tbody id="rankBody"><tr><td colspan="4" class="muted">Carregando...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+// ---------- Sprites 100% Pixel Art Retrô Militar (SVG 16x16 originais) ----------
+const SPRITES = {
+  Infantry: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <rect x="6" y="2" width="4" height="2" fill="#3f5934"/><rect x="5" y="3" width="6" height="2" fill="#527343"/>
+    <rect x="6" y="5" width="4" height="2" fill="#e6c095"/>
+    <rect x="5" y="7" width="6" height="4" fill="#466139"/><rect x="6" y="8" width="4" height="1" fill="#2b3b23"/>
+    <rect x="11" y="5" width="1" height="5" fill="#7a5430"/><rect x="11" y="2" width="1" height="3" fill="#b8c4cc"/>
+    <rect x="5" y="11" width="2" height="3" fill="#2e3d28"/><rect x="9" y="11" width="2" height="3" fill="#2e3d28"/>
+    <rect x="4" y="14" width="3" height="1" fill="#1a1a1a"/><rect x="9" y="14" width="3" height="1" fill="#1a1a1a"/>
+  </svg>`,
+  Tank: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <rect x="8" y="4" width="7" height="2" fill="#a8b590"/>
+    <rect x="5" y="3" width="5" height="4" fill="#5e7548"/><rect x="6" y="4" width="3" height="1" fill="#829e68"/>
+    <rect x="2" y="7" width="12" height="3" fill="#4a5e39"/><rect x="3" y="8" width="10" height="1" fill="#728c5a"/>
+    <rect x="1" y="10" width="14" height="3" fill="#262925"/>
+    <rect x="2" y="11" width="2" height="1" fill="#7a8278"/><rect x="5" y="11" width="2" height="1" fill="#7a8278"/>
+    <rect x="9" y="11" width="2" height="1" fill="#7a8278"/><rect x="12" y="11" width="2" height="1" fill="#7a8278"/>
+  </svg>`,
+  Artillery: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <rect x="11" y="2" width="3" height="2" fill="#9ca88c"/><rect x="9" y="4" width="3" height="2" fill="#859175"/>
+    <rect x="7" y="6" width="3" height="2" fill="#6b785c"/><rect x="5" y="7" width="4" height="3" fill="#4f5e42"/>
+    <rect x="2" y="10" width="6" height="2" fill="#3a4530"/><rect x="1" y="11" width="2" height="2" fill="#242b1e"/>
+    <rect x="6" y="9" width="4" height="4" fill="#262925"/><rect x="7" y="10" width="2" height="2" fill="#8e9980"/>
+  </svg>`,
+  Aircraft: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <rect x="7" y="1" width="2" height="13" fill="#cbd5e1"/><rect x="7" y="3" width="2" height="2" fill="#38bdf8"/>
+    <rect x="2" y="6" width="12" height="3" fill="#94a3b8"/><rect x="4" y="5" width="8" height="1" fill="#cbd5e1"/>
+    <rect x="4" y="12" width="8" height="2" fill="#64748b"/><rect x="7" y="14" width="2" height="1" fill="#f0c028"/>
+  </svg>`,
+  Navy: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <rect x="7" y="2" width="2" height="4" fill="#cbd5e1"/><rect x="6" y="4" width="4" height="3" fill="#94a3b8"/>
+    <rect x="4" y="6" width="8" height="2" fill="#64748b"/><rect x="11" y="5" width="3" height="1" fill="#e2e8f0"/>
+    <rect x="1" y="8" width="14" height="3" fill="#475569"/><rect x="2" y="11" width="12" height="1" fill="#c93b2b"/>
+    <rect x="1" y="13" width="14" height="2" fill="#1d4ed8"/><rect x="3" y="13" width="3" height="1" fill="#93c5fd"/>
+    <rect x="9" y="13" width="4" height="1" fill="#93c5fd"/>
+  </svg>`,
+  Money: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <rect x="4" y="2" width="8" height="12" fill="#eab308"/><rect x="2" y="4" width="12" height="8" fill="#eab308"/>
+    <rect x="4" y="4" width="8" height="8" fill="#fde047"/><rect x="7" y="5" width="2" height="6" fill="#92400e"/>
+  </svg>`,
+  Metal: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <rect x="3" y="6" width="10" height="6" fill="#64748b"/><rect x="4" y="4" width="8" height="3" fill="#cbd5e1"/>
+    <rect x="2" y="10" width="12" height="3" fill="#475569"/>
+  </svg>`,
+  Oil: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <rect x="4" y="2" width="8" height="12" fill="#334155"/><rect x="3" y="5" width="10" height="2" fill="#94a3b8"/>
+    <rect x="3" y="9" width="10" height="2" fill="#94a3b8"/><rect x="7" y="6" width="2" height="4" fill="#facc15"/>
+  </svg>`,
+};
+
+const UNIT_LABELS = {
+  Infantry: 'Infantaria',
+  Tank: 'Tanque',
+  Artillery: 'Artilharia',
+  Aircraft: 'Aviação',
+  Navy: 'Marinha',
+};
+
+const TERRAIN_INFO = {
+  Plains:   { label: 'Planície',  def: '+0', mov: '100%' },
+  Forest:   { label: 'Floresta',  def: '+2', mov: '125%' },
+  Jungle:   { label: 'Selva',     def: '+3', mov: '140%' },
+  Desert:   { label: 'Deserto',   def: '+0', mov: '120%' },
+  Mountain: { label: 'Montanha',  def: '+4', mov: '160%' },
+  Tundra:   { label: 'Tundra',    def: '+1', mov: '135%' },
+};
+
+// ---------- Gerador procedural de texturas 100% Pixel Art (tiles 128x128 HiDPI pixelRatio:2) ----------
+function makePixelTile(drawFn) {
+  const S = 64, SCALE = 2;
+  const c = document.createElement('canvas');
+  c.width = S * SCALE;
+  c.height = S * SCALE;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const px = (x, y, col, w = 1, h = 1) => {
+    ctx.fillStyle = col;
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const wx = (((x + dx) % S) + S) % S;
+        const wy = (((y + dy) % S) + S) % S;
+        ctx.fillRect(wx * SCALE, wy * SCALE, SCALE, SCALE);
+      }
+    }
+  };
+  const rect = (x, y, w, h, col) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(x * SCALE, y * SCALE, w * SCALE, h * SCALE);
+  };
+  drawFn(rect, px, S);
+  const img = ctx.getImageData(0, 0, S * SCALE, S * SCALE);
+  return { width: img.width, height: img.height, data: new Uint8Array(img.data.buffer), canvas: c };
+}
+
+function buildTerrainTextures() {
+  const textures = {};
+
+  // Oceano tático retrô com micro-ondas suaves e grade náutica discreta
+  textures['ocean'] = makePixelTile((rect, px, S) => {
+    rect(0, 0, S, S, '#0c1e2b');
+    for (let y = 0; y < S; y += 32) {
+      for (let x = 0; x < S; x += 32) { px(x, y, '#143144'); }
+    }
+    const waves = [
+      [5,6],[24,4],[46,9],[14,18],[37,16],[56,22],
+      [6,30],[28,28],[48,34],[18,44],[40,42],[58,50],
+      [9,56],[31,58],[51,60],
+    ];
+    waves.forEach(([x, y]) => {
+      px(x, y, '#132e42', 5, 1);
+      px(x + 1, y - 1, '#1b4059', 3, 1);
+    });
+  });
+
+  // Planície: grama oliva com tufos finos e variações sutis
+  textures['Plains'] = makePixelTile((rect, px, S) => {
+    rect(0, 0, S, S, '#546e3e');
+    for (let i = 0; i < 42; i++) {
+      const x = (i * 19 + 5) % S;
+      const y = (i * 29 + 3) % S;
+      px(x, y, i % 3 === 0 ? '#67854d' : '#475e34', 2, 1);
+      if (i % 5 === 0) px(x + 1, y - 1, '#759458', 1, 1);
+    }
+    for (let i = 0; i < 14; i++) {
+      px((i * 23 + 11) % S, (i * 37 + 7) % S, '#6e6b3f', 1, 1);
+    }
+  });
+
+  // Floresta: mosaico denso de pinheiros pixelados pequenos
+  textures['Forest'] = makePixelTile((rect, px, S) => {
+    rect(0, 0, S, S, '#284223');
+    const trees = [
+      [4,3],[18,5],[33,2],[49,6],[58,13],
+      [11,15],[26,17],[41,14],[54,23],
+      [3,27],[17,29],[32,26],[46,31],
+      [9,39],[23,41],[38,38],[53,42],
+      [4,51],[19,53],[34,50],[48,54],[60,57],
+    ];
+    trees.forEach(([x, y]) => {
+      px(x + 2, y, '#47703b', 1, 1);
+      px(x + 1, y + 1, '#3b6131', 3, 1);
+      px(x, y + 2, '#2f5027', 5, 1);
+      px(x + 1, y + 3, '#1f381a', 3, 1);
+      px(x + 2, y + 4, '#3d2c1e', 1, 2);
+    });
+  });
+
+  // Selva tropical: folhagem densa esmeralda com profundidade
+  textures['Jungle'] = makePixelTile((rect, px, S) => {
+    rect(0, 0, S, S, '#163822');
+    const canopies = [
+      [3,3],[15,6],[28,2],[41,5],[54,3],
+      [9,14],[22,16],[35,13],[49,17],[60,15],
+      [4,25],[17,28],[30,24],[43,27],[56,29],
+      [11,37],[24,39],[37,36],[51,40],[61,42],
+      [5,49],[18,52],[31,48],[44,51],[57,54],
+      [12,59],[26,60],[39,58],
+    ];
+    canopies.forEach(([x, y]) => {
+      px(x, y + 2, '#0e2616', 5, 3);
+      px(x + 1, y, '#215432', 4, 3);
+      px(x + 2, y, '#327042', 2, 2);
+      px(x + 2, y + 1, '#478c4b', 1, 1);
+    });
+  });
+
+  // Deserto: dunas suaves e areia ondulada sem xadrez
+  textures['Desert'] = makePixelTile((rect, px, S) => {
+    rect(0, 0, S, S, '#b5955a');
+    const dunes = [
+      [3,6],[24,8],[45,5],[12,17],[34,19],[54,16],
+      [5,28],[26,30],[47,27],[15,39],[36,41],[56,38],
+      [7,50],[28,52],[49,49],[18,60],[41,61],
+    ];
+    dunes.forEach(([x, y]) => {
+      px(x, y, '#c9ab6d', 8, 1);
+      px(x + 2, y - 1, '#d6ba7c', 4, 1);
+      px(x + 1, y + 1, '#9c7d46', 7, 1);
+    });
+    for (let i = 0; i < 16; i++) {
+      px((i * 17 + 9) % S, (i * 23 + 4) % S, '#82673a', 1, 1);
+    }
+  });
+
+  // Montanha: cordilheiras pixeladas finas com sombras e topos discretos
+  textures['Mountain'] = makePixelTile((rect, px, S) => {
+    rect(0, 0, S, S, '#575752');
+    const peaks = [
+      [5,4],[22,6],[40,3],[55,8],
+      [13,17],[31,19],[48,16],
+      [4,30],[21,32],[39,29],[56,34],
+      [12,44],[29,46],[47,43],
+      [6,56],[24,58],[42,55],[58,59],
+    ];
+    peaks.forEach(([x, y]) => {
+      px(x + 3, y, '#c7d4db', 2, 1);
+      px(x + 2, y + 1, '#a6b4bd', 3, 1);
+      px(x + 1, y + 2, '#787870', 3, 1); px(x + 4, y + 2, '#3d3e3b', 3, 1);
+      px(x, y + 3, '#6e6e66', 4, 1);     px(x + 4, y + 3, '#343633', 4, 1);
+      px(x - 1, y + 4, '#63635c', 5, 1); px(x + 4, y + 4, '#2c2e2b', 4, 1);
+    });
+  });
+
+  // Tundra / Ártico: neve pixelada e gelo azulado fino
+  textures['Tundra'] = makePixelTile((rect, px, S) => {
+    rect(0, 0, S, S, '#aec2cc');
+    const drifts = [
+      [4,6],[25,8],[46,5],[14,18],[36,20],[55,17],
+      [6,31],[28,33],[48,30],[16,44],[38,46],[57,43],
+      [9,56],[31,58],[51,55],
+    ];
+    drifts.forEach(([x, y]) => {
+      px(x, y, '#cddde6', 7, 1);
+      px(x + 2, y - 1, '#e1edf2', 3, 1);
+      px(x + 1, y + 1, '#8fa6b3', 6, 1);
+    });
+    for (let i = 0; i < 16; i++) {
+      px((i * 19 + 7) % S, (i * 29 + 11) % S, '#6d818c', 2, 1);
+    }
+  });
+
+  return textures;
+}
+
+function buildTerrainLegend(textures) {
+  const el = $('terrainLegend');
+  el.replaceChildren();
+  Object.entries(TERRAIN_INFO).forEach(([key, info]) => {
+    const item = document.createElement('div');
+    item.className = 'leg-item';
+    item.title = `${info.label}: Defesa ${info.def}, Movimento terrestre ${info.mov}`;
+    const sw = document.createElement('canvas');
+    sw.className = 'leg-swatch';
+    sw.width = 16;
+    sw.height = 16;
+    const ctx = sw.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    if (textures[key]) {
+      ctx.drawImage(textures[key].canvas, 0, 0, 64, 64, 0, 0, 16, 16);
+    }
+    const lbl = document.createElement('span');
+    lbl.textContent = `${info.label} (${info.def})`;
+    item.appendChild(sw);
+    item.appendChild(lbl);
+    el.appendChild(item);
+  });
+}
+
+const PALETTE = ['#3b82f6', '#dc2626', '#16a34a', '#ca8a04', '#9333ea', '#0891b2'];
+const NEUTRAL = '#324236';
+
+let map, ws = null, mapReady = false;
+let state = null;          // PlayerView mantida via Snapshot + Delta
+let matchesList = [];
+let currentMatchId = sessionStorage.getItem('gw_match') || 'default';
+let matchToken = sessionStorage.getItem('gw_token') || '';
+let accountToken = localStorage.getItem('gw_acc_token') || '';
+let accountProfile = null;
+let selUnit = null, selProv = null, retreatMode = false;
+
+const centroids = {};
+const markers = new Map();
+const appliedVisual = new Map();
+
+const $ = id => document.getElementById(id);
+const colorOf = o => (o == null ? NEUTRAL : PALETTE[(o - 1) % PALETTE.length]);
+const me = () => (state ? state.viewer : null);
+
+function logMsg(text, isErr = false) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  if (isErr) d.style.color = '#fca5a5';
+  $('log').prepend(d);
+}
+
+function addChat(m) {
+  const d = document.createElement('div');
+  const tag = m.channel === 'allies' ? '[ALIADOS]' : '[GLOBAL]';
+  d.style.color = m.channel === 'allies' ? '#86efac' : '#e2e8c8';
+  d.textContent = `${tag} ${m.from_name}: ${m.text}`;
+  $('chatBox').appendChild(d);
+  $('chatBox').scrollTop = $('chatBox').scrollHeight;
+}
+
+function openModal(id) { $(id).classList.add('open'); }
+function closeModal(id) { $(id).classList.remove('open'); }
+
+async function api(url, opts = {}) {
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+  if (accountToken) headers['Authorization'] = 'Bearer ' + accountToken;
+  const r = await fetch(url, Object.assign({}, opts, { headers }));
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+async function init() {
+  $('icoMoney').innerHTML = SPRITES.Money;
+  $('icoMetal').innerHTML = SPRITES.Metal;
+  $('icoOil').innerHTML = SPRITES.Oil;
+
+  const geo = await (await fetch('/world.geojson')).json();
+  geo.features.forEach(f => { centroids[f.properties.id] = [f.properties.cx, f.properties.cy]; });
+
+  map = new maplibregl.Map({
+    container: 'map',
+    style: {
+      version: 8,
+      sources: {},
+      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0c1e2b' } }],
+    },
+    center: [-55, -25],
+    zoom: 3.1,
+    minZoom: 1.2,
+    maxZoom: 8,
+    renderWorldCopies: false,
+    attributionControl: false,
+  });
+
+  map.on('load', () => {
+    const textures = buildTerrainTextures();
+    Object.entries(textures).forEach(([name, t]) => {
+      map.addImage('tex-' + name, { width: t.width, height: t.height, data: t.data }, { pixelRatio: 2 });
+    });
+    buildTerrainLegend(textures);
+
+    // Oceano em pixel art retrô
+    map.setPaintProperty('bg', 'background-pattern', 'tex-ocean');
+
+    map.addSource('prov', { type: 'geojson', data: geo, promoteId: 'id' });
+    // 1) Textura pixel art do bioma/terreno
+    map.addLayer({
+      id: 'prov-terrain',
+      type: 'fill',
+      source: 'prov',
+      paint: {
+        'fill-pattern': [
+          'match', ['get', 'terrain'],
+          'Forest', 'tex-Forest',
+          'Jungle', 'tex-Jungle',
+          'Desert', 'tex-Desert',
+          'Mountain', 'tex-Mountain',
+          'Tundra', 'tex-Tundra',
+          'tex-Plains',
+        ],
+        'fill-opacity': 1.0,
+      },
+    });
+    // 2) Tinta translúcida da facção dona (mantém textura do terreno visível por baixo)
+    map.addLayer({
+      id: 'prov-fill',
+      type: 'fill',
+      source: 'prov',
+      paint: {
+        'fill-color': ['coalesce', ['feature-state', 'color'], '#000000'],
+        'fill-opacity': ['coalesce', ['feature-state', 'ownerOpacity'], 0.0],
+      },
+    });
+    // 3) Fog of War sólido tático (sem moiré/xadrez ao dar zoom)
+    map.addLayer({
+      id: 'prov-fog',
+      type: 'fill',
+      source: 'prov',
+      paint: {
+        'fill-color': '#060c08',
+        'fill-opacity': ['coalesce', ['feature-state', 'fogOpacity'], 0.0],
+      },
+    });
+    // 4) Fronteiras táticas + contorno da facção + seleção dourada
+    map.addLayer({
+      id: 'prov-line',
+      type: 'line',
+      source: 'prov',
+      paint: { 'line-color': '#0b120b', 'line-width': 1.0 },
+    });
+    map.addLayer({
+      id: 'prov-owner-line',
+      type: 'line',
+      source: 'prov',
+      paint: {
+        'line-color': ['coalesce', ['feature-state', 'borderColor'], 'rgba(0,0,0,0)'],
+        'line-width': 1.6,
+        'line-opacity': 0.85,
+      },
+    });
+    map.addLayer({
+      id: 'prov-sel',
+      type: 'line',
+      source: 'prov',
+      paint: { 'line-color': '#f0c028', 'line-width': 2.6 },
+      filter: ['==', ['get', 'id'], -1],
+    });
+
+    map.on('click', 'prov-fill', e => onProvince(Number(e.features[0].properties.id)));
+    map.on('mousemove', 'prov-fill', e => {
+      const props = e.features[0].properties;
+      const id = Number(props.id);
+      const pv = state && state.provinces[id];
+      const terrainKey = (pv && pv.terrain) || props.terrain || 'Plains';
+      const ti = TERRAIN_INFO[terrainKey] || TERRAIN_INFO.Plains;
+      const vis = pv ? (pv.visible ? 'VISÍVEL' : 'FOG OF WAR') : '---';
+      const owner = pv && pv.owner && state.players[pv.owner] ? state.players[pv.owner].name : 'Neutro';
+      $('mapHud').textContent = `${props.name} [${owner}] | ${ti.label} (DEF ${ti.def}, MOV ${ti.mov}) — ${vis}`;
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', 'prov-fill', () => {
+      $('mapHud').textContent = 'Clique num território seu para produzir, ou numa unidade para mover/recuar.';
+      map.getCanvas().style.cursor = '';
+    });
+
+    map.on('zoom', updateUnitZoom);
+    mapReady = true;
+    $('mapHud').textContent = 'Passe o cursor no mapa tático. Áreas escuras = FOG OF WAR.';
+    updateUnitZoom();
+    render();
+  });
+
+  await refreshAccount();
+  await refreshMatches();
+
+  // Reconecta automaticamente se já tiver token na aba.
+  if (matchToken && currentMatchId) {
+    connectWs();
+  }
+}
+
+async function refreshAccount() {
+  if (!accountToken) {
+    accountProfile = null;
+    $('accountBadge').textContent = 'CONVIDADO';
+    return;
+  }
+  try {
+    accountProfile = await api('/api/auth/me');
+    $('accountBadge').textContent = `${accountProfile.username.toUpperCase()} (${accountProfile.rating} PTS)`;
+  } catch {
+    accountToken = '';
+    localStorage.removeItem('gw_acc_token');
+    accountProfile = null;
+    $('accountBadge').textContent = 'CONVIDADO';
+  }
+}
+
+async function refreshMatches() {
+  try {
+    matchesList = await api('/api/matches');
+  } catch (e) {
+    logMsg('Erro ao listar salas: ' + e.message, true);
+    return;
+  }
+  const ms = $('matchSelect');
+  ms.replaceChildren();
+  matchesList.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.id;
+    o.textContent = `${m.name} (T:${m.tick})${m.finished ? ' [FIM]' : ''}`;
+    ms.appendChild(o);
+  });
+  if (matchesList.some(m => m.id === currentMatchId)) {
+    ms.value = currentMatchId;
+  } else if (matchesList.length) {
+    currentMatchId = matchesList[0].id;
+    ms.value = currentMatchId;
+  }
+  fillSlotSelect();
+}
+
+function fillSlotSelect() {
+  const ss = $('slotSelect');
+  ss.replaceChildren();
+  const m = matchesList.find(x => x.id === $('matchSelect').value);
+  if (!m) return;
+  m.players.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id;
+    const tag = p.claimed ? (p.account ? ` [${p.account}]` : ' [OCUPADO]') : ' [LIVRE]';
+    o.textContent = p.name + tag;
+    ss.appendChild(o);
+  });
+}
+
+async function joinSelectedMatch() {
+  const mid = $('matchSelect').value;
+  const pid = Number($('slotSelect').value) || null;
+  try {
+    const res = await api(`/api/matches/${encodeURIComponent(mid)}/join`, {
+      method: 'POST',
+      body: JSON.stringify({
+        player_id: pid,
+        token: mid === currentMatchId ? matchToken || null : null,
+      }),
+    });
+    currentMatchId = res.match_id;
+    matchToken = res.token;
+    sessionStorage.setItem('gw_match', currentMatchId);
+    sessionStorage.setItem('gw_token', matchToken);
+    logMsg(`Conectado como ${res.player_name} na sala ${res.match_id}.`);
+    connectWs();
+    await refreshMatches();
+  } catch (e) {
+    logMsg('Falha ao entrar: ' + e.message, true);
+  }
+}
+
+function connectWs() {
+  if (ws) {
+    try { ws.close(); } catch {}
+    ws = null;
+  }
+  if (!currentMatchId || !matchToken) return;
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  const url = `${proto}${location.host}/ws?match=${encodeURIComponent(currentMatchId)}&token=${encodeURIComponent(matchToken)}`;
+  ws = new WebSocket(url);
+  ws.onopen = () => {
+    $('status').textContent = 'ONLINE';
+    $('led').classList.add('on');
+  };
+  ws.onclose = () => {
+    $('status').textContent = 'OFFLINE';
+    $('led').classList.remove('on');
+  };
+  ws.onmessage = e => {
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === 'Snapshot') {
+      state = m.state;
+      appliedVisual.clear();
+      buildProductionButtons();
+      render();
+    } else if (m.type === 'Delta' && state) {
+      applyDelta(m.delta);
+      render();
+    } else if (m.type === 'Chat') {
+      addChat(m.message);
+    } else if (m.error) {
+      logMsg('ERRO: ' + m.error, true);
+    } else if (m.ok) {
+      logMsg('ORDEM CONFIRMADA');
+    }
+  };
+}
+
+function applyDelta(d) {
+  state.tick = d.tick;
+  if (d.finished !== undefined) state.finished = d.finished;
+  if (d.winner !== undefined) state.winner = d.winner;
+  if (d.my_resources && state.players[state.viewer]) {
+    state.players[state.viewer].resources = d.my_resources;
+  }
+  if (d.provinces_changed) {
+    d.provinces_changed.forEach(p => { state.provinces[p.id] = p; });
+  }
+  if (d.units_removed) {
+    d.units_removed.forEach(uid => { delete state.units[uid]; });
+  }
+  if (d.units_upsert) {
+    d.units_upsert.forEach(u => { state.units[u.id] = u; });
+  }
+  if (d.production !== undefined) state.production = d.production;
+  if (d.alliances !== undefined) state.alliances = d.alliances;
+  if (d.alliance_proposals !== undefined) state.alliance_proposals = d.alliance_proposals;
+}
+
+function send(cmd) {
+  if (!ws || ws.readyState !== 1) {
+    logMsg('Entre numa partida primeiro.', true);
+    return;
+  }
+  ws.send(JSON.stringify(cmd));
+}
+
+function buildProductionButtons() {
+  const grid = $('prodGrid');
+  grid.replaceChildren();
+  const kinds = ['Infantry', 'Tank', 'Artillery', 'Aircraft', 'Navy'];
+  kinds.forEach(kind => {
+    const st = state && state.config && state.config.units ? state.config.units[kind] : null;
+    const costTxt = st ? `$${st.cost.money} M:${st.cost.metal} P:${st.cost.oil}` : '';
+    const btn = document.createElement('button');
+    btn.className = 'prod-btn';
+    btn.innerHTML = `<span class="px-icon">${SPRITES[kind]}</span><span>${UNIT_LABELS[kind]}<span class="cost">${costTxt}</span></span>`;
+    btn.onclick = () => {
+      if (selProv == null) { logMsg('Selecione uma província sua primeiro.', true); return; }
+      send({ type: 'Produce', province: selProv, kind });
+    };
+    grid.appendChild(btn);
+  });
+}
+
+function getUnitScale() {
+  if (!map) return 1;
+  const z = map.getZoom();
+  // Escala proporcional ao zoom para unidades nunca cobrirem continentes inteiros no zoom afastado.
+  return Math.max(0.45, Math.min(1.15, 0.35 + z * 0.16));
+}
+
+function updateUnitZoom() {
+  const s = getUnitScale();
+  $('map').style.setProperty('--u-scale', s.toFixed(3));
+  if (state && mapReady) renderUnits();
+}
+
+function renderUnits() {
+  const byProv = {};
+  Object.values(state.units).forEach(u => (byProv[u.location] ||= []).push(u));
+  const seen = new Set();
+  const scale = getUnitScale();
+  const step = Math.round(30 * scale);
+
+  for (const pid in byProv) {
+    const c = centroids[pid];
+    if (!c) continue;
+    const list = byProv[pid];
+    list.forEach((u, i) => {
+      seen.add(u.id);
+      let m = markers.get(u.id);
+      if (!m) {
+        const wrap = document.createElement('div');
+        wrap.className = 'unit-marker';
+        const inner = document.createElement('div');
+        inner.className = 'unit-inner';
+        const badge = document.createElement('div');
+        badge.className = 'unit-badge';
+        const hpBar = document.createElement('div');
+        hpBar.className = 'unit-hp';
+        const hpFill = document.createElement('div');
+        hpFill.className = 'unit-hp-fill';
+        hpBar.appendChild(hpFill);
+        const warn = document.createElement('span');
+        warn.className = 'unit-warn';
+        warn.textContent = '!';
+        warn.title = 'Sem suprimento';
+        badge.appendChild(warn);
+        inner.appendChild(badge);
+        inner.appendChild(hpBar);
+        wrap.appendChild(inner);
+        wrap.addEventListener('click', ev => {
+          ev.stopPropagation();
+          const cur = state.units[u.id];
+          if (cur) onUnit(cur);
+        });
+        m = {
+          wrap, badge, hpFill, warn, kind: null,
+          marker: new maplibregl.Marker({ element: wrap, anchor: 'center' }).setLngLat(c).addTo(map),
+        };
+        markers.set(u.id, m);
+      }
+      if (m.kind !== u.kind) {
+        m.badge.innerHTML = SPRITES[u.kind] || '';
+        m.badge.appendChild(m.warn);
+        m.kind = u.kind;
+      }
+      m.marker.setLngLat(c).setOffset([(i - (list.length - 1) / 2) * step, 0]);
+      m.badge.style.background = colorOf(u.owner);
+      m.badge.classList.toggle('selected', u.id === selUnit);
+      m.badge.classList.toggle('moving', Boolean(u.movement));
+      m.badge.classList.toggle('retreating', Boolean(u.movement && u.movement.retreating));
+      m.warn.style.display = u.supplied ? 'none' : 'block';
+
+      const maxHp = (state.config && state.config.units && state.config.units[u.kind])
+        ? state.config.units[u.kind].max_hp : 100;
+      const pct = Math.max(0, Math.min(100, Math.round((u.hp / maxHp) * 100)));
+      m.hpFill.style.width = pct + '%';
+      m.hpFill.style.background = pct > 50 ? '#4ade80' : pct > 25 ? '#facc15' : '#ef4444';
+      m.wrap.title = `#${u.id} ${UNIT_LABELS[u.kind] || u.kind} | HP ${u.hp}/${maxHp} | ${u.supplied ? 'Suprida' : 'SEM SUPRIMENTO'}`;
+    });
+  }
+
+  for (const [id, m] of markers) {
+    if (!seen.has(id)) {
+      m.marker.remove();
+      markers.delete(id);
+    }
+  }
+}
+
+function renderDiplomacy() {
+  const box = $('diplomacy');
+  box.replaceChildren();
+  const myId = me();
+  const others = Object.values(state.players).filter(p => p.id !== myId);
+  if (!others.length) {
+    box.textContent = 'Sem outros jogadores.';
+    return;
+  }
+  const isAllied = id => state.alliances.some(([a, b]) => (a === myId && b === id) || (b === myId && a === id));
+  const incoming = id => state.alliance_proposals.some(([a, b]) => a === id && b === myId);
+  const outgoing = id => state.alliance_proposals.some(([a, b]) => a === myId && b === id);
+
+  others.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'dip-row';
+    const left = document.createElement('span');
+    left.textContent = p.name + ' ';
+    const tag = document.createElement('span');
+    if (isAllied(p.id)) {
+      tag.className = 'tag ally'; tag.textContent = 'ALIADO';
+    } else if (incoming(p.id) || outgoing(p.id)) {
+      tag.className = 'tag prop'; tag.textContent = 'PROPOSTA';
+    } else {
+      tag.className = 'tag war'; tag.textContent = 'GUERRA';
+    }
+    left.appendChild(tag);
+    row.appendChild(left);
+
+    const actions = document.createElement('span');
+    actions.className = 'row';
+    if (isAllied(p.id)) {
+      const b = document.createElement('button');
+      b.className = 'danger sm'; b.textContent = 'ROMPER';
+      b.onclick = () => send({ type: 'BreakAlliance', target: p.id });
+      actions.appendChild(b);
+    } else if (incoming(p.id)) {
+      const b = document.createElement('button');
+      b.className = 'gold sm'; b.textContent = 'ACEITAR';
+      b.onclick = () => send({ type: 'AcceptAlliance', from: p.id });
+      actions.appendChild(b);
+    } else if (outgoing(p.id)) {
+      const b = document.createElement('button');
+      b.className = 'sm'; b.textContent = 'CANCELAR';
+      b.onclick = () => send({ type: 'BreakAlliance', target: p.id });
+      actions.appendChild(b);
+    } else {
+      const b = document.createElement('button');
+      b.className = 'sm'; b.textContent = 'ALIANÇA';
+      b.onclick = () => send({ type: 'ProposeAlliance', target: p.id });
+      actions.appendChild(b);
+    }
+    row.appendChild(actions);
+    box.appendChild(row);
+  });
+}
+
+function render() {
+  if (!state) return;
+  $('tick').textContent = 'T:' + state.tick;
+
+  const myPlayer = state.players[me()];
+  $('myFaction').textContent = myPlayer ? myPlayer.name.toUpperCase() : '---';
+  if (myPlayer && myPlayer.resources) {
+    $('rMoney').textContent = myPlayer.resources.money;
+    $('rMetal').textContent = myPlayer.resources.metal;
+    $('rOil').textContent = myPlayer.resources.oil;
+  }
+
+  const banner = $('victoryBanner');
+  if (state.finished) {
+    const wName = state.winner && state.players[state.winner] ? state.players[state.winner].name : 'EMPATE';
+    banner.textContent = `★ VITÓRIA: ${wName.toUpperCase()} ★`;
+    banner.style.display = 'block';
+  } else {
+    banner.style.display = 'none';
+  }
+
+  if (mapReady) {
+    Object.values(state.provinces).forEach(pr => {
+      const owned = pr.owner != null;
+      const c = owned ? colorOf(pr.owner) : '#000000';
+      const ownerOpacity = owned ? (pr.visible ? 0.40 : 0.28) : 0.0;
+      const borderColor = owned ? colorOf(pr.owner) : 'rgba(0,0,0,0)';
+      const fogOpacity = pr.visible ? 0.0 : 0.48;
+      const key = `${c}|${ownerOpacity}|${fogOpacity}`;
+      if (appliedVisual.get(pr.id) !== key) {
+        map.setFeatureState(
+          { source: 'prov', id: pr.id },
+          { color: c, ownerOpacity, borderColor, fogOpacity },
+        );
+        appliedVisual.set(pr.id, key);
+      }
+    });
+    map.setFilter('prov-sel', ['==', ['get', 'id'], selProv == null ? -1 : selProv]);
+    renderUnits();
+  }
+
+  const parts = [];
+  if (selProv != null && state.provinces[selProv]) {
+    const p = state.provinces[selProv];
+    const own = p.owner && state.players[p.owner] ? state.players[p.owner].name : 'Neutro';
+    const ti = TERRAIN_INFO[p.terrain || 'Plains'] || TERRAIN_INFO.Plains;
+    parts.push(`TERRITÓRIO: ${p.name} (${own}) [${ti.label} DEF ${ti.def} / MOV ${ti.mov}]`);
+  }
+  if (selUnit != null && state.units[selUnit]) {
+    const u = state.units[selUnit];
+    const sup = u.supplied ? 'SUPRIDA' : 'SEM SUPRIMENTO';
+    const ord = u.movement ? (u.movement.retreating ? `RECUANDO (${u.movement.ticks_left}t)` : `MARCHA (${u.movement.ticks_left}t)`) : 'PARADA';
+    parts.push(`UNIDADE #${u.id} ${UNIT_LABELS[u.kind] || u.kind} HP:${u.hp} [${sup}] [${ord}]`);
+    if (retreatMode) parts.push('>> CLIQUE NUM VIZINHO SEGURO PARA RECUAR <<');
+    else parts.push('Clique no destino para mover.');
+  } else {
+    selUnit = null;
+    retreatMode = false;
+  }
+  $('sel').textContent = parts.length ? parts.join(' | ') : 'Clique num território ou numa unidade sua.';
+  $('btnRetreat').disabled = selUnit == null;
+  $('btnRetreat').classList.toggle('active-mode', retreatMode);
+
+  $('queue').textContent = state.production.length
+    ? state.production.map(o => `${UNIT_LABELS[o.kind] || o.kind} em ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t)`).join('\n')
+    : 'vazia';
+
+  renderDiplomacy();
+}
+
+function onUnit(u) {
+  if (u.owner !== me()) {
+    // Clicar numa unidade inimiga quando você tem unidade selecionada direciona o ataque para a província dela.
+    if (selUnit != null) {
+      onProvince(u.location);
+    }
+    return;
+  }
+  selUnit = u.id;
+  retreatMode = false;
+  render();
+}
+
+function onProvince(id) {
+  if (selUnit != null) {
+    if (retreatMode) {
+      send({ type: 'Retreat', unit: selUnit, to: id });
+      retreatMode = false;
+    } else {
+      send({ type: 'Move', unit: selUnit, to: id });
+    }
+    selUnit = null;
+  }
+  selProv = id;
+  render();
+}
+
+// ---------- Eventos da UI ----------
+$('matchSelect').onchange = fillSlotSelect;
+$('btnJoin').onclick = joinSelectedMatch;
+$('btnNewMatch').onclick = async () => {
+  const name = prompt('Nome da nova operação:', 'Frente Atlântica');
+  if (name === null) return;
+  try {
+    const m = await api('/api/matches', { method: 'POST', body: JSON.stringify({ name: name.trim() || null }) });
+    currentMatchId = m.id;
+    await refreshMatches();
+    logMsg(`Sala criada: ${m.name}`);
+  } catch (e) {
+    logMsg('Erro ao criar sala: ' + e.message, true);
+  }
+};
+
+$('btnRetreat').onclick = () => {
+  if (selUnit == null) return;
+  retreatMode = !retreatMode;
+  render();
+};
+$('btnClearSel').onclick = () => {
+  selUnit = null; selProv = null; retreatMode = false;
+  render();
+};
+
+$('chatChan').onchange = () => {
+  $('chatChanLabel').textContent = $('chatChan').value === 'allies' ? 'ALIADOS' : 'GLOBAL';
+};
+$('chatForm').onsubmit = ev => {
+  ev.preventDefault();
+  const txt = $('chatInput').value.trim();
+  if (!txt) return;
+  send({ type: 'Chat', channel: $('chatChan').value, text: txt });
+  $('chatInput').value = '';
+};
+
+$('btnAccount').onclick = () => { $('accMsg').textContent = ''; openModal('modalAccount'); };
+$('btnLogin').onclick = async () => {
+  try {
+    const res = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: $('accUser').value, password: $('accPass').value }),
+    });
+    accountToken = res.token;
+    localStorage.setItem('gw_acc_token', accountToken);
+    await refreshAccount();
+    closeModal('modalAccount');
+    logMsg('Login efetuado: ' + res.profile.username);
+  } catch (e) { $('accMsg').textContent = e.message; }
+};
+$('btnRegister').onclick = async () => {
+  try {
+    const res = await api('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username: $('accUser').value, password: $('accPass').value }),
+    });
+    accountToken = res.token;
+    localStorage.setItem('gw_acc_token', accountToken);
+    await refreshAccount();
+    closeModal('modalAccount');
+    logMsg('Conta criada: ' + res.profile.username);
+  } catch (e) { $('accMsg').textContent = e.message; }
+};
+$('btnLogout').onclick = () => {
+  accountToken = '';
+  localStorage.removeItem('gw_acc_token');
+  refreshAccount();
+  closeModal('modalAccount');
+};
+
+$('btnRanking').onclick = async () => {
+  openModal('modalRanking');
+  const tbody = $('rankBody');
+  tbody.innerHTML = '<tr><td colspan="4" class="muted">Carregando...</td></tr>';
+  try {
+    const list = await api('/api/ranking');
+    tbody.replaceChildren();
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="muted">Nenhum comandante registrado ainda.</td></tr>';
+      return;
+    }
+    list.forEach((p, idx) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${idx + 1}</td><td>${p.username}</td><td>${p.rating}</td><td>${p.wins}/${p.losses}</td>`;
+      tbody.appendChild(tr);
+    });
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="4" class="muted">Erro: ${e.message}</td></tr>`;
+  }
+};
+
+init();
+</script>
+</body>
+</html>

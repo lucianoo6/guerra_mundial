@@ -1,0 +1,7 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"ADM0_A3":"AAA","NAME":"Alfa"},"geometry":{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}},
+{"type":"Feature","properties":{"ADM0_A3":"BBB","NAME":"Beta"},"geometry":{"type":"Polygon","coordinates":[[[10,0],[20,0],[20,10],[10,10],[10,5],[10,0]]]}},
+{"type":"Feature","properties":{"ADM0_A3":"CCC","NAME":"Gama"},"geometry":{"type":"Polygon","coordinates":[[[30,0],[40,0],[40,10],[30,10],[30,0]]]}},
+{"type":"Feature","properties":{"ADM0_A3":"DDD","NAME":"Delta"},"geometry":{"type":"MultiPolygon","coordinates":[[[[0,20],[10,20],[10,30],[0,30],[0,20]]],[[[12,22],[14,22],[14,24],[12,24],[12,22]]]]}},
+{"type":"Feature","properties":{"ADM0_A3":"ATA","NAME":"Antarctica"},"geometry":{"type":"Polygon","coordinates":[[[0,-80],[10,-80],[10,-70],[0,-70],[0,-80]]]}}
+]}

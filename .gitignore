@@ -1,0 +1,10 @@
+/target/
+data/cache/
+data/saves/
+backups/
+.env
+.env.staging
+.env.production
+__pycache__/
+*.pyc
+*.tmp

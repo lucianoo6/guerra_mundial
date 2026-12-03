@@ -7,7 +7,8 @@ Jogo de estratégia em tempo real em escala mundial com visual **100% Pixel Art 
 - `game-core`: regras puras do jogo (economia, manutenção/suprimento, produção, movimento por distância + terreno + Dijkstra, combate multi-tick com contra-ataques e retirada, conquista, condição de vitória, diplomacia/alianças, Fog of War, protocolo de deltas, PRNG determinístico, hash canônico e replay). Depende apenas de `serde`.
 - `server`: Axum 0.7 + Tokio. Múltiplas partidas/salas simultâneas, autenticação por token, persistência versionada (`schema_version` + migrações) em PostgreSQL (`JSONB`) ou disco (`data/saves/`), chat global/aliados, deltas filtrados por Fog of War, contas/perfil/ranking, administração, rate limiting, observabilidade (`tracing` JSON + Prometheus `/metrics`), health check `/health`, desligamento gracioso e utilitário CLI `replay`.
 - `client/index.html`: arquivo único sem build step, interface 100% Pixel Art retrô militar com texturas procedurais de terreno e sprites SVG 16×16 originais sobre MapLibre.
-- `tools/build_world.py`: gera `data/world.json` (distâncias haversine, travessia marítima e biomas) e `data/world.geojson` a partir do Natural Earth (domínio público).
+- `tools/build_hex_world.py`: gera o mapa-múndi em **grade hexagonal** (`data/world.json` e `data/world.geojson`) usando o algoritmo de aproximação costeira por frações de hexágono (hexágono inteiro 6/6, 5/6, 2/3, meio-hexágono 1/2 e um terço 1/3) no espaço conforme Web Mercator.
+- `tools/build_world.py`: alternativa clássica com fronteiras poligonais do Natural Earth (domínio público).
 - `tools/backup_restore.py`: rotina automatizada de backup/restauração com SHA-256 (arquivos locais ou PostgreSQL). Ver [docs/BACKUP_E_RECUPERACAO.md](docs/BACKUP_E_RECUPERACAO.md).
 - `data/config.json`: balanceamento orientado por dados (unidades e modificadores de terreno).
 - `data/scenario.json`: jogadores e territórios iniciais.

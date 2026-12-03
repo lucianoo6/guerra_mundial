@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-guerra}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-guerra_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-guerra}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-guerra} -d ${POSTGRES_DB:-guerra}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: ${PORT:-3000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_USER:-guerra}:${POSTGRES_PASSWORD:-guerra_dev}@postgres:5432/${POSTGRES_DB:-guerra}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}
+    ports:
+      - "${PORT:-3000}:3000"
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

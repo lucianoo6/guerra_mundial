@@ -1,0 +1,55 @@
+{
+  "id": "legacy-v1",
+  "name": "Campanha Legada v1",
+  "state": {
+    "tick": 15,
+    "provinces": {
+      "1": {
+        "id": 1,
+        "name": "Norte",
+        "owner": 1,
+        "neighbors": [{ "id": 2, "km": 400, "sea": false }],
+        "income": { "money": 50, "metal": 5, "oil": 2 }
+      },
+      "2": {
+        "id": 2,
+        "name": "Sul",
+        "owner": 2,
+        "neighbors": [{ "id": 1, "km": 400, "sea": false }],
+        "income": { "money": 50, "metal": 5, "oil": 2 }
+      }
+    },
+    "players": {
+      "1": {
+        "id": 1,
+        "name": "Jogador 1",
+        "resources": { "money": 1050, "metal": 105, "oil": 102 },
+        "core_provinces": [1]
+      },
+      "2": {
+        "id": 2,
+        "name": "Jogador 2",
+        "resources": { "money": 1050, "metal": 105, "oil": 102 },
+        "core_provinces": [2]
+      }
+    },
+    "units": {
+      "1": {
+        "id": 1,
+        "owner": 1,
+        "kind": "Infantry",
+        "hp": 100,
+        "location": 1,
+        "movement": null
+      }
+    },
+    "production": [],
+    "next_unit_id": 2
+  },
+  "tokens": {
+    "tok-legado-1": {
+      "player_id": 1,
+      "player_name": "Jogador 1"
+    }
+  }
+}

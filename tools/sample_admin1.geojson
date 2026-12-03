@@ -1,0 +1,5 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"adm0_a3":"AAA","name":"Alfa Norte","iso_3166_2":"AA-N"},"geometry":{"type":"Polygon","coordinates":[[[0,5],[10,5],[10,10],[0,10],[0,5]]]}},
+{"type":"Feature","properties":{"adm0_a3":"AAA","name":"Alfa Sul","iso_3166_2":"AA-S"},"geometry":{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,5],[0,5],[0,0]]]}},
+{"type":"Feature","properties":{"adm0_a3":"BBB","name":"Beta Unico","iso_3166_2":"BB-X"},"geometry":{"type":"Polygon","coordinates":[[[10,0],[20,0],[20,10],[10,10],[10,0]]]}}
+]}
