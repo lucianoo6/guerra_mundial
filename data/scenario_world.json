@@ -1,0 +1,605 @@
+{
+  "victory_points_target": 220,
+  "players": [
+    {
+      "id": 1,
+      "name": "Brasil",
+      "provinces": [
+        "BRA"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Argentina",
+      "provinces": [
+        "ARG"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Estados Unidos",
+      "provinces": [
+        "USA"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Canadá",
+      "provinces": [
+        "CAN"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "México",
+      "provinces": [
+        "MEX"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Colômbia",
+      "provinces": [
+        "COL"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Peru",
+      "provinces": [
+        "PER"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Chile",
+      "provinces": [
+        "CHL"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Venezuela",
+      "provinces": [
+        "VEN"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Reino Unido",
+      "provinces": [
+        "GBR"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "França",
+      "provinces": [
+        "FRA"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Alemanha",
+      "provinces": [
+        "DEU"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Itália",
+      "provinces": [
+        "ITA"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Espanha",
+      "provinces": [
+        "ESP"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Polônia",
+      "provinces": [
+        "POL"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Ucrânia",
+      "provinces": [
+        "UKR"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Suécia",
+      "provinces": [
+        "SWE"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Noruega",
+      "provinces": [
+        "NOR"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Finlândia",
+      "provinces": [
+        "FIN"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Turquia",
+      "provinces": [
+        "TUR"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Rússia",
+      "provinces": [
+        "RUS"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 22,
+      "name": "China",
+      "provinces": [
+        "CHN"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Índia",
+      "provinces": [
+        "IND"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Japão",
+      "provinces": [
+        "JPN"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Coreia do Sul",
+      "provinces": [
+        "KOR"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 26,
+      "name": "Austrália",
+      "provinces": [
+        "AUS"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Indonésia",
+      "provinces": [
+        "IDN"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Tailândia",
+      "provinces": [
+        "THA"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Vietnã",
+      "provinces": [
+        "VNM"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Paquistão",
+      "provinces": [
+        "PAK"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Irã",
+      "provinces": [
+        "IRN"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Arábia Saudita",
+      "provinces": [
+        "SAU"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Egito",
+      "provinces": [
+        "EGY"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 34,
+      "name": "África do Sul",
+      "provinces": [
+        "ZAF"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Nigéria",
+      "provinces": [
+        "NGA"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Quênia",
+      "provinces": [
+        "KEN"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Etiópia",
+      "provinces": [
+        "ETH"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Marrocos",
+      "provinces": [
+        "MAR"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Argélia",
+      "provinces": [
+        "DZA"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 40,
+      "name": "RD Congo",
+      "provinces": [
+        "COD"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 41,
+      "name": "Filipinas",
+      "provinces": [
+        "PHL"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 42,
+      "name": "Malásia",
+      "provinces": [
+        "MYS"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 43,
+      "name": "Cazaquistão",
+      "provinces": [
+        "KAZ"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 44,
+      "name": "Uzbequistão",
+      "provinces": [
+        "UZB"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 45,
+      "name": "Romênia",
+      "provinces": [
+        "ROU"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 46,
+      "name": "Grécia",
+      "provinces": [
+        "GRC"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 47,
+      "name": "Portugal",
+      "provinces": [
+        "PRT"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 48,
+      "name": "Países Baixos",
+      "provinces": [
+        "NLD"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 49,
+      "name": "Bélgica",
+      "provinces": [
+        "BEL"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    },
+    {
+      "id": 50,
+      "name": "Nova Zelândia",
+      "provinces": [
+        "NZL"
+      ],
+      "starting_units": [
+        "Infantry",
+        "Infantry",
+        "Tank"
+      ]
+    }
+  ]
+}

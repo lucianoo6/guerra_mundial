@@ -6,6 +6,7 @@ pub type ProvinceId = u32;
 pub type PlayerId = u32;
 pub type UnitId = u64;
 pub type ArmyId = u64;
+pub type MissileId = u64;
 
 fn default_true() -> bool {
     true
@@ -17,6 +18,10 @@ fn default_one_u32() -> u32 {
 
 fn default_one_u64() -> u64 {
     1
+}
+
+fn default_morale_100() -> u8 {
+    100
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,10 +61,88 @@ impl Resources {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum UnitKind {
     Infantry,
+    Mechanized,
     Tank,
     Artillery,
+    AntiAir,
     Aircraft,
     Navy,
+}
+
+/// Construções estratégicas erguidas em uma província (J5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum BuildingKind {
+    Barracks,
+    Factory,
+    Airbase,
+    Port,
+    SupplyDepot,
+    Fortification,
+    RadarStation,
+}
+
+/// Instância de uma construção existente em uma província (pode sofrer dano em combate).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildingInstance {
+    pub kind: BuildingKind,
+    pub hp: i32,
+    pub max_hp: i32,
+}
+
+/// Postura tática de um exército (J4).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+pub enum ArmyStance {
+    #[default]
+    Normal,
+    Fortified,
+}
+
+/// Tipo de missão aérea (J7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum AirMissionKind {
+    Strike,
+    Recon,
+}
+
+/// Missão aérea ativa com retorno obrigatório à base de origem (J7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AirMission {
+    pub kind: AirMissionKind,
+    pub home_base: ProvinceId,
+    pub target: ProvinceId,
+    #[serde(default)]
+    pub returning: bool,
+}
+
+/// Tipo de operação de espionagem (J8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum SpyMission {
+    Intel,
+    Sabotage,
+}
+
+/// Relatório tático privado de inteligência/espionagem/interceptação (J8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IntelReport {
+    pub tick: u64,
+    pub province: ProvinceId,
+    pub category: String,
+    pub success: bool,
+    pub detail: String,
+}
+
+/// Míssil tático convencional em voo (J8, interceptável por Antiaérea).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissileFlight {
+    pub id: MissileId,
+    pub owner: PlayerId,
+    pub from: ProvinceId,
+    pub target: ProvinceId,
+    pub ticks_left: u32,
+    #[serde(default = "default_one_u32")]
+    pub ticks_total: u32,
 }
 
 /// Bioma/terreno predominante de uma província (afeta defesa e velocidade terrestre).
@@ -74,6 +157,7 @@ pub enum Terrain {
     Desert,
     Mountain,
     Tundra,
+    Sea,
 }
 
 /// Ligação entre duas províncias vizinhas, com distância em km entre centroides.
@@ -92,13 +176,34 @@ pub struct Province {
     pub owner: Option<PlayerId>,
     #[serde(default)]
     pub terrain: Terrain,
+    /// Marca províncias oceânicas/zonas marítimas (J7). Não podem ser capturadas.
+    #[serde(default)]
+    pub is_sea: bool,
     pub neighbors: Vec<Neighbor>,
     pub income: Resources,
+    #[serde(default)]
+    pub buildings: BTreeMap<BuildingKind, BuildingInstance>,
+    /// Moral e estabilidade local da província (0..=100, J8).
+    #[serde(default = "default_morale_100")]
+    pub morale: u8,
+    /// Ticks restantes de ocupação após conquista recente (J8).
+    #[serde(default)]
+    pub occupation_ticks: u32,
+    /// Pontos de vitória desta província (E3: 0 para mar, 1 normal, 5 província-chave/capital).
+    #[serde(default = "default_one_u32")]
+    pub victory_points: u32,
+    /// Indica província-chave estratégica (capital ou polo principal, E3).
+    #[serde(default)]
+    pub is_key_province: bool,
 }
 
 impl Province {
     pub fn neighbor(&self, id: ProvinceId) -> Option<&Neighbor> {
         self.neighbors.iter().find(|n| n.id == id)
+    }
+
+    pub fn has_operational_building(&self, kind: BuildingKind) -> bool {
+        self.buildings.get(&kind).is_some_and(|b| b.hp > 0)
     }
 }
 
@@ -136,6 +241,22 @@ pub struct Army {
     pub movement: Option<Movement>,
     #[serde(default = "default_true")]
     pub supplied: bool,
+    #[serde(default)]
+    pub stance: ArmyStance,
+    #[serde(default)]
+    pub paused: bool,
+    /// Alvo de assalto explícito definido por `AttackProvince` (J4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attack_target: Option<ProvinceId>,
+    /// Base aérea de origem de um esquadrão aéreo (J7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_base: Option<ProvinceId>,
+    /// Missão aérea ativa com retorno obrigatório (J7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air_mission: Option<AirMission>,
+    /// Província costeira alvo de bombardeio naval contínuo (J7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bombard_target: Option<ProvinceId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,12 +280,38 @@ pub struct ProductionOrder {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConstructionOrder {
+    pub owner: PlayerId,
+    pub province: ProvinceId,
+    pub kind: BuildingKind,
+    pub ticks_left: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResearchOrder {
+    pub tech_id: String,
+    pub ticks_left: u32,
+    #[serde(default = "default_one_u32")]
+    pub ticks_total: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: PlayerId,
     pub name: String,
     pub resources: Resources,
     #[serde(default)]
     pub core_provinces: BTreeSet<ProvinceId>,
+    #[serde(default)]
+    pub researched_techs: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_research: Option<ResearchOrder>,
+    /// Províncias reveladas temporariamente por reconhecimento aéreo ou espionagem (tick limite).
+    #[serde(default)]
+    pub recon_reveals: BTreeMap<ProvinceId, u64>,
+    /// Relatórios táticos recentes (espionagem, ataques aéreos, mísseis).
+    #[serde(default)]
+    pub intel_reports: Vec<IntelReport>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -176,15 +323,24 @@ pub struct GameState {
     #[serde(default)]
     pub armies: BTreeMap<ArmyId, Army>,
     pub production: Vec<ProductionOrder>,
+    #[serde(default)]
+    pub constructions: Vec<ConstructionOrder>,
+    #[serde(default)]
+    pub missiles: Vec<MissileFlight>,
     pub next_unit_id: UnitId,
     #[serde(default = "default_one_u64")]
     pub next_army_id: ArmyId,
+    #[serde(default = "default_one_u64")]
+    pub next_missile_id: MissileId,
     #[serde(default)]
     pub config: GameConfig,
     #[serde(default)]
     pub finished: bool,
     #[serde(default)]
     pub winner: Option<PlayerId>,
+    /// Meta fixa de Pontos de Vitória para encerrar a campanha (E3). Se `None`, usa `victory_control_percent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub victory_points_target: Option<u32>,
     /// Pares canônicos `(min, max)` de jogadores aliados.
     #[serde(default)]
     pub alliances: BTreeSet<(PlayerId, PlayerId)>,
@@ -212,6 +368,7 @@ impl GameState {
         let owner = unit.owner;
         let location = unit.location;
         let supplied = unit.supplied;
+        let is_air = unit.kind == UnitKind::Aircraft;
         self.units.insert(uid, unit);
         let aid = self.next_army_id.max(1);
         self.next_army_id = aid + 1;
@@ -224,9 +381,178 @@ impl GameState {
                 units: vec![uid],
                 movement: None,
                 supplied,
+                stance: ArmyStance::Normal,
+                paused: false,
+                attack_target: None,
+                home_base: is_air.then_some(location),
+                air_mission: None,
+                bombard_target: None,
             },
         );
         aid
+    }
+
+    /// Retorna `true` se `pid` é uma província terrestre com acesso direto a alguma zona marítima.
+    pub fn is_coastal(&self, pid: ProvinceId) -> bool {
+        let Some(p) = self.provinces.get(&pid) else {
+            return false;
+        };
+        if p.is_sea {
+            return false;
+        }
+        p.neighbors
+            .iter()
+            .any(|nb| self.provinces.get(&nb.id).is_some_and(|np| np.is_sea))
+    }
+
+    /// Soma de Pontos de Vitória controlados por `player` (E3).
+    pub fn player_victory_points(&self, player: PlayerId) -> u32 {
+        self.provinces
+            .values()
+            .filter(|p| !p.is_sea && p.owner == Some(player))
+            .map(|p| p.victory_points)
+            .sum()
+    }
+
+    /// Total de Pontos de Vitória disponíveis no mapa (apenas províncias terrestres).
+    pub fn total_victory_points(&self) -> u32 {
+        self.provinces
+            .values()
+            .filter(|p| !p.is_sea)
+            .map(|p| p.victory_points)
+            .sum()
+    }
+
+    /// Estabilidade interna do jogador (média da moral das suas províncias terrestres, 0..=100).
+    pub fn player_stability(&self, player: PlayerId) -> u8 {
+        let mut sum: u64 = 0;
+        let mut count: u64 = 0;
+        for p in self.provinces.values() {
+            if !p.is_sea && p.owner == Some(player) {
+                sum += u64::from(p.morale);
+                count += 1;
+            }
+        }
+        sum.checked_div(count).unwrap_or(100).min(100) as u8
+    }
+
+    /// Adiciona um relatório tático privado ao histórico recente do jogador (máx. 12 entradas).
+    pub fn push_intel_report(
+        &mut self,
+        player: PlayerId,
+        province: ProvinceId,
+        category: &str,
+        success: bool,
+        detail: String,
+    ) {
+        let tick = self.tick;
+        if let Some(pl) = self.players.get_mut(&player) {
+            pl.intel_reports.push(IntelReport {
+                tick,
+                province,
+                category: category.to_string(),
+                success,
+                detail,
+            });
+            if pl.intel_reports.len() > 12 {
+                let excess = pl.intel_reports.len() - 12;
+                pl.intel_reports.drain(0..excess);
+            }
+        }
+    }
+
+    /// Calcula bônus percentual de ataque de pesquisas concluídas por `owner` para `kind`.
+    pub fn tech_attack_bonus_percent(&self, owner: PlayerId, kind: UnitKind) -> u32 {
+        let Some(pl) = self.players.get(&owner) else {
+            return 0;
+        };
+        let mut bonus = 0u32;
+        for tid in &pl.researched_techs {
+            if let Some(td) = self.config.tech(tid) {
+                for eff in &td.effects {
+                    if let crate::config::TechEffect::UnitAttackBonus { kind: k, percent } = eff {
+                        if *k == kind {
+                            bonus += *percent;
+                        }
+                    }
+                }
+            }
+        }
+        bonus
+    }
+
+    /// Calcula bônus aditivo de defesa de pesquisas concluídas por `owner` para `kind`.
+    pub fn tech_defense_bonus(&self, owner: PlayerId, kind: UnitKind) -> i32 {
+        let Some(pl) = self.players.get(&owner) else {
+            return 0;
+        };
+        let mut bonus = 0i32;
+        for tid in &pl.researched_techs {
+            if let Some(td) = self.config.tech(tid) {
+                for eff in &td.effects {
+                    if let crate::config::TechEffect::UnitDefenseBonus { kind: k, bonus: b } = eff {
+                        if *k == kind {
+                            bonus += *b;
+                        }
+                    }
+                }
+            }
+        }
+        bonus
+    }
+
+    /// Calcula bônus percentual de velocidade de pesquisas concluídas por `owner` para `kind`.
+    pub fn tech_speed_bonus_percent(&self, owner: PlayerId, kind: UnitKind) -> u32 {
+        let Some(pl) = self.players.get(&owner) else {
+            return 0;
+        };
+        let mut bonus = 0u32;
+        for tid in &pl.researched_techs {
+            if let Some(td) = self.config.tech(tid) {
+                for eff in &td.effects {
+                    if let crate::config::TechEffect::UnitSpeedBonus { kind: k, percent } = eff {
+                        if *k == kind {
+                            bonus += *percent;
+                        }
+                    }
+                }
+            }
+        }
+        bonus
+    }
+
+    /// Calcula bônus de alcance de visão de pesquisas concluídas por `owner` para `kind`.
+    pub fn tech_vision_bonus(&self, owner: PlayerId, kind: UnitKind) -> u8 {
+        let Some(pl) = self.players.get(&owner) else {
+            return 0;
+        };
+        let mut bonus = 0u8;
+        for tid in &pl.researched_techs {
+            if let Some(td) = self.config.tech(tid) {
+                for eff in &td.effects {
+                    if let crate::config::TechEffect::UnitVisionBonus { kind: k, bonus: b } = eff {
+                        if *k == kind {
+                            bonus = bonus.saturating_add(*b);
+                        }
+                    }
+                }
+            }
+        }
+        bonus
+    }
+
+    fn seed_starting_buildings(prov: &mut Province, config: &GameConfig) {
+        for kind in [BuildingKind::Barracks, BuildingKind::Factory] {
+            let max_hp = config.building(kind).max_hp;
+            prov.buildings.insert(
+                kind,
+                BuildingInstance {
+                    kind,
+                    hp: max_hp,
+                    max_hp,
+                },
+            );
+        }
     }
     pub fn with_seed(mut self, seed: u64) -> Self {
         self.rng_seed = seed;
@@ -285,15 +611,27 @@ impl GameState {
             oil: 2,
         };
         let nb = |id: u32, km: u32| Neighbor { id, km, sea: false };
-        let mk = |id: u32, name: &str, owner: Option<u32>, n: Vec<Neighbor>| Province {
-            id,
-            name: name.to_string(),
-            owner,
-            terrain: Terrain::Plains,
-            neighbors: n,
-            income,
-        };
         let mut s = GameState::default();
+        let mk = |id: u32, name: &str, owner: Option<u32>, n: Vec<Neighbor>| {
+            let mut p = Province {
+                id,
+                name: name.to_string(),
+                owner,
+                terrain: Terrain::Plains,
+                is_sea: false,
+                neighbors: n,
+                income,
+                buildings: BTreeMap::new(),
+                morale: 100,
+                occupation_ticks: 0,
+                victory_points: 1,
+                is_key_province: false,
+            };
+            if owner.is_some() {
+                GameState::seed_starting_buildings(&mut p, &s.config);
+            }
+            p
+        };
         for p in [
             mk(1, "Norte", Some(1), vec![nb(2, 400)]),
             mk(2, "Planalto", None, vec![nb(1, 400), nb(3, 400)]),
@@ -314,11 +652,16 @@ impl GameState {
                         oil: 100,
                     },
                     core_provinces: BTreeSet::from([core]),
+                    researched_techs: BTreeSet::new(),
+                    active_research: None,
+                    recon_reveals: BTreeMap::new(),
+                    intel_reports: Vec::new(),
                 },
             );
         }
         s.next_unit_id = 1;
         s.next_army_id = 1;
+        s.next_missile_id = 1;
         s
     }
 }
@@ -335,6 +678,8 @@ pub struct WorldProvince {
     pub country: String,
     #[serde(default)]
     pub terrain: Terrain,
+    #[serde(default)]
+    pub is_sea: bool,
     pub neighbors: Vec<Neighbor>,
     pub income: Resources,
 }
@@ -351,11 +696,20 @@ pub struct ScenarioPlayer {
     /// Onde o jogador começa. Aceita código de província (ex.: "BR-SP") ou de país inteiro
     /// (ex.: "BRA", que dá todas as províncias daquele país).
     pub provinces: Vec<String>,
+    /// Unidades iniciais criadas como exército na capital do jogador (E1).
+    #[serde(default)]
+    pub starting_units: Vec<UnitKind>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Scenario {
     pub players: Vec<ScenarioPlayer>,
+    /// Meta fixa de Pontos de Vitória da campanha (E3).
+    #[serde(default)]
+    pub victory_points_target: Option<u32>,
+    /// Códigos adicionais de províncias-chave (opcional).
+    #[serde(default)]
+    pub key_provinces: Vec<String>,
 }
 
 impl GameState {
@@ -370,28 +724,48 @@ impl GameState {
     ) -> Result<Self, String> {
         let mut s = GameState {
             config,
+            victory_points_target: scenario.victory_points_target,
             ..GameState::default()
         };
+        s.next_unit_id = 1;
+        s.next_army_id = 1;
+        s.next_missile_id = 1;
+        let key_vp = s.config.key_province_vp.max(1);
         for wp in &world.provinces {
+            let is_sea = wp.is_sea || wp.terrain == Terrain::Sea;
+            let is_key = !is_sea && scenario.key_provinces.iter().any(|c| c == &wp.iso);
             s.provinces.insert(
                 wp.id,
                 Province {
                     id: wp.id,
                     name: wp.name.clone(),
                     owner: None,
-                    terrain: wp.terrain,
+                    terrain: if is_sea { Terrain::Sea } else { wp.terrain },
+                    is_sea,
                     neighbors: wp.neighbors.clone(),
                     income: wp.income,
+                    buildings: BTreeMap::new(),
+                    morale: 100,
+                    occupation_ticks: 0,
+                    victory_points: if is_sea {
+                        0
+                    } else if is_key {
+                        key_vp
+                    } else {
+                        1
+                    },
+                    is_key_province: is_key,
                 },
             );
         }
         for sp in &scenario.players {
             let mut cores = BTreeSet::new();
+            let mut capital: Option<ProvinceId> = None;
             for code in &sp.provinces {
                 let matches: Vec<ProvinceId> = world
                     .provinces
                     .iter()
-                    .filter(|p| &p.iso == code || &p.country == code)
+                    .filter(|p| !p.is_sea && (&p.iso == code || &p.country == code))
                     .map(|p| p.id)
                     .collect();
                 if matches.is_empty() {
@@ -406,6 +780,12 @@ impl GameState {
                         return Err(format!("'{code}' inclui província que já tem dono"));
                     }
                     prov.owner = Some(sp.id);
+                    Self::seed_starting_buildings(prov, &s.config);
+                    if capital.is_none() {
+                        capital = Some(id);
+                        prov.is_key_province = true;
+                        prov.victory_points = key_vp;
+                    }
                     cores.insert(id);
                 }
             }
@@ -420,11 +800,56 @@ impl GameState {
                         oil: 100,
                     },
                     core_provinces: cores,
+                    researched_techs: BTreeSet::new(),
+                    active_research: None,
+                    recon_reveals: BTreeMap::new(),
+                    intel_reports: Vec::new(),
                 },
             );
+            // E1: cria o exército inicial na capital do jogador, se configurado no cenário.
+            if !sp.starting_units.is_empty() {
+                if let Some(cap) = capital {
+                    let mut member_ids = Vec::with_capacity(sp.starting_units.len());
+                    for &kind in &sp.starting_units {
+                        let uid = s.next_unit_id;
+                        s.next_unit_id += 1;
+                        let max_hp = s.config.unit(kind).max_hp;
+                        s.units.insert(
+                            uid,
+                            Unit {
+                                id: uid,
+                                owner: sp.id,
+                                kind,
+                                hp: max_hp,
+                                location: cap,
+                                movement: None,
+                                supplied: true,
+                            },
+                        );
+                        member_ids.push(uid);
+                    }
+                    let aid = s.next_army_id.max(1);
+                    s.next_army_id = aid + 1;
+                    s.armies.insert(
+                        aid,
+                        Army {
+                            id: aid,
+                            owner: sp.id,
+                            location: cap,
+                            units: member_ids,
+                            movement: None,
+                            supplied: true,
+                            stance: ArmyStance::Normal,
+                            paused: false,
+                            attack_target: None,
+                            home_base: None,
+                            air_mission: None,
+                            bombard_target: None,
+                        },
+                    );
+                }
+            }
         }
-        s.next_unit_id = 1;
-        s.next_army_id = 1;
         Ok(s)
     }
 }
@@ -451,6 +876,7 @@ mod tests {
                     iso: "AAA".into(),
                     country: "AAA".into(),
                     terrain: Terrain::Plains,
+                    is_sea: false,
                     neighbors: vec![nb(2, 300)],
                     income: inc,
                 },
@@ -460,6 +886,7 @@ mod tests {
                     iso: "BBB".into(),
                     country: "BBB".into(),
                     terrain: Terrain::Plains,
+                    is_sea: false,
                     neighbors: vec![nb(1, 300)],
                     income: inc,
                 },
@@ -470,10 +897,13 @@ mod tests {
     #[test]
     fn cenario_atribui_donos() {
         let sc = Scenario {
+            victory_points_target: None,
+            key_provinces: vec![],
             players: vec![ScenarioPlayer {
                 id: 1,
                 name: "J1".into(),
                 provinces: vec!["AAA".into()],
+                starting_units: vec![],
             }],
         };
         let s = GameState::from_data(&world(), &sc).unwrap();
@@ -497,6 +927,7 @@ mod tests {
                     iso: "XX-N".into(),
                     country: "XXX".into(),
                     terrain: Terrain::Plains,
+                    is_sea: false,
                     neighbors: vec![nb(2, 200)],
                     income: inc,
                 },
@@ -506,16 +937,20 @@ mod tests {
                     iso: "XX-S".into(),
                     country: "XXX".into(),
                     terrain: Terrain::Plains,
+                    is_sea: false,
                     neighbors: vec![nb(1, 200)],
                     income: inc,
                 },
             ],
         };
         let sc = Scenario {
+            victory_points_target: None,
+            key_provinces: vec![],
             players: vec![ScenarioPlayer {
                 id: 1,
                 name: "J1".into(),
                 provinces: vec!["XXX".into()],
+                starting_units: vec![],
             }],
         };
         let s = GameState::from_data(&w, &sc).unwrap();
@@ -526,10 +961,13 @@ mod tests {
     #[test]
     fn cenario_com_pais_inexistente_da_erro() {
         let sc = Scenario {
+            victory_points_target: None,
+            key_provinces: vec![],
             players: vec![ScenarioPlayer {
                 id: 1,
                 name: "J1".into(),
                 provinces: vec!["ZZZ".into()],
+                starting_units: vec![],
             }],
         };
         assert!(GameState::from_data(&world(), &sc).is_err());

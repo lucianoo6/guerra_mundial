@@ -1,0 +1,84 @@
+{
+  "techs": [
+    {
+      "id": "field_logistics",
+      "name": "Logística de Campanha",
+      "description": "Otimiza comboios e rotas de suprimento, aumentando a velocidade de Infantaria e Artilharia em 15%.",
+      "cost": { "money": 200, "metal": 20, "oil": 15 },
+      "research_ticks": 15,
+      "prerequisites": [],
+      "effects": [
+        { "type": "UnitSpeedBonus", "kind": "Infantry", "percent": 15 },
+        { "type": "UnitSpeedBonus", "kind": "Artillery", "percent": 15 }
+      ]
+    },
+    {
+      "id": "mechanized_doctrine",
+      "name": "Doutrina Mecanizada",
+      "description": "Libera a unidade Brigada Mecanizada e aumenta a velocidade dos Blindados em 10%.",
+      "cost": { "money": 320, "metal": 45, "oil": 30 },
+      "research_ticks": 20,
+      "prerequisites": ["field_logistics"],
+      "effects": [
+        { "type": "UnlockUnit", "kind": "Mechanized" },
+        { "type": "UnitSpeedBonus", "kind": "Tank", "percent": 10 }
+      ]
+    },
+    {
+      "id": "composite_armor",
+      "name": "Blindagem Composta",
+      "description": "Reforça a proteção estrutural de Blindados e Brigadas Mecanizadas (+3 de defesa).",
+      "cost": { "money": 300, "metal": 55, "oil": 20 },
+      "research_ticks": 18,
+      "prerequisites": [],
+      "effects": [
+        { "type": "UnitDefenseBonus", "kind": "Tank", "bonus": 3 },
+        { "type": "UnitDefenseBonus", "kind": "Mechanized", "bonus": 3 }
+      ]
+    },
+    {
+      "id": "radar_network",
+      "name": "Rede de Radar",
+      "description": "Desbloqueia a construção Estação de Radar e amplia o alcance de visão da Aviação (+1).",
+      "cost": { "money": 260, "metal": 40, "oil": 20 },
+      "research_ticks": 16,
+      "prerequisites": [],
+      "effects": [
+        { "type": "UnlockBuilding", "kind": "RadarStation" },
+        { "type": "UnitVisionBonus", "kind": "Aircraft", "bonus": 1 }
+      ]
+    },
+    {
+      "id": "air_defense_grid",
+      "name": "Defesa Antiaérea Móvel",
+      "description": "Libera a unidade Bateria Antiaérea, especializada em abater aviação inimiga.",
+      "cost": { "money": 340, "metal": 50, "oil": 25 },
+      "research_ticks": 20,
+      "prerequisites": ["radar_network"],
+      "effects": [
+        { "type": "UnlockUnit", "kind": "AntiAir" }
+      ]
+    },
+    {
+      "id": "precision_ballistics",
+      "name": "Balística de Precisão",
+      "description": "Sistemas de tiro guiado aumentam o ataque da Artilharia (+25%) e da Marinha (+15%).",
+      "cost": { "money": 380, "metal": 60, "oil": 30 },
+      "research_ticks": 22,
+      "prerequisites": ["composite_armor"],
+      "effects": [
+        { "type": "UnitAttackBonus", "kind": "Artillery", "percent": 25 },
+        { "type": "UnitAttackBonus", "kind": "Navy", "percent": 15 }
+      ]
+    },
+    {
+      "id": "tactical_missiles",
+      "name": "Mísseis Táticos Guiados",
+      "description": "Habilita o lançamento de mísseis convencionais de longo alcance a partir de Fábricas ou Bases Aéreas (interceptáveis por Antiaérea).",
+      "cost": { "money": 420, "metal": 80, "oil": 40 },
+      "research_ticks": 24,
+      "prerequisites": ["precision_ballistics"],
+      "effects": []
+    }
+  ]
+}

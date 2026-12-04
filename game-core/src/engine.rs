@@ -1,4 +1,4 @@
-use crate::commands::{army_edge_ticks, edge_ticks};
+use crate::commands::{army_edge_ticks_for_player, edge_ticks, find_army_path_for_player};
 use crate::model::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -6,18 +6,63 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 pub const INCOME_INTERVAL: u64 = 10;
 
 /// Avança o mundo em 1 tick.
-/// Ordem: economia/suprimento, produção, movimento, combate, conquista, condição de vitória.
+/// Ordem: economia/suprimento/moral, construções, pesquisa, produção, movimento/aéreo,
+/// mísseis, combate/bombardeio naval, conquista/ocupação, vitória.
 pub fn tick(state: &mut GameState) {
     if state.finished {
         return;
     }
     state.tick += 1;
+    occupation_and_recon_decay(state);
     economy_and_supply(state);
+    construction(state);
+    research(state);
     production(state);
     movement(state);
+    missiles(state);
     combat(state);
     capture(state);
     check_victory(state);
+}
+
+fn occupation_and_recon_decay(state: &mut GameState) {
+    // Expira revelações de reconhecimento/espionagem vencidas.
+    let now = state.tick;
+    for pl in state.players.values_mut() {
+        pl.recon_reveals.retain(|_, &mut until| until > now);
+    }
+
+    // Decrementa ticks de ocupação (mais rápido com guarnição amiga presente na província).
+    let mut garrisoned: BTreeSet<(ProvinceId, PlayerId)> = BTreeSet::new();
+    for u in state.units.values() {
+        garrisoned.insert((u.location, u.owner));
+    }
+    let contested = contested_provinces(state);
+    let low_thresh = state.config.low_morale_uprising_threshold;
+
+    for p in state.provinces.values_mut() {
+        if p.is_sea {
+            continue;
+        }
+        let Some(owner) = p.owner else {
+            p.occupation_ticks = 0;
+            continue;
+        };
+        if contested.contains(&p.id) {
+            continue;
+        }
+        let has_garrison = garrisoned.contains(&(p.id, owner));
+        if p.occupation_ticks > 0 {
+            let step = if has_garrison { 2 } else { 1 };
+            p.occupation_ticks = p.occupation_ticks.saturating_sub(step);
+            // Revolta em província recém-ocupada sem guarnição se moral cair abaixo do limite.
+            if !has_garrison && p.morale < low_thresh {
+                p.owner = None;
+                p.occupation_ticks = 0;
+                p.morale = 50;
+            }
+        }
+    }
 }
 
 fn has_hostiles(state: &GameState, owners: &BTreeSet<PlayerId>) -> bool {
@@ -69,6 +114,19 @@ fn supplied_provinces(
                 .collect()
         })
         .unwrap_or_default();
+
+    // Depósitos de suprimento operacionais (J5) atuam como centros avançados de abastecimento.
+    for p in state.provinces.values() {
+        if p.owner == Some(player) && !contested.contains(&p.id) {
+            let has_hub = p
+                .buildings
+                .values()
+                .any(|b| b.hp > 0 && state.config.building(b.kind).is_supply_hub);
+            if has_hub && !seeds.contains(&p.id) {
+                seeds.push(p.id);
+            }
+        }
+    }
 
     // Fallback caso o jogador tenha perdido todas as províncias iniciais.
     if seeds.is_empty() {
@@ -126,8 +184,25 @@ fn economy_and_supply(state: &mut GameState) {
 
     let mut gains: BTreeMap<PlayerId, Resources> = BTreeMap::new();
     for p in state.provinces.values() {
+        if p.is_sea {
+            continue;
+        }
         if let Some(owner) = p.owner {
-            gains.entry(owner).or_default().add(p.income);
+            let mut raw = p.income;
+            for b in p.buildings.values() {
+                if b.hp > 0 {
+                    raw.add(state.config.building(b.kind).income_bonus);
+                }
+            }
+            // J8: renda efetiva escalada pela moral local (e reduzida pela metade sob ocupação).
+            let morale_pct = i64::from(p.morale.max(10));
+            let occ_div = if p.occupation_ticks > 0 { 200 } else { 100 };
+            let scaled = Resources {
+                money: raw.money * morale_pct / occ_div,
+                metal: raw.metal * morale_pct / occ_div,
+                oil: raw.oil * morale_pct / occ_div,
+            };
+            gains.entry(owner).or_default().add(scaled);
         }
     }
 
@@ -151,6 +226,20 @@ fn economy_and_supply(state: &mut GameState) {
 
     // Atualiza linha de suprimento por exército (e unidades soltas legadas) e aplica atrito.
     let contested = contested_provinces(state);
+
+    // J8: recupera moral em províncias pacíficas cujo dono não está falido.
+    let rec = state.config.morale_recovery_per_interval;
+    if rec > 0 {
+        for p in state.provinces.values_mut() {
+            if !p.is_sea && !contested.contains(&p.id) {
+                if let Some(owner) = p.owner {
+                    if !bankrupt.contains(&owner) {
+                        p.morale = p.morale.saturating_add(rec).min(100);
+                    }
+                }
+            }
+        }
+    }
     let mut supply_nets: BTreeMap<PlayerId, BTreeSet<ProvinceId>> = BTreeMap::new();
     for &pid in state.players.keys() {
         supply_nets.insert(pid, supplied_provinces(state, pid, &contested));
@@ -214,6 +303,49 @@ fn economy_and_supply(state: &mut GameState) {
     prune_dead_units_and_empty_armies(state);
 }
 
+fn construction(state: &mut GameState) {
+    for c in state.constructions.iter_mut() {
+        c.ticks_left = c.ticks_left.saturating_sub(1);
+    }
+    let orders = std::mem::take(&mut state.constructions);
+    let (ready, pending): (Vec<_>, Vec<_>) = orders.into_iter().partition(|o| o.ticks_left == 0);
+    state.constructions = pending;
+    for o in ready {
+        let max_hp = state.config.building(o.kind).max_hp;
+        if let Some(prov) = state.provinces.get_mut(&o.province) {
+            if prov.owner == Some(o.owner) {
+                prov.buildings.insert(
+                    o.kind,
+                    BuildingInstance {
+                        kind: o.kind,
+                        hp: max_hp,
+                        max_hp,
+                    },
+                );
+            }
+        }
+    }
+}
+
+fn research(state: &mut GameState) {
+    for pl in state.players.values_mut() {
+        let finished_id = if let Some(ref mut order) = pl.active_research {
+            order.ticks_left = order.ticks_left.saturating_sub(1);
+            if order.ticks_left == 0 {
+                Some(order.tech_id.clone())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(tid) = finished_id {
+            pl.researched_techs.insert(tid);
+            pl.active_research = None;
+        }
+    }
+}
+
 fn production(state: &mut GameState) {
     for o in state.production.iter_mut() {
         o.ticks_left = o.ticks_left.saturating_sub(1);
@@ -242,19 +374,27 @@ fn movement(state: &mut GameState) {
     let contested = contested_provinces(state);
     let mut in_army: BTreeSet<UnitId> = BTreeSet::new();
     let mut arrived_armies: Vec<ArmyId> = Vec::new();
+    let mut air_arrivals: Vec<(ArmyId, AirMission)> = Vec::new();
 
-    // 1) Move exércitos inteiros na velocidade da unidade mais lenta.
+    // 1) Move exércitos inteiros na velocidade da unidade mais lenta (com bônus de pesquisa e pausa J4).
     let army_ids: Vec<ArmyId> = state.armies.keys().copied().collect();
     for aid in army_ids {
-        let Some((loc, members)) = state
-            .armies
-            .get(&aid)
-            .map(|a| (a.location, a.units.clone()))
-        else {
+        let Some((owner, loc, paused, on_air_mission, members)) = state.armies.get(&aid).map(|a| {
+            (
+                a.owner,
+                a.location,
+                a.paused,
+                a.air_mission.is_some(),
+                a.units.clone(),
+            )
+        }) else {
             continue;
         };
         for &uid in &members {
             in_army.insert(uid);
+        }
+        if paused {
+            continue;
         }
         let kinds: Vec<UnitKind> = members
             .iter()
@@ -264,8 +404,19 @@ fn movement(state: &mut GameState) {
             continue;
         }
 
+        // Pré-calcula a duração do próximo trecho caso o exército conclua o trecho atual neste tick.
+        let next_leg_ticks: Option<u32> = state.armies.get(&aid).and_then(|a| {
+            let mv = a.movement.as_ref()?;
+            if mv.ticks_left <= 1 && mv.path.len() >= 2 {
+                army_edge_ticks_for_player(state, owner, mv.path[0], mv.path[1], &kinds)
+            } else {
+                None
+            }
+        });
+
         let mut new_loc = loc;
         let mut finished_march = false;
+        let mut completed_mission: Option<AirMission> = None;
         let updated_mv = {
             let Some(army) = state.armies.get_mut(&aid) else {
                 continue;
@@ -273,7 +424,7 @@ fn movement(state: &mut GameState) {
             let Some(mv) = army.movement.as_mut() else {
                 continue;
             };
-            if contested.contains(&army.location) && !mv.retreating {
+            if contested.contains(&army.location) && !mv.retreating && !on_air_mission {
                 continue;
             }
             mv.ticks_left = mv.ticks_left.saturating_sub(1);
@@ -287,14 +438,11 @@ fn movement(state: &mut GameState) {
                             None => {
                                 army.movement = None;
                                 finished_march = true;
+                                if let Some(am) = army.air_mission.clone() {
+                                    completed_mission = Some(am);
+                                }
                             }
-                            Some(after) => match army_edge_ticks(
-                                &state.provinces,
-                                next,
-                                after,
-                                &kinds,
-                                &state.config,
-                            ) {
+                            Some(_) => match next_leg_ticks {
                                 Some(t) => {
                                     let t = t.max(1);
                                     mv.ticks_left = t;
@@ -322,9 +470,28 @@ fn movement(state: &mut GameState) {
                 u.movement = updated_mv.clone();
             }
         }
-        if finished_march {
+        if let Some(am) = completed_mission {
+            air_arrivals.push((aid, am));
+        } else if finished_march {
+            // Rebase aéreo: se esquadrão pousou em província aliada com Base Aérea, atualiza home_base.
+            if kinds.iter().all(|&k| k == UnitKind::Aircraft) {
+                let is_friendly_airbase = state.provinces.get(&new_loc).is_some_and(|p| {
+                    p.owner.is_some_and(|o| state.are_allied(owner, o))
+                        && p.has_operational_building(BuildingKind::Airbase)
+                });
+                if is_friendly_airbase {
+                    if let Some(a) = state.armies.get_mut(&aid) {
+                        a.home_base = Some(new_loc);
+                    }
+                }
+            }
             arrived_armies.push(aid);
         }
+    }
+
+    // 1b) J7: Resolução de missões aéreas (ataque/reconhecimento) e retorno obrigatório à base.
+    for (aid, mission) in air_arrivals {
+        resolve_air_mission_arrival(state, aid, mission);
     }
 
     // 2) Ao chegar ao destino, exércitos do mesmo dono parados na mesma província se juntam.
@@ -335,7 +502,14 @@ fn movement(state: &mut GameState) {
         let target = state
             .armies
             .values()
-            .find(|a| a.id != aid && a.owner == owner && a.location == loc && a.movement.is_none())
+            .find(|a| {
+                a.id != aid
+                    && a.owner == owner
+                    && a.location == loc
+                    && a.movement.is_none()
+                    && a.air_mission.is_none()
+                    && a.bombard_target.is_none()
+            })
             .map(|a| a.id);
         if let Some(other_id) = target {
             let (keep_id, drop_id) = if other_id < aid {
@@ -392,23 +566,354 @@ fn movement(state: &mut GameState) {
     }
 }
 
+fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mission: AirMission) {
+    let Some((owner, loc, members)) = state
+        .armies
+        .get(&aid)
+        .map(|a| (a.owner, a.location, a.units.clone()))
+    else {
+        return;
+    };
+
+    if mission.returning {
+        // Retorno à base concluído!
+        if let Some(a) = state.armies.get_mut(&aid) {
+            a.air_mission = None;
+            a.home_base = Some(loc);
+        }
+        return;
+    }
+
+    let target = mission.target;
+    let target_name = state
+        .provinces
+        .get(&target)
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| format!("#{target}"));
+
+    match mission.kind {
+        AirMissionKind::Recon => {
+            let until = state.tick + state.config.air_recon_duration_ticks as u64;
+            if let Some(pl) = state.players.get_mut(&owner) {
+                pl.recon_reveals
+                    .entry(target)
+                    .and_modify(|t| *t = (*t).max(until))
+                    .or_insert(until);
+            }
+            state.push_intel_report(
+                owner,
+                target,
+                "Reconhecimento Aéreo",
+                true,
+                format!("Sobrevoo em {target_name} concluído (área revelada até T:{until})."),
+            );
+        }
+        AirMissionKind::Strike => {
+            // Dano aéreo imediato nas forças hostis em `target` + dano às construções + fogo AA de resposta.
+            let hostile_ids: Vec<UnitId> = state
+                .units
+                .values()
+                .filter(|u| u.location == target && !state.are_allied(u.owner, owner))
+                .map(|u| u.id)
+                .collect();
+
+            let mut dmg_to_hostiles: Vec<(UnitId, i32)> = Vec::new();
+            let mut dmg_to_air: Vec<(UnitId, i32)> = Vec::new();
+
+            if !hostile_ids.is_empty() {
+                let tech_att_pct =
+                    100i64 + state.tech_attack_bonus_percent(owner, UnitKind::Aircraft) as i64;
+                let air_stats = state.config.unit(UnitKind::Aircraft).clone();
+                let target_count = hostile_ids.len() as i64;
+                for &hid in &hostile_ids {
+                    let h = &state.units[&hid];
+                    let bonus = air_stats.bonus_against(h.kind) as i64;
+                    let mut total_inc = 0i32;
+                    for &uid in &members {
+                        if let Some(au) = state.units.get(&uid) {
+                            let sup = if au.supplied {
+                                100i64
+                            } else {
+                                state.config.unsupplied_attack_percent as i64
+                            };
+                            let eff =
+                                (air_stats.attack as i64 * bonus * sup * tech_att_pct) / 1_000_000;
+                            total_inc += (eff / target_count.max(1)) as i32;
+                        }
+                    }
+                    let def = state.config.unit(h.kind).defense
+                        + state.tech_defense_bonus(h.owner, h.kind);
+                    dmg_to_hostiles.push((hid, (total_inc - def).max(1)));
+                }
+
+                // Defesa antiaérea (AntiAir e Aircraft inimigos em `target`) responde ao ataque aéreo.
+                let aa_defenders: Vec<UnitId> = hostile_ids
+                    .iter()
+                    .copied()
+                    .filter(|id| {
+                        matches!(
+                            state.units[id].kind,
+                            UnitKind::AntiAir | UnitKind::Aircraft | UnitKind::Navy
+                        )
+                    })
+                    .collect();
+                if !aa_defenders.is_empty() {
+                    let air_count = members.len() as i64;
+                    for &uid in &members {
+                        let mut flak = 0i32;
+                        for &did in &aa_defenders {
+                            let d = &state.units[&did];
+                            let ds = state.config.unit(d.kind);
+                            let bonus = ds.bonus_against(UnitKind::Aircraft) as i64;
+                            let eff = (ds.attack as i64 * bonus) / 100;
+                            flak += (eff / air_count.max(1)) as i32;
+                        }
+                        let air_def =
+                            air_stats.defense + state.tech_defense_bonus(owner, UnitKind::Aircraft);
+                        dmg_to_air.push((uid, (flak - air_def).max(1)));
+                    }
+                }
+            }
+
+            for (id, d) in dmg_to_hostiles {
+                if let Some(u) = state.units.get_mut(&id) {
+                    u.hp -= d;
+                }
+            }
+            for (id, d) in dmg_to_air {
+                if let Some(u) = state.units.get_mut(&id) {
+                    u.hp -= d;
+                }
+            }
+            let b_dmg = state.config.building_combat_damage;
+            let m_pen = state.config.morale_combat_penalty;
+            let hostile_target = state
+                .provinces
+                .get(&target)
+                .and_then(|p| p.owner)
+                .is_some_and(|po| !state.are_allied(po, owner));
+            if hostile_target {
+                if let Some(p) = state.provinces.get_mut(&target) {
+                    for b in p.buildings.values_mut() {
+                        b.hp -= b_dmg;
+                    }
+                    p.buildings.retain(|_, b| b.hp > 0);
+                    p.morale = p.morale.saturating_sub(m_pen);
+                }
+            }
+            prune_dead_units_and_empty_armies(state);
+            state.push_intel_report(
+                owner,
+                target,
+                "Ataque Aéreo",
+                true,
+                format!("Ataque aéreo executado sobre {target_name}; retornando à base."),
+            );
+        }
+    }
+
+    // Se o esquadrão sobreviveu ao fogo AA, inicia retorno obrigatório à base de origem!
+    let Some(surviving_members) = state.armies.get(&aid).map(|a| a.units.clone()) else {
+        return;
+    };
+    let return_dest = if state.provinces.get(&mission.home_base).is_some_and(|p| {
+        p.owner.is_some_and(|o| state.are_allied(owner, o))
+            && p.has_operational_building(BuildingKind::Airbase)
+    }) {
+        mission.home_base
+    } else {
+        // Fallback: outra Base Aérea aliada ou província própria.
+        state
+            .provinces
+            .values()
+            .find(|p| {
+                p.owner.is_some_and(|o| state.are_allied(owner, o))
+                    && p.has_operational_building(BuildingKind::Airbase)
+            })
+            .or_else(|| {
+                state
+                    .provinces
+                    .values()
+                    .find(|p| !p.is_sea && p.owner == Some(owner))
+            })
+            .map(|p| p.id)
+            .unwrap_or(mission.home_base)
+    };
+
+    if return_dest == loc {
+        if let Some(a) = state.armies.get_mut(&aid) {
+            a.air_mission = None;
+            a.home_base = Some(loc);
+        }
+        return;
+    }
+
+    let kinds = vec![UnitKind::Aircraft; surviving_members.len()];
+    if let Some(path) = find_army_path_for_player(state, owner, loc, return_dest, &kinds) {
+        if let Some(&first) = path.front() {
+            if let Some(ticks) = army_edge_ticks_for_player(state, owner, loc, first, &kinds) {
+                let mv = Movement::new(path, ticks, false);
+                if let Some(a) = state.armies.get_mut(&aid) {
+                    a.movement = Some(mv.clone());
+                    a.air_mission = Some(AirMission {
+                        kind: mission.kind,
+                        home_base: return_dest,
+                        target: mission.target,
+                        returning: true,
+                    });
+                }
+                for uid in surviving_members {
+                    if let Some(u) = state.units.get_mut(&uid) {
+                        u.movement = Some(mv.clone());
+                    }
+                }
+                return;
+            }
+        }
+    }
+    if let Some(a) = state.armies.get_mut(&aid) {
+        a.air_mission = None;
+    }
+}
+
+fn missiles(state: &mut GameState) {
+    for m in state.missiles.iter_mut() {
+        m.ticks_left = m.ticks_left.saturating_sub(1);
+    }
+    let flights = std::mem::take(&mut state.missiles);
+    let (arrived, pending): (Vec<_>, Vec<_>) = flights.into_iter().partition(|m| m.ticks_left == 0);
+    state.missiles = pending;
+
+    for m in arrived {
+        let target_name = state
+            .provinces
+            .get(&m.target)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| format!("#{}", m.target));
+        let target_owner = state.provinces.get(&m.target).and_then(|p| p.owner);
+
+        // Defesa Antiaérea no alvo tenta interceptar o míssil (determinístico via PRNG).
+        let aa_count = state
+            .units
+            .values()
+            .filter(|u| {
+                u.location == m.target
+                    && u.kind == UnitKind::AntiAir
+                    && !state.are_allied(u.owner, m.owner)
+            })
+            .count() as u32;
+        let intercept_chance = (aa_count * state.config.antiair_intercept_chance_percent).min(90);
+        let intercepted = if intercept_chance > 0 {
+            ((state.next_rand_u64() % 100) as u32) < intercept_chance
+        } else {
+            false
+        };
+
+        if intercepted {
+            state.push_intel_report(
+                m.owner,
+                m.target,
+                "Míssil Interceptado",
+                false,
+                format!("Míssil tático sobre {target_name} foi abatido pela Defesa Antiaérea!"),
+            );
+            if let Some(def_owner) = target_owner {
+                state.push_intel_report(
+                    def_owner,
+                    m.target,
+                    "Defesa Antiaérea",
+                    true,
+                    format!("Bateria Antiaérea interceptou míssil inimigo em {target_name}!"),
+                );
+            }
+            continue;
+        }
+
+        // Impacto convencional: dano em unidades hostis, construções e moral.
+        let u_dmg = state.config.missile_unit_damage;
+        let b_dmg = state.config.missile_building_damage;
+        let m_drop = state.config.missile_morale_drop;
+
+        let hostile_ids: Vec<UnitId> = state
+            .units
+            .values()
+            .filter(|u| u.location == m.target && !state.are_allied(u.owner, m.owner))
+            .map(|u| u.id)
+            .collect();
+        for uid in hostile_ids {
+            if let Some(u) = state.units.get_mut(&uid) {
+                u.hp -= u_dmg;
+            }
+        }
+        if let Some(p) = state.provinces.get_mut(&m.target) {
+            for b in p.buildings.values_mut() {
+                b.hp -= b_dmg;
+            }
+            p.buildings.retain(|_, b| b.hp > 0);
+            p.morale = p.morale.saturating_sub(m_drop);
+        }
+        prune_dead_units_and_empty_armies(state);
+
+        state.push_intel_report(
+            m.owner,
+            m.target,
+            "Impacto de Míssil",
+            true,
+            format!(
+                "Míssil tático atingiu {target_name} (-{u_dmg} HP unidades, -{b_dmg} HP obras)."
+            ),
+        );
+        if let Some(def_owner) = target_owner {
+            if def_owner != m.owner {
+                state.push_intel_report(
+                    def_owner,
+                    m.target,
+                    "Alerta de Ataque",
+                    false,
+                    format!("{target_name} foi atingida por míssil tático inimigo!"),
+                );
+            }
+        }
+    }
+}
+
 fn combat(state: &mut GameState) {
     let mut by_province: BTreeMap<ProvinceId, Vec<UnitId>> = BTreeMap::new();
     for u in state.units.values() {
         by_province.entry(u.location).or_default().push(u.id);
     }
 
+    // Mapeia postura e alvo de assalto do exército de cada unidade (J4).
+    let mut unit_army_flags: BTreeMap<UnitId, (bool, Option<ProvinceId>)> = BTreeMap::new();
+    for a in state.armies.values() {
+        let fortified = a.stance == ArmyStance::Fortified && a.movement.is_none();
+        for &uid in &a.units {
+            unit_army_flags.insert(uid, (fortified, a.attack_target));
+        }
+    }
+
     let mut damage: Vec<(UnitId, i32)> = Vec::new();
+    let mut combat_provinces: Vec<ProvinceId> = Vec::new();
     for (&pid, ids) in &by_province {
         let owners: BTreeSet<PlayerId> = ids.iter().map(|id| state.units[id].owner).collect();
         if !has_hostiles(state, &owners) {
             continue; // só aliados (ou um dono) na província: sem combate
         }
-        let terrain_def = state
+        combat_provinces.push(pid);
+        let (terrain_def, prov_owner, building_def) = state
             .provinces
             .get(&pid)
-            .map(|p| state.config.terrain(p.terrain).defense_bonus)
-            .unwrap_or(0);
+            .map(|p| {
+                let t_def = state.config.terrain(p.terrain).defense_bonus;
+                let b_def: i32 = p
+                    .buildings
+                    .values()
+                    .filter(|b| b.hp > 0)
+                    .map(|b| state.config.building(b.kind).defense_bonus)
+                    .sum();
+                (t_def, p.owner, b_def)
+            })
+            .unwrap_or((0, None, 0));
 
         for &target_id in ids {
             let target = &state.units[&target_id];
@@ -424,20 +929,51 @@ fn combat(state: &mut GameState) {
                 let enemy_targets = ids
                     .iter()
                     .filter(|id| !state.are_allied(state.units[id].owner, att.owner))
-                    .count() as i32;
+                    .count() as i64;
                 let att_stats = state.config.unit(att.kind);
-                let bonus = att_stats.bonus_against(target.kind) as i32;
+                let bonus = att_stats.bonus_against(target.kind) as i64;
                 let supply_pct = if att.supplied {
-                    100
+                    100i64
                 } else {
-                    state.config.unsupplied_attack_percent as i32
+                    state.config.unsupplied_attack_percent as i64
                 };
-                let eff_attack = (att_stats.attack * bonus * supply_pct) / 10_000;
-                incoming += eff_attack / enemy_targets.max(1);
+                let tech_att_pct =
+                    100i64 + state.tech_attack_bonus_percent(att.owner, att.kind) as i64;
+                let is_assault = unit_army_flags
+                    .get(&att_id)
+                    .is_some_and(|(_, tgt)| *tgt == Some(pid));
+                let assault_pct = if is_assault {
+                    state.config.assault_attack_percent as i64
+                } else {
+                    100i64
+                };
+                let eff_attack =
+                    (att_stats.attack as i64 * bonus * supply_pct * tech_att_pct * assault_pct)
+                        / 100_000_000;
+                incoming += (eff_attack / enemy_targets.max(1)) as i32;
             }
 
             if attacked {
-                let def = state.config.unit(target.kind).defense + terrain_def;
+                let tech_def = state.tech_defense_bonus(target.owner, target.kind);
+                let fortify_def = if unit_army_flags
+                    .get(&target_id)
+                    .is_some_and(|(fort, _)| *fort)
+                {
+                    state.config.fortify_defense_bonus
+                } else {
+                    0
+                };
+                let prov_b_def = if prov_owner.is_some_and(|po| state.are_allied(po, target.owner))
+                {
+                    building_def
+                } else {
+                    0
+                };
+                let def = state.config.unit(target.kind).defense
+                    + terrain_def
+                    + tech_def
+                    + fortify_def
+                    + prov_b_def;
                 damage.push((target_id, (incoming - def).max(1)));
             }
         }
@@ -448,15 +984,160 @@ fn combat(state: &mut GameState) {
             u.hp -= d;
         }
     }
+
+    // J5 + J8 + E3: Construções e moral em províncias sob combate sofrem penalidade por tick,
+    // e registra alerta de ataque para o dono da província sob combate.
+    let b_dmg = state.config.building_combat_damage;
+    let m_pen = state.config.morale_combat_penalty;
+    let mut attack_alerts: Vec<(PlayerId, ProvinceId, String)> = Vec::new();
+    for pid in combat_provinces {
+        if let Some(prov) = state.provinces.get_mut(&pid) {
+            if b_dmg > 0 {
+                for b in prov.buildings.values_mut() {
+                    b.hp -= b_dmg;
+                }
+                prov.buildings.retain(|_, b| b.hp > 0);
+            }
+            if !prov.is_sea && m_pen > 0 {
+                prov.morale = prov.morale.saturating_sub(m_pen);
+            }
+            if let Some(po) = prov.owner {
+                attack_alerts.push((po, pid, prov.name.clone()));
+            }
+        }
+    }
+    for (owner, pid, pname) in attack_alerts {
+        // Evita flood: só registra novo alerta de combate se não houve alerta nessa província nos últimos 10 ticks.
+        let recent = state.players.get(&owner).is_some_and(|pl| {
+            pl.intel_reports.iter().any(|r| {
+                r.province == pid
+                    && r.category == "Alerta de Ataque"
+                    && state.tick.saturating_sub(r.tick) < 10
+            })
+        });
+        if !recent {
+            state.push_intel_report(
+                owner,
+                pid,
+                "Alerta de Ataque",
+                false,
+                format!("Suas forças em {pname} estão sob ataque!"),
+            );
+        }
+    }
+
+    // J7: Bombardeio naval a partir de zonas marítimas contra províncias costeiras adjacentes.
+    let bombardments: Vec<(ArmyId, PlayerId, ProvinceId, ProvinceId, Vec<UnitId>)> = state
+        .armies
+        .values()
+        .filter_map(|a| {
+            let tgt = a.bombard_target?;
+            Some((a.id, a.owner, a.location, tgt, a.units.clone()))
+        })
+        .collect();
+    let mut clear_bombard: Vec<ArmyId> = Vec::new();
+    let mut naval_dmg: Vec<(UnitId, i32)> = Vec::new();
+    for (aid, owner, loc, tgt, members) in bombardments {
+        let valid_pos = state
+            .provinces
+            .get(&loc)
+            .is_some_and(|p| p.is_sea && p.neighbor(tgt).is_some());
+        if !valid_pos {
+            clear_bombard.push(aid);
+            continue;
+        }
+        let navy_members: Vec<UnitId> = members
+            .into_iter()
+            .filter(|uid| {
+                state
+                    .units
+                    .get(uid)
+                    .is_some_and(|u| u.kind == UnitKind::Navy && u.hp > 0)
+            })
+            .collect();
+        if navy_members.is_empty() {
+            clear_bombard.push(aid);
+            continue;
+        }
+        let hostile_ids: Vec<UnitId> = state
+            .units
+            .values()
+            .filter(|u| u.location == tgt && !state.are_allied(u.owner, owner))
+            .map(|u| u.id)
+            .collect();
+        let navy_stats = state.config.unit(UnitKind::Navy).clone();
+        let tech_att = 100i64 + state.tech_attack_bonus_percent(owner, UnitKind::Navy) as i64;
+        if !hostile_ids.is_empty() {
+            let cnt = hostile_ids.len() as i64;
+            for &hid in &hostile_ids {
+                let h = &state.units[&hid];
+                let bonus = navy_stats.bonus_against(h.kind) as i64;
+                let mut inc = 0i32;
+                for &nid in &navy_members {
+                    let sup = if state.units[&nid].supplied {
+                        100i64
+                    } else {
+                        state.config.unsupplied_attack_percent as i64
+                    };
+                    let eff = (navy_stats.attack as i64 * bonus * sup * tech_att) / 1_000_000;
+                    inc += (eff / cnt.max(1)) as i32;
+                }
+                let def =
+                    state.config.unit(h.kind).defense + state.tech_defense_bonus(h.owner, h.kind);
+                naval_dmg.push((hid, (inc - def).max(1)));
+            }
+        }
+        let nb_dmg = state.config.naval_bombard_building_damage;
+        let hostile_coast = state
+            .provinces
+            .get(&tgt)
+            .and_then(|tp| tp.owner)
+            .is_some_and(|po| !state.are_allied(po, owner));
+        if hostile_coast {
+            if let Some(tp) = state.provinces.get_mut(&tgt) {
+                for b in tp.buildings.values_mut() {
+                    b.hp -= nb_dmg;
+                }
+                tp.buildings.retain(|_, b| b.hp > 0);
+                tp.morale = tp.morale.saturating_sub(m_pen.min(5));
+            }
+        }
+    }
+    for aid in clear_bombard {
+        if let Some(a) = state.armies.get_mut(&aid) {
+            a.bombard_target = None;
+        }
+    }
+    for (id, d) in naval_dmg {
+        if let Some(u) = state.units.get_mut(&id) {
+            u.hp -= d;
+        }
+    }
+
     prune_dead_units_and_empty_armies(state);
 }
 
 fn capture(state: &mut GameState) {
+    // Unidades em missão aérea (sobrevoo) não capturam território; zonas marítimas não são capturáveis.
+    let air_mission_units: BTreeSet<UnitId> = state
+        .armies
+        .values()
+        .filter(|a| a.air_mission.is_some())
+        .flat_map(|a| a.units.iter().copied())
+        .collect();
     let mut owners: BTreeMap<ProvinceId, BTreeSet<PlayerId>> = BTreeMap::new();
     for u in state.units.values() {
+        if air_mission_units.contains(&u.id) {
+            continue;
+        }
         owners.entry(u.location).or_default().insert(u.owner);
     }
+    let init_morale = state.config.conquest_initial_morale;
+    let occ_ticks = state.config.occupation_duration_ticks;
     for (pid, set) in owners {
+        if state.provinces.get(&pid).is_none_or(|p| p.is_sea) {
+            continue;
+        }
         if has_hostiles(state, &set) {
             continue;
         }
@@ -469,33 +1150,61 @@ fn capture(state: &mut GameState) {
             .and_then(|p| p.owner)
             .is_some_and(|cur| set.iter().any(|&u_owner| state.are_allied(cur, u_owner)));
         if !already_ally {
+            let is_core = state
+                .players
+                .get(&captor)
+                .is_some_and(|pl| pl.core_provinces.contains(&pid));
             if let Some(p) = state.provinces.get_mut(&pid) {
                 p.owner = Some(captor);
+                if !is_core {
+                    p.morale = init_morale;
+                    p.occupation_ticks = occ_ticks;
+                }
+            }
+        }
+        for a in state.armies.values_mut() {
+            if a.location == pid && a.attack_target == Some(pid) {
+                a.attack_target = None;
             }
         }
     }
 }
 
 fn check_victory(state: &mut GameState) {
-    let total_provinces = state.provinces.len() as u64;
-    if total_provinces == 0 || state.players.is_empty() {
+    let total_vp = state.total_victory_points() as u64;
+    if total_vp == 0 || state.players.is_empty() {
         return;
     }
 
+    let mut owned_vp: BTreeMap<PlayerId, u64> = BTreeMap::new();
     let mut owned_counts: BTreeMap<PlayerId, u64> = BTreeMap::new();
     for p in state.provinces.values() {
-        if let Some(owner) = p.owner {
-            *owned_counts.entry(owner).or_default() += 1;
+        if !p.is_sea {
+            if let Some(owner) = p.owner {
+                *owned_counts.entry(owner).or_default() += 1;
+                *owned_vp.entry(owner).or_default() += p.victory_points as u64;
+            }
         }
     }
 
-    // Condição 1: controle territorial >= victory_control_percent%.
-    let threshold = state.config.victory_control_percent as u64;
-    for (&pid, &count) in &owned_counts {
-        if count * 100 >= total_provinces * threshold {
-            state.finished = true;
-            state.winner = Some(pid);
-            return;
+    // Condição 1 (E3): Vitória por Pontos de Vitória (meta fixa do cenário ou % do total de VP).
+    if let Some(target_vp) = state.victory_points_target {
+        let tgt = target_vp.max(1) as u64;
+        for (&pid, &vp) in &owned_vp {
+            if vp >= tgt {
+                state.finished = true;
+                state.winner = Some(pid);
+                return;
+            }
+        }
+    } else {
+        let threshold = state.config.victory_control_percent as u64;
+        for (&pid, &vp) in &owned_vp {
+            if vp * 100 >= total_vp * threshold {
+                state.finished = true;
+                state.winner = Some(pid);
+                return;
+            }
         }
     }
 
@@ -645,8 +1354,14 @@ mod tests {
                     name: format!("P{id}"),
                     owner: Some(1),
                     terrain: Terrain::Plains,
+                    is_sea: false,
                     neighbors,
                     income,
+                    buildings: BTreeMap::new(),
+                    morale: 100,
+                    occupation_ticks: 0,
+                    victory_points: 1,
+                    is_key_province: false,
                 },
             );
         }
@@ -989,5 +1704,1093 @@ mod tests {
         assert_eq!(s.armies.len(), 1);
         assert!(s.armies.contains_key(&a1));
         assert_eq!(s.armies[&a1].units, vec![1, 2]);
+    }
+
+    #[test]
+    fn j4_rota_multiplos_pontos_pausa_e_cancelamento_no_meio() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        let a1 = s.spawn_army_for_unit(Unit {
+            id: 1,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.next_unit_id = 2;
+
+        // Rota de múltiplos waypoints: 1 -> 3 -> 2 (passa por 2, 3, e volta a 2).
+        apply(
+            &mut s,
+            1,
+            Command::MoveArmyRoute {
+                army: a1,
+                waypoints: vec![3, 2],
+            },
+        )
+        .unwrap();
+        let path_vec: Vec<ProvinceId> = s.armies[&a1]
+            .movement
+            .as_ref()
+            .unwrap()
+            .path
+            .iter()
+            .copied()
+            .collect();
+        assert_eq!(path_vec, vec![2, 3, 2]);
+
+        // Avança 2 ticks (Tanque 200 km/tick em 400km): chega em 2.
+        run(&mut s, 2);
+        assert_eq!(s.armies[&a1].location, 2);
+        assert!(s.armies[&a1].movement.is_some());
+
+        // Pausa a unidade no meio do caminho: não avança durante 5 ticks.
+        apply(
+            &mut s,
+            1,
+            Command::SetArmyPaused {
+                army: a1,
+                paused: true,
+            },
+        )
+        .unwrap();
+        let ticks_before_pause = s.armies[&a1].movement.as_ref().unwrap().ticks_left;
+        run(&mut s, 5);
+        assert_eq!(s.armies[&a1].location, 2);
+        assert_eq!(
+            s.armies[&a1].movement.as_ref().unwrap().ticks_left,
+            ticks_before_pause
+        );
+
+        // Retoma e chega na província 3.
+        apply(
+            &mut s,
+            1,
+            Command::SetArmyPaused {
+                army: a1,
+                paused: false,
+            },
+        )
+        .unwrap();
+        run(&mut s, 2);
+        assert_eq!(s.armies[&a1].location, 3);
+        assert!(s.armies[&a1].movement.is_some()); // ainda voltaria para 2
+
+        // Cancela a rota no meio do caminho: permanece parado na província 3.
+        apply(&mut s, 1, Command::CancelArmyMove { army: a1 }).unwrap();
+        assert!(s.armies[&a1].movement.is_none());
+        assert!(s.units[&1].movement.is_none());
+        run(&mut s, 4);
+        assert_eq!(s.armies[&a1].location, 3);
+    }
+
+    #[test]
+    fn j4_fortificar_reduz_dano_e_assalto_aumenta_ataque() {
+        let setup = |fortify_def: bool, use_assault: bool| -> (i32, i32) {
+            let mut s = GameState::demo();
+            s.config.victory_control_percent = 100;
+            // Remove construções na província 2 (neutra) e coloca ambos em 2.
+            let a_att = s.spawn_army_for_unit(Unit {
+                id: 1,
+                owner: 1,
+                kind: UnitKind::Tank,
+                hp: 200,
+                location: 1,
+                movement: None,
+                supplied: true,
+            });
+            let a_def = s.spawn_army_for_unit(Unit {
+                id: 2,
+                owner: 2,
+                kind: UnitKind::Tank,
+                hp: 200,
+                location: 2,
+                movement: None,
+                supplied: true,
+            });
+            s.next_unit_id = 3;
+            if fortify_def {
+                apply(&mut s, 2, Command::FortifyArmy { army: a_def }).unwrap();
+            }
+            if use_assault {
+                apply(
+                    &mut s,
+                    1,
+                    Command::AttackProvince {
+                        army: a_att,
+                        target: 2,
+                    },
+                )
+                .unwrap();
+            } else {
+                apply(&mut s, 1, Command::MoveArmy { army: a_att, to: 2 }).unwrap();
+            }
+            // 2 ticks de viagem + 1 tick de combate na chegada.
+            run(&mut s, 3);
+            (s.units[&1].hp, s.units[&2].hp)
+        };
+
+        let (_att_norm, def_norm) = setup(false, false);
+        let (_att_fort, def_fort) = setup(true, false);
+        let (_att_assault, def_vs_assault) = setup(false, true);
+
+        assert!(
+            def_fort > def_norm,
+            "exército fortificado ({def_fort}) deve perder menos HP que não fortificado ({def_norm})"
+        );
+        assert!(
+            def_vs_assault < def_norm,
+            "assalto explícito deve causar mais dano (def HP {def_vs_assault} < {def_norm})"
+        );
+    }
+
+    #[test]
+    fn j5_so_produz_aeronave_com_base_aerea_e_construcao_sofre_dano_em_combate() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        s.players.get_mut(&1).unwrap().resources = Resources {
+            money: 3000,
+            metal: 500,
+            oil: 500,
+        };
+
+        // 1) Sem Base Aérea na província 1, produzir Aviação deve falhar com BuildingRequired.
+        let err = apply(
+            &mut s,
+            1,
+            Command::Produce {
+                province: 1,
+                kind: UnitKind::Aircraft,
+            },
+        );
+        assert_eq!(err, Err(CommandError::BuildingRequired));
+
+        // 2) Constrói Base Aérea (cobra recurso e leva build_ticks).
+        let airbase_cost = s.config.building(BuildingKind::Airbase).cost;
+        let airbase_ticks = s.config.building(BuildingKind::Airbase).build_ticks;
+        let money_before = s.players[&1].resources.money;
+        apply(
+            &mut s,
+            1,
+            Command::Construct {
+                province: 1,
+                kind: BuildingKind::Airbase,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            s.players[&1].resources.money,
+            money_before - airbase_cost.money
+        );
+        assert!(!s.provinces[&1].has_operational_building(BuildingKind::Airbase));
+
+        run(&mut s, airbase_ticks);
+        assert!(s.provinces[&1].has_operational_building(BuildingKind::Airbase));
+
+        // 3) Agora produzir Aviação na província 1 funciona!
+        apply(
+            &mut s,
+            1,
+            Command::Produce {
+                province: 1,
+                kind: UnitKind::Aircraft,
+            },
+        )
+        .unwrap();
+        let air_build = s.config.unit(UnitKind::Aircraft).build_ticks;
+        run(&mut s, air_build);
+        assert!(s.units.values().any(|u| u.kind == UnitKind::Aircraft));
+
+        // 4) Combate na província danifica construções existentes.
+        let airbase_hp_before = s.provinces[&1].buildings[&BuildingKind::Airbase].hp;
+        s.spawn_army_for_unit(Unit {
+            id: 99,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        tick(&mut s);
+        let airbase_hp_after = s.provinces[&1].buildings[&BuildingKind::Airbase].hp;
+        assert_eq!(
+            airbase_hp_after,
+            airbase_hp_before - s.config.building_combat_damage
+        );
+    }
+
+    #[test]
+    fn j6_pesquisa_desbloqueia_unidade_construcao_e_melhora_atributos() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        s.players.get_mut(&1).unwrap().resources = Resources {
+            money: 5000,
+            metal: 1000,
+            oil: 1000,
+        };
+
+        // 1) Antes da pesquisa, Mechanized exige tecnologia e RadarStation exige tecnologia.
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::Produce {
+                    province: 1,
+                    kind: UnitKind::Mechanized,
+                },
+            ),
+            Err(CommandError::TechRequired)
+        );
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::Construct {
+                    province: 1,
+                    kind: BuildingKind::RadarStation,
+                },
+            ),
+            Err(CommandError::TechRequired)
+        );
+
+        // 2) Não pode pesquisar Doutrina Mecanizada sem o pré-requisito Logística de Campanha.
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::StartResearch {
+                    tech_id: "mechanized_doctrine".into(),
+                },
+            ),
+            Err(CommandError::MissingPrerequisite)
+        );
+
+        // 3) Pesquisa Logística de Campanha (cobra custo, bloqueia pesquisa simultânea e melhora velocidade).
+        let base_inf_ticks =
+            army_edge_ticks_for_player(&s, 1, 1, 2, &[UnitKind::Infantry]).unwrap();
+        let log_def = s.config.tech("field_logistics").unwrap().clone();
+        let money_before = s.players[&1].resources.money;
+        apply(
+            &mut s,
+            1,
+            Command::StartResearch {
+                tech_id: "field_logistics".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            s.players[&1].resources.money,
+            money_before - log_def.cost.money
+        );
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::StartResearch {
+                    tech_id: "radar_network".into(),
+                },
+            ),
+            Err(CommandError::ResearchBusy)
+        );
+        run(&mut s, log_def.research_ticks);
+        assert!(s.players[&1].researched_techs.contains("field_logistics"));
+        let fast_inf_ticks =
+            army_edge_ticks_for_player(&s, 1, 1, 2, &[UnitKind::Infantry]).unwrap();
+        assert!(
+            fast_inf_ticks <= base_inf_ticks,
+            "logística deve manter ou reduzir tempo de marcha ({fast_inf_ticks} <= {base_inf_ticks})"
+        );
+
+        // 4) Agora pesquisa Doutrina Mecanizada e produz a unidade Mechanized desbloqueada!
+        let mech_def = s.config.tech("mechanized_doctrine").unwrap().clone();
+        apply(
+            &mut s,
+            1,
+            Command::StartResearch {
+                tech_id: "mechanized_doctrine".into(),
+            },
+        )
+        .unwrap();
+        run(&mut s, mech_def.research_ticks);
+        assert!(s.players[&1]
+            .researched_techs
+            .contains("mechanized_doctrine"));
+
+        apply(
+            &mut s,
+            1,
+            Command::Produce {
+                province: 1,
+                kind: UnitKind::Mechanized,
+            },
+        )
+        .unwrap();
+        let mech_build = s.config.unit(UnitKind::Mechanized).build_ticks;
+        run(&mut s, mech_build);
+        assert!(s.units.values().any(|u| u.kind == UnitKind::Mechanized));
+
+        // 5) Pesquisa Rede de Radar desbloqueia construção RadarStation e amplia visão da província!
+        let radar_def = s.config.tech("radar_network").unwrap().clone();
+        apply(
+            &mut s,
+            1,
+            Command::StartResearch {
+                tech_id: "radar_network".into(),
+            },
+        )
+        .unwrap();
+        run(&mut s, radar_def.research_ticks);
+        apply(
+            &mut s,
+            1,
+            Command::Construct {
+                province: 1,
+                kind: BuildingKind::RadarStation,
+            },
+        )
+        .unwrap();
+        let radar_build = s.config.building(BuildingKind::RadarStation).build_ticks;
+        run(&mut s, radar_build);
+        assert!(s.provinces[&1].has_operational_building(BuildingKind::RadarStation));
+        // Província 3 fica a 2 saltos da província 1: agora visível graças à Estação de Radar!
+        let vis = s.visible_provinces_for(1);
+        assert!(vis.contains(&3));
+    }
+
+    #[test]
+    fn j7_navio_sai_do_porto_cruza_zonas_maritimas_e_bombardeia_costa() {
+        let inc = Resources {
+            money: 50,
+            metal: 5,
+            oil: 2,
+        };
+        let mut s = GameState {
+            next_unit_id: 1,
+            next_army_id: 1,
+            next_missile_id: 1,
+            ..GameState::default()
+        };
+        s.config.victory_control_percent = 100;
+
+        // Grafo: Costa 1 (J1) <-> Mar 10 <-> Mar 11 <-> Costa 2 (J2) <-> Interior 3 (J2)
+        let mut p1 = Province {
+            id: 1,
+            name: "Porto Sul".into(),
+            owner: Some(1),
+            terrain: Terrain::Plains,
+            is_sea: false,
+            neighbors: vec![Neighbor {
+                id: 10,
+                km: 200,
+                sea: true,
+            }],
+            income: inc,
+            buildings: BTreeMap::new(),
+            morale: 100,
+            occupation_ticks: 0,
+            victory_points: 1,
+            is_key_province: false,
+        };
+        p1.buildings.insert(
+            BuildingKind::Barracks,
+            BuildingInstance {
+                kind: BuildingKind::Barracks,
+                hp: 120,
+                max_hp: 120,
+            },
+        );
+        let mut p2 = Province {
+            id: 2,
+            name: "Costa Inimiga".into(),
+            owner: Some(2),
+            terrain: Terrain::Plains,
+            is_sea: false,
+            neighbors: vec![
+                Neighbor {
+                    id: 11,
+                    km: 200,
+                    sea: true,
+                },
+                Neighbor {
+                    id: 3,
+                    km: 200,
+                    sea: false,
+                },
+            ],
+            income: inc,
+            buildings: BTreeMap::new(),
+            morale: 100,
+            occupation_ticks: 0,
+            victory_points: 1,
+            is_key_province: false,
+        };
+        p2.buildings.insert(
+            BuildingKind::Barracks,
+            BuildingInstance {
+                kind: BuildingKind::Barracks,
+                hp: 120,
+                max_hp: 120,
+            },
+        );
+        let p3 = Province {
+            id: 3,
+            name: "Interior".into(),
+            owner: Some(2),
+            terrain: Terrain::Plains,
+            is_sea: false,
+            neighbors: vec![Neighbor {
+                id: 2,
+                km: 200,
+                sea: false,
+            }],
+            income: inc,
+            buildings: BTreeMap::new(),
+            morale: 100,
+            occupation_ticks: 0,
+            victory_points: 1,
+            is_key_province: false,
+        };
+        let z10 = Province {
+            id: 10,
+            name: "Atlântico Z1".into(),
+            owner: None,
+            terrain: Terrain::Sea,
+            is_sea: true,
+            neighbors: vec![
+                Neighbor {
+                    id: 1,
+                    km: 200,
+                    sea: true,
+                },
+                Neighbor {
+                    id: 11,
+                    km: 200,
+                    sea: true,
+                },
+            ],
+            income: Resources::default(),
+            buildings: BTreeMap::new(),
+            morale: 100,
+            occupation_ticks: 0,
+            victory_points: 0,
+            is_key_province: false,
+        };
+        let z11 = Province {
+            id: 11,
+            name: "Atlântico Z2".into(),
+            owner: None,
+            terrain: Terrain::Sea,
+            is_sea: true,
+            neighbors: vec![
+                Neighbor {
+                    id: 10,
+                    km: 200,
+                    sea: true,
+                },
+                Neighbor {
+                    id: 2,
+                    km: 200,
+                    sea: true,
+                },
+            ],
+            income: Resources::default(),
+            buildings: BTreeMap::new(),
+            morale: 100,
+            occupation_ticks: 0,
+            victory_points: 0,
+            is_key_province: false,
+        };
+        for p in [p1, p2, p3, z10, z11] {
+            s.provinces.insert(p.id, p);
+        }
+        for (pid, core) in [(1, 1), (2, 2)] {
+            s.players.insert(
+                pid,
+                Player {
+                    id: pid,
+                    name: format!("J{pid}"),
+                    resources: Resources {
+                        money: 3000,
+                        metal: 500,
+                        oil: 500,
+                    },
+                    core_provinces: BTreeSet::from([core]),
+                    researched_techs: BTreeSet::new(),
+                    active_research: None,
+                    recon_reveals: BTreeMap::new(),
+                    intel_reports: Vec::new(),
+                },
+            );
+        }
+
+        // Província interior (3) não pode construir Porto.
+        assert_eq!(
+            apply(
+                &mut s,
+                2,
+                Command::Construct {
+                    province: 3,
+                    kind: BuildingKind::Port
+                }
+            ),
+            Err(CommandError::CoastalRequired)
+        );
+
+        // Sem Porto, não produz Marinha; após construir Porto em 1, produz Marinha.
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::Produce {
+                    province: 1,
+                    kind: UnitKind::Navy
+                }
+            ),
+            Err(CommandError::BuildingRequired)
+        );
+        apply(
+            &mut s,
+            1,
+            Command::Construct {
+                province: 1,
+                kind: BuildingKind::Port,
+            },
+        )
+        .unwrap();
+        let port_ticks = s.config.building(BuildingKind::Port).build_ticks;
+        run(&mut s, port_ticks);
+        apply(
+            &mut s,
+            1,
+            Command::Produce {
+                province: 1,
+                kind: UnitKind::Navy,
+            },
+        )
+        .unwrap();
+        let navy_ticks = s.config.unit(UnitKind::Navy).build_ticks;
+        run(&mut s, navy_ticks);
+        let fleet = *s.armies.keys().next().unwrap();
+
+        // Navio não pode navegar por terra (para província 2 sem porto aliado ou interior 3).
+        assert_eq!(
+            apply(&mut s, 1, Command::MoveArmy { army: fleet, to: 3 }),
+            Err(CommandError::NoPath)
+        );
+
+        // Coloca guarnição inimiga em Costa 2.
+        let enemy_u = Unit {
+            id: 50,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        };
+        s.spawn_army_for_unit(enemy_u);
+
+        // Navio sai do Porto 1 e cruza as zonas marítimas 10 -> 11.
+        apply(
+            &mut s,
+            1,
+            Command::MoveArmy {
+                army: fleet,
+                to: 11,
+            },
+        )
+        .unwrap();
+        run(&mut s, 6);
+        assert_eq!(s.armies[&fleet].location, 11);
+        assert_eq!(
+            s.provinces[&10].owner, None,
+            "zona marítima nunca deve ser capturada"
+        );
+        assert_eq!(
+            s.provinces[&11].owner, None,
+            "zona marítima nunca deve ser capturada"
+        );
+
+        // Bombardeia a costa inimiga (província 2) a partir da zona marítima 11!
+        let hp_before = s.units[&50].hp;
+        let bldg_before = s.provinces[&2].buildings[&BuildingKind::Barracks].hp;
+        let morale_before = s.provinces[&2].morale;
+        apply(
+            &mut s,
+            1,
+            Command::NavalBombard {
+                army: fleet,
+                target: 2,
+            },
+        )
+        .unwrap();
+        tick(&mut s);
+
+        assert!(
+            s.units[&50].hp < hp_before,
+            "bombardeio naval deve danificar guarnição costeira"
+        );
+        assert!(
+            s.provinces[&2].buildings[&BuildingKind::Barracks].hp < bldg_before,
+            "bombardeio naval deve danificar construções costeiras"
+        );
+        assert!(
+            s.provinces[&2].morale < morale_before,
+            "bombardeio naval deve reduzir moral costeira"
+        );
+    }
+
+    #[test]
+    fn j7_missao_aerea_alcance_ataque_recon_e_retorno_obrigatorio() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        s.config.air_mission_max_km = 900; // 1->2 (400km) e 1->3 (800km) dentro; 1->4 (1200km) fora!
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Airbase,
+            BuildingInstance {
+                kind: BuildingKind::Airbase,
+                hp: 140,
+                max_hp: 140,
+            },
+        );
+        let air_army = s.spawn_army_for_unit(Unit {
+            id: 1,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 120,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.next_unit_id = 2;
+
+        // Alvo 4 está a 1200km > 900km -> OutOfRange!
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::LaunchAirMission {
+                    army: air_army,
+                    target: 4,
+                    mission: AirMissionKind::Recon,
+                },
+            ),
+            Err(CommandError::OutOfRange)
+        );
+
+        // 1) Missão de Reconhecimento sobre província 3 (800km): revela 3 e 4 e retorna à base 1!
+        assert!(!s.visible_provinces_for(1).contains(&4));
+        apply(
+            &mut s,
+            1,
+            Command::LaunchAirMission {
+                army: air_army,
+                target: 3,
+                mission: AirMissionKind::Recon,
+            },
+        )
+        .unwrap();
+        // Ida (2 saltos de 1 tick) + volta obrigatória (2 saltos de 1 tick)
+        run(&mut s, 5);
+        assert_eq!(
+            s.armies[&air_army].location, 1,
+            "esquadrão aéreo deve retornar obrigatoriamente à base de origem"
+        );
+        assert!(s.armies[&air_army].air_mission.is_none());
+        assert!(
+            s.visible_provinces_for(1).contains(&4),
+            "reconhecimento aéreo deve manter área alvo visível após retorno"
+        );
+
+        // 2) Missão de Ataque sobre inimigo em província 3: causa dano e retorna à base 1!
+        s.spawn_army_for_unit(Unit {
+            id: 2,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 3,
+            movement: None,
+            supplied: true,
+        });
+        apply(
+            &mut s,
+            1,
+            Command::LaunchAirMission {
+                army: air_army,
+                target: 3,
+                mission: AirMissionKind::Strike,
+            },
+        )
+        .unwrap();
+        run(&mut s, 5);
+        assert!(
+            s.units[&2].hp < 200,
+            "ataque aéreo deve causar dano ao blindado inimigo"
+        );
+        assert_eq!(
+            s.armies[&air_army].location, 1,
+            "esquadrão deve retornar à base após ataque aéreo"
+        );
+    }
+
+    #[test]
+    fn j8_ocupacao_moral_recuperacao_e_revolta() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        let a1 = s.spawn_army_for_unit(Unit {
+            id: 1,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.next_unit_id = 2;
+
+        // Conquista província neutra 2 -> entra em ocupação com moral reduzida.
+        apply(&mut s, 1, Command::MoveArmy { army: a1, to: 2 }).unwrap();
+        run(&mut s, 2);
+        assert_eq!(s.provinces[&2].owner, Some(1));
+        assert_eq!(s.provinces[&2].morale, s.config.conquest_initial_morale);
+        assert_eq!(
+            s.provinces[&2].occupation_ticks,
+            s.config.occupation_duration_ticks
+        );
+
+        // Retira guarnição e derruba moral abaixo do limite -> revolta devolve a província a neutra!
+        apply(&mut s, 1, Command::MoveArmy { army: a1, to: 1 }).unwrap();
+        run(&mut s, 2);
+        s.provinces.get_mut(&2).unwrap().morale = 10;
+        tick(&mut s);
+        assert_eq!(
+            s.provinces[&2].owner, None,
+            "província ocupada sem guarnição com moral crítica deve se revoltar"
+        );
+    }
+
+    #[test]
+    fn j8_espionagem_inteligencia_e_sabotagem_deterministicas() {
+        let mut s = GameState::demo().with_seed(123);
+        s.config.spy_success_percent = 100; // garante sucesso determinístico no teste
+        s.players.get_mut(&1).unwrap().resources = Resources {
+            money: 2000,
+            metal: 100,
+            oil: 100,
+        };
+
+        assert!(!s.visible_provinces_for(1).contains(&4));
+        apply(
+            &mut s,
+            1,
+            Command::DeploySpy {
+                target_province: 4,
+                mission: SpyMission::Intel,
+            },
+        )
+        .unwrap();
+        assert!(
+            s.visible_provinces_for(1).contains(&4),
+            "espionagem de inteligência deve revelar a província inimiga"
+        );
+        assert!(!s.players[&1].intel_reports.is_empty());
+
+        let morale_before = s.provinces[&4].morale;
+        let bldg_hp_before = s.provinces[&4].buildings[&BuildingKind::Barracks].hp;
+        apply(
+            &mut s,
+            1,
+            Command::DeploySpy {
+                target_province: 4,
+                mission: SpyMission::Sabotage,
+            },
+        )
+        .unwrap();
+        assert!(s.provinces[&4].morale < morale_before);
+        assert!(s.provinces[&4].buildings[&BuildingKind::Barracks].hp < bldg_hp_before);
+    }
+
+    #[test]
+    fn j8_missil_tatico_impacto_e_interceptacao_por_antiaerea() {
+        let mut s = GameState::demo().with_seed(99);
+        s.config.victory_control_percent = 100;
+        s.players.get_mut(&1).unwrap().resources = Resources {
+            money: 3000,
+            metal: 500,
+            oil: 500,
+        };
+
+        // Sem tecnologia tactical_missiles -> erro TechRequired.
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::LaunchTacticalMissile {
+                    from_province: 1,
+                    target_province: 4,
+                },
+            ),
+            Err(CommandError::TechRequired)
+        );
+
+        // Desbloqueia tecnologia e lança míssil contra província 4 (sem Antiaérea).
+        s.players
+            .get_mut(&1)
+            .unwrap()
+            .researched_techs
+            .insert("tactical_missiles".into());
+        s.spawn_army_for_unit(Unit {
+            id: 10,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 4,
+            movement: None,
+            supplied: true,
+        });
+        apply(
+            &mut s,
+            1,
+            Command::LaunchTacticalMissile {
+                from_province: 1,
+                target_province: 4,
+            },
+        )
+        .unwrap();
+        assert_eq!(s.missiles.len(), 1);
+        let flight_ticks = s.missiles[0].ticks_left;
+        let bldg_before = s.provinces[&4].buildings[&BuildingKind::Barracks].hp;
+        run(&mut s, flight_ticks);
+
+        assert!(s.missiles.is_empty());
+        assert_eq!(s.units[&10].hp, 200 - s.config.missile_unit_damage);
+        assert_eq!(
+            s.provinces[&4].buildings[&BuildingKind::Barracks].hp,
+            bldg_before - s.config.missile_building_damage
+        );
+
+        // Agora coloca 2 baterias Antiaéreas em 4 (interceptação alta) e dispara vários mísseis:
+        // ao menos um deve ser interceptado deterministicamente!
+        s.spawn_army_for_unit(Unit {
+            id: 11,
+            owner: 2,
+            kind: UnitKind::AntiAir,
+            hp: 110,
+            location: 4,
+            movement: None,
+            supplied: true,
+        });
+        s.spawn_army_for_unit(Unit {
+            id: 12,
+            owner: 2,
+            kind: UnitKind::AntiAir,
+            hp: 110,
+            location: 4,
+            movement: None,
+            supplied: true,
+        });
+        s.players.get_mut(&1).unwrap().intel_reports.clear();
+        for _ in 0..3 {
+            apply(
+                &mut s,
+                1,
+                Command::LaunchTacticalMissile {
+                    from_province: 1,
+                    target_province: 4,
+                },
+            )
+            .unwrap();
+        }
+        run(&mut s, flight_ticks);
+        assert!(
+            s.players[&1]
+                .intel_reports
+                .iter()
+                .any(|r| r.category == "Míssil Interceptado"),
+            "baterias Antiaéreas devem interceptar mísseis táticos inimigos"
+        );
+    }
+
+    #[test]
+    fn e2_partida_so_de_bots_termina_por_condicao_de_vitoria() {
+        // Cenário 3 nações em linha + 2 províncias neutras: todos controlados pelo bot determinístico.
+        let inc = Resources {
+            money: 120,
+            metal: 35,
+            oil: 20,
+        };
+        let nb = |id| Neighbor {
+            id,
+            km: 120,
+            sea: false,
+        };
+        let world = World {
+            provinces: vec![
+                WorldProvince {
+                    id: 1,
+                    name: "Capital Norte".into(),
+                    iso: "N1".into(),
+                    country: "NOR".into(),
+                    terrain: Terrain::Plains,
+                    is_sea: false,
+                    neighbors: vec![nb(2)],
+                    income: inc,
+                },
+                WorldProvince {
+                    id: 2,
+                    name: "Vale Central".into(),
+                    iso: "N2".into(),
+                    country: "NEU".into(),
+                    terrain: Terrain::Plains,
+                    is_sea: false,
+                    neighbors: vec![nb(1), nb(3), nb(4)],
+                    income: inc,
+                },
+                WorldProvince {
+                    id: 3,
+                    name: "Capital Leste".into(),
+                    iso: "L1".into(),
+                    country: "LES".into(),
+                    terrain: Terrain::Plains,
+                    is_sea: false,
+                    neighbors: vec![nb(2), nb(5)],
+                    income: inc,
+                },
+                WorldProvince {
+                    id: 4,
+                    name: "Capital Sul".into(),
+                    iso: "S1".into(),
+                    country: "SUL".into(),
+                    terrain: Terrain::Plains,
+                    is_sea: false,
+                    neighbors: vec![nb(2), nb(5)],
+                    income: inc,
+                },
+                WorldProvince {
+                    id: 5,
+                    name: "Passagem Sul".into(),
+                    iso: "S2".into(),
+                    country: "NEU".into(),
+                    terrain: Terrain::Plains,
+                    is_sea: false,
+                    neighbors: vec![nb(3), nb(4)],
+                    income: inc,
+                },
+            ],
+        };
+        let scenario = Scenario {
+            victory_points_target: Some(12),
+            key_provinces: vec!["N1".into(), "L1".into(), "S1".into()],
+            players: vec![
+                ScenarioPlayer {
+                    id: 1,
+                    name: "Norte".into(),
+                    provinces: vec!["NOR".into()],
+                    starting_units: vec![UnitKind::Infantry, UnitKind::Infantry, UnitKind::Tank],
+                },
+                ScenarioPlayer {
+                    id: 2,
+                    name: "Leste".into(),
+                    provinces: vec!["LES".into()],
+                    starting_units: vec![UnitKind::Infantry, UnitKind::Tank],
+                },
+                ScenarioPlayer {
+                    id: 3,
+                    name: "Sul".into(),
+                    provinces: vec!["SUL".into()],
+                    starting_units: vec![UnitKind::Infantry],
+                },
+            ],
+        };
+
+        let mut s =
+            GameState::from_data_with_config(&world, &scenario, crate::GameConfig::default())
+                .unwrap();
+        let mut applied_cmds = 0usize;
+        let mut research_started = false;
+
+        for _ in 0..1200 {
+            if s.finished {
+                break;
+            }
+            let pids: Vec<PlayerId> = s.players.keys().copied().collect();
+            for pid in pids {
+                if (s.tick + pid as u64).is_multiple_of(3) {
+                    let cmds = crate::bot::decide_bot_commands(&s, pid);
+                    for cmd in cmds {
+                        if matches!(cmd, Command::StartResearch { .. }) {
+                            research_started = true;
+                        }
+                        if apply(&mut s, pid, cmd).is_ok() {
+                            applied_cmds += 1;
+                        }
+                    }
+                }
+            }
+            tick(&mut s);
+        }
+
+        assert!(
+            s.finished && s.winner.is_some(),
+            "partida só de bots deve terminar por condição de vitória (tick={}, vps={:?})",
+            s.tick,
+            s.players
+                .keys()
+                .map(|&p| (p, s.player_victory_points(p)))
+                .collect::<Vec<_>>()
+        );
+        assert!(applied_cmds >= 10, "bots devem emitir ordens via apply()");
+        assert!(research_started, "bots devem iniciar pesquisa tecnológica");
+    }
+
+    #[test]
+    fn e3_vitoria_por_pontos_de_vitoria_e_alerta_de_ataque() {
+        let mut s = GameState::demo();
+        // J1 começa com P1 (3 VP), J2 começa com P2 chave (5 VP) + P4 (1 VP) = 6 VP (< meta 8).
+        s.provinces.get_mut(&1).unwrap().victory_points = 3;
+        s.provinces.get_mut(&2).unwrap().victory_points = 5;
+        s.provinces.get_mut(&2).unwrap().is_key_province = true;
+        s.provinces.get_mut(&3).unwrap().victory_points = 1;
+        s.provinces.get_mut(&4).unwrap().victory_points = 1;
+        s.victory_points_target = Some(8);
+
+        // Coloca unidade de J1 e J2 na província 2 (de J2) -> combate gera Alerta de Ataque!
+        s.provinces.get_mut(&2).unwrap().owner = Some(2);
+        s.spawn_army_for_unit(Unit {
+            id: 1,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 250,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        s.spawn_army_for_unit(Unit {
+            id: 2,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 40,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        tick(&mut s);
+        assert!(
+            s.players[&2]
+                .intel_reports
+                .iter()
+                .any(|r| r.category == "Alerta de Ataque"),
+            "dono da província sob ataque deve receber Alerta de Ataque"
+        );
+
+        run(&mut s, 6);
+        assert_eq!(s.provinces[&2].owner, Some(1));
+        assert_eq!(s.player_victory_points(1), 8); // P1 (3 VP) + P2 chave (5 VP)
+        assert!(s.finished);
+        assert_eq!(s.winner, Some(1));
     }
 }

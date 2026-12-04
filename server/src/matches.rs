@@ -3,16 +3,24 @@ use crate::crypto::{random_bytes, random_token};
 use crate::metrics::Metrics;
 use crate::migrations::CURRENT_SCHEMA_VERSION;
 use game_core::{
-    apply, state_hash, tick, Command, CommandError, GameConfig, GameState, MatchReplay, PlayerId,
-    RecordedCommand, Scenario, World,
+    apply, decide_bot_commands, state_hash, tick, Command, CommandError, GameConfig, GameState,
+    MatchReplay, PlayerId, RecordedCommand, Scenario, World,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
+
+/// Ticks sem conexão humana antes do bot temporário assumir a nação (padrão: 120 ticks = 2 min a 1x).
+pub const DEFAULT_BOT_TAKEOVER_IDLE_TICKS: u64 = 120;
+
+fn default_scenario_id() -> String {
+    "south_america".to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlayerSession {
@@ -50,7 +58,7 @@ fn default_tick_ms() -> u64 {
     DEFAULT_TICK_MS
 }
 
-/// Dados persistíveis de uma partida (versão de schema + velocidade + estado + sessões + log de replay).
+/// Dados persistíveis de uma partida (versão de schema + velocidade + cenário + bots + estado + sessões + replay).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchRecord {
     #[serde(default = "default_schema_version")]
@@ -59,6 +67,10 @@ pub struct MatchRecord {
     pub name: String,
     #[serde(default = "default_tick_ms")]
     pub tick_ms: u64,
+    #[serde(default = "default_scenario_id")]
+    pub scenario: String,
+    #[serde(default)]
+    pub bot_players: BTreeSet<PlayerId>,
     pub state: GameState,
     pub tokens: BTreeMap<String, PlayerSession>,
     #[serde(default)]
@@ -69,11 +81,14 @@ pub struct MatchRecord {
 pub struct MatchSummary {
     pub id: String,
     pub name: String,
+    pub scenario: String,
     pub tick: u64,
     pub tick_ms: u64,
     pub speed: u32,
     pub finished: bool,
     pub winner: Option<PlayerId>,
+    pub bots_count: usize,
+    pub victory_points_goal: u32,
     pub players: Vec<PlayerSlotInfo>,
 }
 
@@ -83,6 +98,9 @@ pub struct PlayerSlotInfo {
     pub name: String,
     pub claimed: bool,
     pub account: Option<String>,
+    pub is_bot: bool,
+    pub auto_bot: bool,
+    pub victory_points: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -111,9 +129,16 @@ pub struct ChatBroadcast {
 pub struct MatchRoom {
     pub id: String,
     pub name: String,
+    pub scenario: String,
     pub tick_ms: u64,
     pub state: Arc<Mutex<GameState>>,
     pub tokens: Arc<Mutex<BTreeMap<String, PlayerSession>>>,
+    pub bot_players: Arc<Mutex<BTreeSet<PlayerId>>>,
+    pub auto_bot_players: Arc<Mutex<BTreeSet<PlayerId>>>,
+    connected_players: Arc<Mutex<BTreeMap<PlayerId, usize>>>,
+    last_human_seen: Arc<Mutex<BTreeMap<PlayerId, u64>>>,
+    bot_takeover_idle_ticks: AtomicU64,
+    last_attack_alert_tick: Arc<Mutex<BTreeMap<PlayerId, u64>>>,
     pub replay_commands: Arc<Mutex<Vec<RecordedCommand>>>,
     pub tx: broadcast::Sender<MatchEvent>,
     tick_handle: Mutex<Option<JoinHandle<()>>>,
@@ -123,19 +148,151 @@ pub struct MatchRoom {
 impl MatchRoom {
     pub fn from_record(record: MatchRecord) -> Arc<Self> {
         let already_finished = record.state.finished;
+        let current_tick = record.state.tick;
+        let mut last_seen = BTreeMap::new();
+        for sess in record.tokens.values() {
+            last_seen.insert(sess.player_id, current_tick);
+        }
         let (tx, _) = broadcast::channel(64);
         let tick_ms = record.tick_ms.max(10);
         Arc::new(Self {
             id: record.id,
             name: record.name,
+            scenario: record.scenario,
             tick_ms,
             state: Arc::new(Mutex::new(record.state)),
             tokens: Arc::new(Mutex::new(record.tokens)),
+            bot_players: Arc::new(Mutex::new(record.bot_players)),
+            auto_bot_players: Arc::new(Mutex::new(BTreeSet::new())),
+            connected_players: Arc::new(Mutex::new(BTreeMap::new())),
+            last_human_seen: Arc::new(Mutex::new(last_seen)),
+            bot_takeover_idle_ticks: AtomicU64::new(DEFAULT_BOT_TAKEOVER_IDLE_TICKS),
+            last_attack_alert_tick: Arc::new(Mutex::new(BTreeMap::new())),
             replay_commands: Arc::new(Mutex::new(record.replay_commands)),
             tx,
             tick_handle: Mutex::new(None),
             result_recorded: AtomicBool::new(already_finished),
         })
+    }
+
+    #[cfg(test)]
+    pub fn set_bot_takeover_idle_ticks(&self, ticks: u64) {
+        self.bot_takeover_idle_ticks
+            .store(ticks.max(1), Ordering::SeqCst);
+    }
+
+    /// Registra conexão WebSocket de um humano e devolve imediatamente o controle caso estivesse em auto-bot.
+    pub fn on_ws_connect(&self, player_id: PlayerId) {
+        let now_tick = self.state.lock().unwrap().tick;
+        let mut conn = self.connected_players.lock().unwrap();
+        *conn.entry(player_id).or_insert(0) += 1;
+        drop(conn);
+        self.last_human_seen
+            .lock()
+            .unwrap()
+            .insert(player_id, now_tick);
+        self.auto_bot_players.lock().unwrap().remove(&player_id);
+    }
+
+    /// Registra desconexão WebSocket; após `bot_takeover_idle_ticks` sem reconectar, um bot temporário assume.
+    pub fn on_ws_disconnect(&self, player_id: PlayerId) {
+        let now_tick = self.state.lock().unwrap().tick;
+        let mut conn = self.connected_players.lock().unwrap();
+        if let Some(c) = conn.get_mut(&player_id) {
+            *c = c.saturating_sub(1);
+            if *c == 0 {
+                conn.remove(&player_id);
+            }
+        }
+        drop(conn);
+        self.last_human_seen
+            .lock()
+            .unwrap()
+            .insert(player_id, now_tick);
+    }
+
+    /// Executa 1 tick autoritativo: avança simulação, gerencia auto-bot de ausentes e executa bots escalonados.
+    /// Retorna `(winner_se_terminou, alertas_de_ataque_novos_para_humanos)`.
+    pub fn step_tick(&self) -> (Option<Option<PlayerId>>, Vec<(PlayerId, String)>) {
+        let idle_limit = self.bot_takeover_idle_ticks.load(Ordering::SeqCst);
+        let mut g = self.state.lock().unwrap();
+        tick(&mut g);
+
+        if !g.finished {
+            // 1) Promove humanos ausentes para auto-bot temporário.
+            {
+                let tokens = self.tokens.lock().unwrap();
+                let conn = self.connected_players.lock().unwrap();
+                let last_seen = self.last_human_seen.lock().unwrap();
+                let mut auto_bots = self.auto_bot_players.lock().unwrap();
+                for sess in tokens.values() {
+                    let pid = sess.player_id;
+                    let is_online = conn.get(&pid).copied().unwrap_or(0) > 0;
+                    if is_online {
+                        auto_bots.remove(&pid);
+                    } else if let Some(&seen) = last_seen.get(&pid) {
+                        if g.tick.saturating_sub(seen) >= idle_limit {
+                            auto_bots.insert(pid);
+                        }
+                    }
+                }
+            }
+
+            // 2) Executa bots ativos escalonados por tick (mesma interface `apply` de humanos).
+            let active_bots: Vec<PlayerId> = {
+                let perm = self.bot_players.lock().unwrap();
+                let temp = self.auto_bot_players.lock().unwrap();
+                perm.union(&temp).copied().collect()
+            };
+            let mut accepted_bot_cmds: Vec<RecordedCommand> = Vec::new();
+            for pid in active_bots {
+                if !(g.tick + pid as u64).is_multiple_of(5) {
+                    continue;
+                }
+                let cmds = decide_bot_commands(&g, pid);
+                for cmd in cmds {
+                    if apply(&mut g, pid, cmd.clone()).is_ok() {
+                        accepted_bot_cmds.push(RecordedCommand {
+                            tick: g.tick,
+                            player: pid,
+                            command: cmd,
+                        });
+                    }
+                }
+            }
+            if !accepted_bot_cmds.is_empty() {
+                self.replay_commands
+                    .lock()
+                    .unwrap()
+                    .extend(accepted_bot_cmds);
+            }
+        }
+
+        // 3) Detecta novos alertas de ataque para humanos (para webhook opcional E3).
+        let mut new_alerts = Vec::new();
+        {
+            let tokens = self.tokens.lock().unwrap();
+            let mut last_alert = self.last_attack_alert_tick.lock().unwrap();
+            for sess in tokens.values() {
+                if let Some(pl) = g.players.get(&sess.player_id) {
+                    if let Some(rep) = pl
+                        .intel_reports
+                        .iter()
+                        .rev()
+                        .find(|r| r.category == "Alerta de Ataque")
+                    {
+                        let prev = last_alert.get(&sess.player_id).copied().unwrap_or(0);
+                        if rep.tick > prev {
+                            last_alert.insert(sess.player_id, rep.tick);
+                            new_alerts.push((sess.player_id, rep.detail.clone()));
+                        }
+                    }
+                }
+            }
+        }
+
+        let finished_winner = if g.finished { Some(g.winner) } else { None };
+        (finished_winner, new_alerts)
     }
 
     pub fn start_loop(
@@ -148,23 +305,27 @@ impl MatchRoom {
             return;
         }
         let tick_duration = Duration::from_millis(self.tick_ms.max(10));
+        let webhook_url = std::env::var("ATTACK_WEBHOOK_URL")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
         let room = Arc::clone(self);
         let handle = tokio::spawn(async move {
             let mut interval = tokio::time::interval(tick_duration);
             loop {
                 interval.tick().await;
                 let t0 = Instant::now();
-                let finished_winner = {
-                    let mut g = room.state.lock().unwrap();
-                    tick(&mut g);
-                    if g.finished {
-                        Some(g.winner)
-                    } else {
-                        None
-                    }
-                };
+                let (finished_winner, new_alerts) = room.step_tick();
                 if let Some(ref m) = metrics {
                     m.record_tick(&room.id, t0.elapsed(), tick_duration);
+                }
+                if let Some(ref url) = webhook_url {
+                    for (pid, msg) in new_alerts {
+                        let url_c = url.clone();
+                        let mid = room.id.clone();
+                        tokio::spawn(async move {
+                            let _ = post_attack_webhook(&url_c, &mid, pid, &msg).await;
+                        });
+                    }
                 }
                 if let Some(winner_pid) = finished_winner {
                     if !room.result_recorded.swap(true, Ordering::SeqCst) {
@@ -198,14 +359,20 @@ impl MatchRoom {
     }
 
     pub fn to_record(&self) -> MatchRecord {
+        let state = self.state.lock().unwrap().clone();
+        let tokens = self.tokens.lock().unwrap().clone();
+        let bot_players = self.bot_players.lock().unwrap().clone();
+        let replay_commands = self.replay_commands.lock().unwrap().clone();
         MatchRecord {
             schema_version: CURRENT_SCHEMA_VERSION,
             id: self.id.clone(),
             name: self.name.clone(),
             tick_ms: self.tick_ms,
-            state: self.state.lock().unwrap().clone(),
-            tokens: self.tokens.lock().unwrap().clone(),
-            replay_commands: self.replay_commands.lock().unwrap().clone(),
+            scenario: self.scenario.clone(),
+            bot_players,
+            state,
+            tokens,
+            replay_commands,
         }
     }
 
@@ -223,7 +390,13 @@ impl MatchRoom {
     pub fn summary(&self) -> MatchSummary {
         let g = self.state.lock().unwrap();
         let tokens = self.tokens.lock().unwrap();
-        let players = g
+        let bots = self.bot_players.lock().unwrap();
+        let auto_bots = self.auto_bot_players.lock().unwrap();
+        let total_vp = g.total_victory_points();
+        let vp_goal = g.victory_points_target.unwrap_or_else(|| {
+            ((total_vp as u64 * g.config.victory_control_percent as u64).div_ceil(100)) as u32
+        });
+        let players: Vec<PlayerSlotInfo> = g
             .players
             .values()
             .map(|p| {
@@ -233,17 +406,23 @@ impl MatchRoom {
                     name: p.name.clone(),
                     claimed: sess.is_some(),
                     account: sess.and_then(|s| s.account.clone()),
+                    is_bot: bots.contains(&p.id),
+                    auto_bot: auto_bots.contains(&p.id),
+                    victory_points: g.player_victory_points(p.id),
                 }
             })
             .collect();
         MatchSummary {
             id: self.id.clone(),
             name: self.name.clone(),
+            scenario: self.scenario.clone(),
             tick: g.tick,
             tick_ms: self.tick_ms,
             speed: speed_for_tick_ms(self.tick_ms),
             finished: g.finished,
             winner: g.winner,
+            bots_count: bots.len() + auto_bots.len(),
+            victory_points_goal: vp_goal,
             players,
         }
     }
@@ -346,6 +525,7 @@ impl MatchRoom {
         };
 
         let player_name = g.players[&target_id].name.clone();
+        let now_tick = g.tick;
         let token = random_token();
         tokens.insert(
             token.clone(),
@@ -355,6 +535,13 @@ impl MatchRoom {
                 account,
             },
         );
+        // Se a vaga era controlada por bot (permanente ou auto-bot), o humano assume imediatamente!
+        self.bot_players.lock().unwrap().remove(&target_id);
+        self.auto_bot_players.lock().unwrap().remove(&target_id);
+        self.last_human_seen
+            .lock()
+            .unwrap()
+            .insert(target_id, now_tick);
         Ok(JoinResponse {
             match_id: self.id.clone(),
             player_id: target_id,
@@ -364,10 +551,52 @@ impl MatchRoom {
     }
 }
 
+/// Envio assíncrono opcional de notificação de ataque via HTTP POST (`ATTACK_WEBHOOK_URL=http://host:port/path`).
+async fn post_attack_webhook(
+    url: &str,
+    match_id: &str,
+    player_id: PlayerId,
+    message: &str,
+) -> Result<(), String> {
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or_else(|| "ATTACK_WEBHOOK_URL deve começar com http://".to_string())?;
+    let (host_port, path) = match rest.split_once('/') {
+        Some((h, p)) => (h, format!("/{p}")),
+        None => (rest, "/".to_string()),
+    };
+    let addr = if host_port.contains(':') {
+        host_port.to_string()
+    } else {
+        format!("{host_port}:80")
+    };
+    let body = serde_json::json!({
+        "event": "attack_alert",
+        "match_id": match_id,
+        "player_id": player_id,
+        "message": message,
+    })
+    .to_string();
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nHost: {host_port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let mut stream = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio::net::TcpStream::connect(&addr),
+    )
+    .await
+    .map_err(|_| "timeout webhook".to_string())?
+    .map_err(|e| format!("conectar webhook: {e}"))?;
+    let _ = stream.write_all(req.as_bytes()).await;
+    Ok(())
+}
+
 pub struct MatchManager {
     rooms: Mutex<BTreeMap<String, Arc<MatchRoom>>>,
     world: Arc<World>,
-    scenario: Arc<Scenario>,
+    scenarios: BTreeMap<String, Arc<Scenario>>,
+    default_scenario: String,
     config: GameConfig,
     tick_duration: Duration,
     accounts: Option<Arc<AccountStore>>,
@@ -383,15 +612,23 @@ impl MatchManager {
         accounts: Option<Arc<AccountStore>>,
         metrics: Option<Arc<Metrics>>,
     ) -> Self {
+        let mut scenarios = BTreeMap::new();
+        scenarios.insert("south_america".to_string(), Arc::new(scenario));
         Self {
             rooms: Mutex::new(BTreeMap::new()),
             world: Arc::new(world),
-            scenario: Arc::new(scenario),
+            scenarios,
+            default_scenario: "south_america".to_string(),
             config,
             tick_duration,
             accounts,
             metrics,
         }
+    }
+
+    pub fn with_scenario(mut self, key: impl Into<String>, scenario: Scenario) -> Self {
+        self.scenarios.insert(key.into(), Arc::new(scenario));
+        self
     }
 
     pub fn load_record(&self, record: MatchRecord, start_ticks: bool) -> Arc<MatchRoom> {
@@ -413,31 +650,47 @@ impl MatchManager {
         start_ticks: bool,
     ) -> Result<Arc<MatchRoom>, String> {
         let default_ms = (self.tick_duration.as_millis() as u64).max(10);
-        self.create_match_with_tick_ms(id, name, default_ms, start_ticks)
+        self.create_match_internal(id, name, default_ms, None, false, start_ticks)
     }
 
-    pub fn create_match_with_speed(
+    pub fn create_match_full(
         &self,
         id: Option<String>,
         name: Option<String>,
-        speed: u32,
+        speed: Option<u32>,
+        scenario_id: Option<&str>,
+        fill_bots: bool,
         start_ticks: bool,
     ) -> Result<Arc<MatchRoom>, String> {
-        let tick_ms = tick_ms_for_speed(speed)?;
-        self.create_match_with_tick_ms(id, name, tick_ms, start_ticks)
+        let tick_ms = match speed {
+            Some(sp) => tick_ms_for_speed(sp)?,
+            None => (self.tick_duration.as_millis() as u64).max(10),
+        };
+        self.create_match_internal(id, name, tick_ms, scenario_id, fill_bots, start_ticks)
     }
 
-    fn create_match_with_tick_ms(
+    fn create_match_internal(
         &self,
         id: Option<String>,
         name: Option<String>,
         tick_ms: u64,
+        scenario_id: Option<&str>,
+        fill_bots: bool,
         start_ticks: bool,
     ) -> Result<Arc<MatchRoom>, String> {
+        let sc_key = scenario_id.unwrap_or(&self.default_scenario);
+        let scenario = self
+            .scenarios
+            .get(sc_key)
+            .ok_or_else(|| format!("Cenário desconhecido: '{sc_key}'"))?;
         let seed = u64::from_le_bytes(random_bytes::<8>());
-        let state =
-            GameState::from_data_with_config(&self.world, &self.scenario, self.config.clone())?
-                .with_seed(seed);
+        let state = GameState::from_data_with_config(&self.world, scenario, self.config.clone())?
+            .with_seed(seed);
+        let bot_players: BTreeSet<PlayerId> = if fill_bots {
+            state.players.keys().copied().collect()
+        } else {
+            BTreeSet::new()
+        };
         let match_id = id.unwrap_or_else(|| format!("m-{}", &random_token()[..8]));
         let match_name = name.unwrap_or_else(|| format!("Operação {}", match_id.to_uppercase()));
         let record = MatchRecord {
@@ -445,6 +698,8 @@ impl MatchManager {
             id: match_id.clone(),
             name: match_name,
             tick_ms: tick_ms.max(10),
+            scenario: sc_key.to_string(),
+            bot_players,
             state,
             tokens: BTreeMap::new(),
             replay_commands: Vec::new(),
@@ -467,12 +722,8 @@ impl MatchManager {
     }
 
     pub fn list(&self) -> Vec<MatchSummary> {
-        self.rooms
-            .lock()
-            .unwrap()
-            .values()
-            .map(|r| r.summary())
-            .collect()
+        let rooms: Vec<Arc<MatchRoom>> = self.rooms.lock().unwrap().values().cloned().collect();
+        rooms.iter().map(|r| r.summary()).collect()
     }
 
     pub fn count(&self) -> usize {
@@ -480,12 +731,8 @@ impl MatchManager {
     }
 
     pub fn all_records(&self) -> Vec<MatchRecord> {
-        self.rooms
-            .lock()
-            .unwrap()
-            .values()
-            .map(|r| r.to_record())
-            .collect()
+        let rooms: Vec<Arc<MatchRoom>> = self.rooms.lock().unwrap().values().cloned().collect();
+        rooms.iter().map(|r| r.to_record()).collect()
     }
 
     pub fn stop_all(&self) {
@@ -523,6 +770,7 @@ mod tests {
                     iso: "BRA".into(),
                     country: "BRA".into(),
                     terrain: Terrain::Plains,
+                    is_sea: false,
                     neighbors: vec![Neighbor {
                         id: 2,
                         km: 300,
@@ -536,6 +784,7 @@ mod tests {
                     iso: "ARG".into(),
                     country: "ARG".into(),
                     terrain: Terrain::Plains,
+                    is_sea: false,
                     neighbors: vec![Neighbor {
                         id: 1,
                         km: 300,
@@ -546,16 +795,20 @@ mod tests {
             ],
         };
         let scenario = Scenario {
+            victory_points_target: None,
+            key_provinces: vec![],
             players: vec![
                 game_core::ScenarioPlayer {
                     id: 1,
                     name: "Jogador 1".into(),
                     provinces: vec!["BRA".into()],
+                    starting_units: vec![],
                 },
                 game_core::ScenarioPlayer {
                     id: 2,
                     name: "Jogador 2".into(),
                     provinces: vec!["ARG".into()],
+                    starting_units: vec![],
                 },
             ],
         };
@@ -660,6 +913,8 @@ mod tests {
                 id: id.into(),
                 name: id.into(),
                 tick_ms,
+                scenario: "south_america".into(),
+                bot_players: BTreeSet::new(),
                 state,
                 tokens: BTreeMap::new(),
                 replay_commands: Vec::new(),
@@ -745,6 +1000,157 @@ mod tests {
         assert!(
             t_fast < t_slow,
             "partida rápida ({t_fast:?}) deve avançar mais rápido que a lenta ({t_slow:?})"
+        );
+    }
+
+    #[test]
+    fn e2_jogador_assume_vaga_de_bot_e_ausencia_ativa_bot_temporario() {
+        let (w, mut sc) = test_world();
+        sc.players[0].starting_units = vec![UnitKind::Infantry];
+        sc.players[1].starting_units = vec![UnitKind::Infantry];
+        let mgr = MatchManager::new(
+            w,
+            sc,
+            GameConfig::default(),
+            Duration::from_secs(1),
+            None,
+            None,
+        );
+        // Cria sala 100% preenchida por bots.
+        let room = mgr
+            .create_match_full(Some("bots-1".into()), None, Some(1), None, true, false)
+            .unwrap();
+        room.set_bot_takeover_idle_ticks(10);
+        assert!(room.bot_players.lock().unwrap().contains(&1));
+        assert!(room.bot_players.lock().unwrap().contains(&2));
+
+        // Roda alguns ticks para os bots já atuarem no início da partida.
+        for _ in 0..10 {
+            room.step_tick();
+        }
+        assert!(
+            !room.replay_commands.lock().unwrap().is_empty(),
+            "bots devem ter emitido ordens válidas registradas no replay"
+        );
+
+        // Humano entra no meio da partida e assume o slot do Bot 1!
+        let joined = room.join(Some(1), Some("humano1".into()), None).unwrap();
+        assert!(
+            !room.bot_players.lock().unwrap().contains(&1),
+            "slot 1 deve deixar de ser bot permanente ao ser assumido"
+        );
+        assert!(room.bot_players.lock().unwrap().contains(&2));
+
+        // Conecta via WS -> permanece humano; desconecta e fica ausente 12 ticks -> auto-bot assume!
+        room.on_ws_connect(1);
+        for _ in 0..15 {
+            room.step_tick();
+        }
+        assert!(!room.auto_bot_players.lock().unwrap().contains(&1));
+
+        room.on_ws_disconnect(1);
+        for _ in 0..12 {
+            room.step_tick();
+        }
+        assert!(
+            room.auto_bot_players.lock().unwrap().contains(&1),
+            "após ausência, bot temporário deve assumir automaticamente o jogador 1"
+        );
+
+        // Humano reconecta -> controle volta instantaneamente para o humano!
+        room.on_ws_connect(1);
+        assert!(
+            !room.auto_bot_players.lock().unwrap().contains(&1),
+            "ao reconectar, auto-bot deve devolver controle imediatamente"
+        );
+        assert!(room.authenticate(&joined.token).is_some());
+    }
+
+    #[test]
+    fn e1_teste_de_carga_50_nacoes_com_bots_dentro_do_orcamento() {
+        let world: World =
+            serde_json::from_str(include_str!("../../data/world.json")).expect("world.json");
+        let sc50: Scenario = serde_json::from_str(include_str!("../../data/scenario_world.json"))
+            .expect("scenario_world.json");
+        let cfg: GameConfig =
+            serde_json::from_str(include_str!("../../data/config.json")).expect("config.json");
+        let tree: game_core::TechTreeFile =
+            serde_json::from_str(include_str!("../../data/techs.json")).expect("techs.json");
+
+        let mgr = MatchManager::new(
+            world,
+            sc50.clone(),
+            cfg.with_tech_tree(tree),
+            Duration::from_secs(1),
+            None,
+            None,
+        )
+        .with_scenario("world_50", sc50);
+
+        let room = mgr
+            .create_match_full(
+                Some("load-50".into()),
+                Some("Carga Mundial 50".into()),
+                Some(1),
+                Some("world_50"),
+                true,
+                false,
+            )
+            .unwrap();
+
+        assert_eq!(room.state.lock().unwrap().players.len(), 50);
+        assert_eq!(room.bot_players.lock().unwrap().len(), 50);
+
+        const SAMPLE_TICKS: usize = 300;
+        let mut tick_us: Vec<u128> = Vec::with_capacity(SAMPLE_TICKS);
+        let mut delta_bytes: Vec<usize> = Vec::new();
+
+        // Acompanha deltas reais para 5 jogadores distribuídos pelos continentes (1, 10, 20, 30, 45).
+        let watched: [PlayerId; 5] = [1, 10, 20, 30, 45];
+        let mut last_views: BTreeMap<PlayerId, game_core::PlayerView> = {
+            let g = room.state.lock().unwrap();
+            watched.iter().map(|&p| (p, g.visible_for(p))).collect()
+        };
+        let snapshot_bytes = serde_json::to_vec(&last_views[&1]).unwrap().len();
+
+        for i in 0..SAMPLE_TICKS {
+            let t0 = Instant::now();
+            room.step_tick();
+            tick_us.push(t0.elapsed().as_micros());
+
+            if i % 10 == 0 {
+                let g = room.state.lock().unwrap();
+                for &p in &watched {
+                    let next = g.visible_for(p);
+                    let delta = game_core::StateDelta::diff(&last_views[&p], &next);
+                    delta_bytes.push(serde_json::to_vec(&delta).unwrap().len());
+                    last_views.insert(p, next);
+                }
+            }
+        }
+
+        let mut sorted = tick_us.clone();
+        sorted.sort_unstable();
+        let avg_ms = (tick_us.iter().sum::<u128>() as f64 / tick_us.len() as f64) / 1000.0;
+        let p95_ms = sorted[(sorted.len() * 95) / 100] as f64 / 1000.0;
+        let max_ms = *sorted.last().unwrap() as f64 / 1000.0;
+        let avg_delta = delta_bytes.iter().sum::<usize>() / delta_bytes.len().max(1);
+        let max_delta = delta_bytes.iter().copied().max().unwrap_or(0);
+        let record_bytes = serde_json::to_vec(&room.to_record()).unwrap().len();
+        let total_cmds = room.replay_commands.lock().unwrap().len();
+
+        println!(
+            "[E1 LOAD 50 NATIONS] ticks={SAMPLE_TICKS} bot_cmds={total_cmds} tick_ms(avg={avg_ms:.2}, p95={p95_ms:.2}, max={max_ms:.2}) snapshot_B={snapshot_bytes} delta_B(avg={avg_delta}, max={max_delta}) save_B={record_bytes}"
+        );
+
+        assert!(
+            total_cmds >= 100,
+            "50 bots devem gerar atividade significativa (obtido {total_cmds})"
+        );
+        // Mesmo em modo debug sem otimizações, a média deve ficar confortavelmente abaixo do orçamento de 1 tick (1000 ms) e abaixo de 150 ms.
+        assert!(
+            avg_ms < 150.0,
+            "tick médio com 50 nações + bots excedeu orçamento: {avg_ms:.2} ms"
         );
     }
 }

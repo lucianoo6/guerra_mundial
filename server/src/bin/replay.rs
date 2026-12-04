@@ -5,7 +5,7 @@
 //!   cargo run -p server --bin replay -- --replay caminho/replay.json \
 //!     [--world data/world.json] [--scenario data/scenario.json] [--config data/config.json]
 
-use game_core::{replay, GameConfig, GameState, MatchReplay, Scenario, World};
+use game_core::{replay, GameConfig, GameState, MatchReplay, Scenario, TechTreeFile, World};
 use std::env;
 use std::process::ExitCode;
 
@@ -18,6 +18,7 @@ fn main() -> ExitCode {
     let mut world_path = "data/world.json".to_string();
     let mut scenario_path = "data/scenario.json".to_string();
     let mut config_path = "data/config.json".to_string();
+    let mut techs_path = "data/techs.json".to_string();
     let mut replay_path: Option<String> = None;
 
     let mut args = env::args().skip(1);
@@ -26,6 +27,7 @@ fn main() -> ExitCode {
             "--world" => world_path = args.next().unwrap_or(world_path),
             "--scenario" => scenario_path = args.next().unwrap_or(scenario_path),
             "--config" => config_path = args.next().unwrap_or(config_path),
+            "--techs" => techs_path = args.next().unwrap_or(techs_path),
             "--replay" => replay_path = args.next(),
             _ => {
                 eprintln!("Argumento desconhecido: {arg}");
@@ -55,7 +57,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let config: GameConfig = read_json(&config_path).unwrap_or_default();
+    let mut config: GameConfig = read_json(&config_path).unwrap_or_default();
+    if let Ok(tree) = read_json::<TechTreeFile>(&techs_path) {
+        config = config.with_tech_tree(tree);
+    }
     let log: MatchReplay = match read_json(&replay_path) {
         Ok(v) => v,
         Err(e) => {

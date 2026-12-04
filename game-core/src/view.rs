@@ -12,6 +12,21 @@ pub struct PlayerPublicInfo {
     /// Recursos são enviados apenas para o próprio jogador (nunca vaza economia inimiga).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resources: Option<Resources>,
+    /// Tecnologias concluídas (enviadas apenas ao próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub researched_techs: Option<BTreeSet<String>>,
+    /// Pesquisa em andamento (enviada apenas ao próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_research: Option<Option<ResearchOrder>>,
+    /// Estabilidade interna (média de moral, 0..=100; enviada apenas ao próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stability: Option<u8>,
+    /// Pontos de Vitória atualmente controlados por este jogador (público para placar E3).
+    #[serde(default)]
+    pub victory_points: u32,
+    /// Relatórios táticos recentes de espionagem/aéreo/mísseis (apenas próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intel_reports: Option<Vec<IntelReport>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,9 +36,26 @@ pub struct ProvinceView {
     pub owner: Option<PlayerId>,
     #[serde(default)]
     pub terrain: Terrain,
+    #[serde(default)]
+    pub is_sea: bool,
+    #[serde(default)]
+    pub coastal: bool,
+    #[serde(default)]
+    pub victory_points: u32,
+    #[serde(default)]
+    pub is_key_province: bool,
     pub visible: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub income: Option<Resources>,
+    /// Construções visíveis nesta província (vazias na Névoa de Guerra).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub buildings: BTreeMap<BuildingKind, BuildingInstance>,
+    /// Moral local (0..=100, visível apenas fora da Névoa de Guerra).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub morale: Option<u8>,
+    /// Ticks restantes de ocupação (visível apenas fora da Névoa de Guerra).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occupation_ticks: Option<u32>,
 }
 
 /// Snapshot completo filtrado pela Fog of War de `viewer`.
@@ -33,6 +65,8 @@ pub struct PlayerView {
     pub viewer: PlayerId,
     pub finished: bool,
     pub winner: Option<PlayerId>,
+    #[serde(default)]
+    pub victory_points_goal: u32,
     pub config: GameConfig,
     pub players: BTreeMap<PlayerId, PlayerPublicInfo>,
     pub provinces: BTreeMap<ProvinceId, ProvinceView>,
@@ -43,6 +77,12 @@ pub struct PlayerView {
     pub armies: BTreeMap<ArmyId, Army>,
     /// Apenas a fila de produção do próprio `viewer`.
     pub production: Vec<ProductionOrder>,
+    /// Apenas a fila de construções do próprio `viewer` (J5).
+    #[serde(default)]
+    pub constructions: Vec<ConstructionOrder>,
+    /// Mísseis táticos em voo visíveis ao `viewer` (próprios ou rumo a província visível).
+    #[serde(default)]
+    pub missiles: Vec<MissileFlight>,
     pub alliances: BTreeSet<(PlayerId, PlayerId)>,
     pub alliance_proposals: BTreeSet<(PlayerId, PlayerId)>,
 }
@@ -57,6 +97,17 @@ pub struct StateDelta {
     pub winner: Option<Option<PlayerId>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub my_resources: Option<Resources>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_researched_techs: Option<BTreeSet<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_active_research: Option<Option<ResearchOrder>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_stability: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_intel_reports: Option<Vec<IntelReport>>,
+    /// Mapa atualizado de Pontos de Vitória por jogador quando muda (E3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_vps: Option<BTreeMap<PlayerId, u32>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub provinces_changed: Vec<ProvinceView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -69,6 +120,10 @@ pub struct StateDelta {
     pub armies_removed: Vec<ArmyId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub production: Option<Vec<ProductionOrder>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constructions: Option<Vec<ConstructionOrder>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missiles: Option<Vec<MissileFlight>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alliances: Option<BTreeSet<(PlayerId, PlayerId)>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -111,19 +166,42 @@ impl GameState {
         let mut max_depth: BTreeMap<ProvinceId, u8> = BTreeMap::new();
         for p in self.provinces.values() {
             if p.owner.is_some_and(|o| friendly.contains(&o)) {
+                let mut depth = 1u8;
+                for b in p.buildings.values() {
+                    if b.hp > 0 {
+                        depth = depth.max(self.config.building(b.kind).vision_bonus);
+                    }
+                }
                 max_depth
                     .entry(p.id)
-                    .and_modify(|d| *d = (*d).max(1))
-                    .or_insert(1);
+                    .and_modify(|d| *d = (*d).max(depth))
+                    .or_insert(depth);
             }
         }
         for u in self.units.values() {
             if friendly.contains(&u.owner) {
-                let r = self.config.unit(u.kind).vision_range;
+                let r = self
+                    .config
+                    .unit(u.kind)
+                    .vision_range
+                    .saturating_add(self.tech_vision_bonus(u.owner, u.kind));
                 max_depth
                     .entry(u.location)
                     .and_modify(|d| *d = (*d).max(r))
                     .or_insert(r);
+            }
+        }
+        // J7 + J8: revelações temporárias de reconhecimento aéreo e espionagem.
+        for &fid in &friendly {
+            if let Some(pl) = self.players.get(&fid) {
+                for (&pid, &until) in &pl.recon_reveals {
+                    if until > self.tick {
+                        max_depth
+                            .entry(pid)
+                            .and_modify(|d| *d = (*d).max(1))
+                            .or_insert(1);
+                    }
+                }
             }
         }
 
@@ -167,12 +245,18 @@ impl GameState {
             .players
             .values()
             .map(|pl| {
+                let is_me = pl.id == viewer;
                 (
                     pl.id,
                     PlayerPublicInfo {
                         id: pl.id,
                         name: pl.name.clone(),
-                        resources: (pl.id == viewer).then_some(pl.resources),
+                        resources: is_me.then_some(pl.resources),
+                        researched_techs: is_me.then(|| pl.researched_techs.clone()),
+                        active_research: is_me.then(|| pl.active_research.clone()),
+                        stability: is_me.then(|| self.player_stability(pl.id)),
+                        victory_points: self.player_victory_points(pl.id),
+                        intel_reports: is_me.then(|| pl.intel_reports.clone()),
                     },
                 )
             })
@@ -190,8 +274,19 @@ impl GameState {
                         name: p.name.clone(),
                         owner: p.owner,
                         terrain: p.terrain,
+                        is_sea: p.is_sea,
+                        coastal: self.is_coastal(p.id),
+                        victory_points: p.victory_points,
+                        is_key_province: p.is_key_province,
                         visible: vis,
                         income: vis.then_some(p.income),
+                        buildings: if vis {
+                            p.buildings.clone()
+                        } else {
+                            BTreeMap::new()
+                        },
+                        morale: (vis && !p.is_sea).then_some(p.morale),
+                        occupation_ticks: (vis && !p.is_sea).then_some(p.occupation_ticks),
                     },
                 )
             })
@@ -217,6 +312,11 @@ impl GameState {
                 let mut cloned = a.clone();
                 cloned.movement =
                     sanitize_movement(a.movement.as_ref(), a.owner, viewer, self, &visible_set);
+                if !self.are_allied(a.owner, viewer) {
+                    cloned.attack_target = None;
+                    cloned.air_mission = None;
+                    cloned.home_base = None;
+                }
                 (id, cloned)
             })
             .collect();
@@ -228,6 +328,20 @@ impl GameState {
             .cloned()
             .collect();
 
+        let constructions = self
+            .constructions
+            .iter()
+            .filter(|o| o.owner == viewer)
+            .cloned()
+            .collect();
+
+        let missiles = self
+            .missiles
+            .iter()
+            .filter(|m| self.are_allied(m.owner, viewer) || visible_set.contains(&m.target))
+            .cloned()
+            .collect();
+
         let alliance_proposals = self
             .alliance_proposals
             .iter()
@@ -235,17 +349,25 @@ impl GameState {
             .filter(|&(a, b)| a == viewer || b == viewer)
             .collect();
 
+        let total_vp = self.total_victory_points();
+        let vp_goal = self.victory_points_target.unwrap_or_else(|| {
+            ((total_vp as u64 * self.config.victory_control_percent as u64).div_ceil(100)) as u32
+        });
+
         PlayerView {
             tick: self.tick,
             viewer,
             finished: self.finished,
             winner: self.winner,
+            victory_points_goal: vp_goal,
             config: self.config.clone(),
             players,
             provinces,
             units,
             armies,
             production,
+            constructions,
+            missiles,
             alliances: self.alliances.clone(),
             alliance_proposals,
         }
@@ -255,9 +377,43 @@ impl GameState {
 impl StateDelta {
     /// Calcula apenas as diferenças entre a visão anterior e a nova visão do mesmo jogador.
     pub fn diff(prev: &PlayerView, next: &PlayerView) -> Self {
-        let prev_res = prev.players.get(&prev.viewer).and_then(|p| p.resources);
-        let next_res = next.players.get(&next.viewer).and_then(|p| p.resources);
+        let prev_me = prev.players.get(&prev.viewer);
+        let next_me = next.players.get(&next.viewer);
+        let prev_res = prev_me.and_then(|p| p.resources);
+        let next_res = next_me.and_then(|p| p.resources);
         let my_resources = if prev_res != next_res { next_res } else { None };
+
+        let prev_techs = prev_me.and_then(|p| p.researched_techs.as_ref());
+        let next_techs = next_me.and_then(|p| p.researched_techs.as_ref());
+        let my_researched_techs = if prev_techs != next_techs {
+            next_techs.cloned()
+        } else {
+            None
+        };
+
+        let prev_active = prev_me.and_then(|p| p.active_research.as_ref());
+        let next_active = next_me.and_then(|p| p.active_research.as_ref());
+        let my_active_research = if prev_active != next_active {
+            next_active.cloned()
+        } else {
+            None
+        };
+
+        let prev_stab = prev_me.and_then(|p| p.stability);
+        let next_stab = next_me.and_then(|p| p.stability);
+        let my_stability = if prev_stab != next_stab {
+            next_stab
+        } else {
+            None
+        };
+
+        let prev_intel = prev_me.and_then(|p| p.intel_reports.as_ref());
+        let next_intel = next_me.and_then(|p| p.intel_reports.as_ref());
+        let my_intel_reports = if prev_intel != next_intel {
+            next_intel.cloned()
+        } else {
+            None
+        };
 
         let mut provinces_changed = Vec::new();
         for (pid, np) in &next.provinces {
@@ -294,17 +450,37 @@ impl StateDelta {
             }
         }
 
+        let prev_vps: BTreeMap<PlayerId, u32> = prev
+            .players
+            .iter()
+            .map(|(&id, p)| (id, p.victory_points))
+            .collect();
+        let next_vps: BTreeMap<PlayerId, u32> = next
+            .players
+            .iter()
+            .map(|(&id, p)| (id, p.victory_points))
+            .collect();
+        let player_vps = (prev_vps != next_vps).then_some(next_vps);
+
         Self {
             tick: next.tick,
             finished: (prev.finished != next.finished).then_some(next.finished),
             winner: (prev.winner != next.winner).then_some(next.winner),
             my_resources,
+            my_researched_techs,
+            my_active_research,
+            my_stability,
+            my_intel_reports,
+            player_vps,
             provinces_changed,
             units_upsert,
             units_removed,
             armies_upsert,
             armies_removed,
             production: (prev.production != next.production).then(|| next.production.clone()),
+            constructions: (prev.constructions != next.constructions)
+                .then(|| next.constructions.clone()),
+            missiles: (prev.missiles != next.missiles).then(|| next.missiles.clone()),
             alliances: (prev.alliances != next.alliances).then(|| next.alliances.clone()),
             alliance_proposals: (prev.alliance_proposals != next.alliance_proposals)
                 .then(|| next.alliance_proposals.clone()),
@@ -322,9 +498,28 @@ impl PlayerView {
         if let Some(w) = delta.winner {
             self.winner = w;
         }
-        if let Some(res) = delta.my_resources {
-            if let Some(pl) = self.players.get_mut(&self.viewer) {
+        if let Some(pl) = self.players.get_mut(&self.viewer) {
+            if let Some(res) = delta.my_resources {
                 pl.resources = Some(res);
+            }
+            if let Some(ref techs) = delta.my_researched_techs {
+                pl.researched_techs = Some(techs.clone());
+            }
+            if let Some(ref act) = delta.my_active_research {
+                pl.active_research = Some(act.clone());
+            }
+            if let Some(stab) = delta.my_stability {
+                pl.stability = Some(stab);
+            }
+            if let Some(ref intel) = delta.my_intel_reports {
+                pl.intel_reports = Some(intel.clone());
+            }
+        }
+        if let Some(ref vps) = delta.player_vps {
+            for (&pid, &vp) in vps {
+                if let Some(pl) = self.players.get_mut(&pid) {
+                    pl.victory_points = vp;
+                }
             }
         }
         for p in &delta.provinces_changed {
@@ -344,6 +539,12 @@ impl PlayerView {
         }
         if let Some(ref prod) = delta.production {
             self.production = prod.clone();
+        }
+        if let Some(ref cons) = delta.constructions {
+            self.constructions = cons.clone();
+        }
+        if let Some(ref ms) = delta.missiles {
+            self.missiles = ms.clone();
         }
         if let Some(ref a) = delta.alliances {
             self.alliances = a.clone();

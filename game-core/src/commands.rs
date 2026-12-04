@@ -41,6 +41,59 @@ pub enum Command {
         army: ArmyId,
         to: ProvinceId,
     },
+    /// J4: Move um exército por uma rota de múltiplos pontos de passagem (waypoints).
+    MoveArmyRoute {
+        army: ArmyId,
+        waypoints: Vec<ProvinceId>,
+    },
+    /// J4: Cancela a marcha em andamento de um exército.
+    CancelArmyMove {
+        army: ArmyId,
+    },
+    /// J4: Ordena assalto explícito a uma província alvo específica.
+    AttackProvince {
+        army: ArmyId,
+        target: ProvinceId,
+    },
+    /// J4: Entrincheira/fortifica um exército parado (ganha bônus defensivo).
+    FortifyArmy {
+        army: ArmyId,
+    },
+    /// J4: Pausa ou retoma o deslocamento de um exército sem cancelar sua rota.
+    SetArmyPaused {
+        army: ArmyId,
+        paused: bool,
+    },
+    /// J5: Constrói ou repara uma estrutura em uma província controlada.
+    Construct {
+        province: ProvinceId,
+        kind: BuildingKind,
+    },
+    /// J6: Inicia a pesquisa de uma tecnologia da árvore (`data/techs.json`).
+    StartResearch {
+        tech_id: String,
+    },
+    /// J7: Lança missão aérea (ataque ou reconhecimento) a partir da base com retorno obrigatório.
+    LaunchAirMission {
+        army: ArmyId,
+        target: ProvinceId,
+        mission: AirMissionKind,
+    },
+    /// J7: Ordena bombardeio naval de uma frota em zona marítima contra província costeira adjacente.
+    NavalBombard {
+        army: ArmyId,
+        target: ProvinceId,
+    },
+    /// J8: Envia agente de espionagem (inteligência ou sabotagem) contra província alvo.
+    DeploySpy {
+        target_province: ProvinceId,
+        mission: SpyMission,
+    },
+    /// J8: Lança míssil tático convencional (interceptável por Antiaérea no alvo).
+    LaunchTacticalMissile {
+        from_province: ProvinceId,
+        target_province: ProvinceId,
+    },
     ProposeAlliance {
         target: PlayerId,
     },
@@ -73,6 +126,19 @@ pub enum CommandError {
     EmptySelection,
     UnitsNotInSameProvince,
     InvalidSplit,
+    BuildingRequired,
+    BuildingAlreadyExists,
+    UnknownTech,
+    TechRequired,
+    TechAlreadyResearched,
+    ResearchBusy,
+    MissingPrerequisite,
+    CoastalRequired,
+    AirUnitRequired,
+    NavalUnitRequired,
+    OutOfRange,
+    NotInSeaZone,
+    InvalidSeaTarget,
 }
 
 fn army_unit_kinds(state: &GameState, unit_ids: &[UnitId]) -> Vec<UnitKind> {
@@ -106,14 +172,31 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
     }
     match cmd {
         Command::Produce { province, kind } => {
+            let stats = state.config.unit(kind).clone();
+            if let Some(ref tech_id) = stats.required_tech {
+                let has_tech = state
+                    .players
+                    .get(&player)
+                    .is_some_and(|pl| pl.researched_techs.contains(tech_id));
+                if !has_tech {
+                    return Err(CommandError::TechRequired);
+                }
+            }
             let prov = state
                 .provinces
                 .get(&province)
                 .ok_or(CommandError::UnknownProvince)?;
+            if prov.is_sea {
+                return Err(CommandError::InvalidTarget);
+            }
             if prov.owner != Some(player) {
                 return Err(CommandError::NotYourProvince);
             }
-            let stats = state.config.unit(kind).clone();
+            if let Some(req_b) = stats.required_building {
+                if !prov.has_operational_building(req_b) {
+                    return Err(CommandError::BuildingRequired);
+                }
+            }
             let pl = state
                 .players
                 .get_mut(&player)
@@ -221,6 +304,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     u.movement = None;
                 }
             }
+            let all_air = member_vec.iter().all(|uid| {
+                state
+                    .units
+                    .get(uid)
+                    .is_some_and(|u| u.kind == UnitKind::Aircraft)
+            });
             let aid = state.next_army_id.max(1);
             state.next_army_id = aid + 1;
             state.armies.insert(
@@ -232,6 +321,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     units: member_vec,
                     movement: None,
                     supplied: all_supplied,
+                    stance: ArmyStance::Normal,
+                    paused: false,
+                    attack_target: None,
+                    home_base: all_air.then_some(location),
+                    air_mission: None,
+                    bombard_target: None,
                 },
             );
             Ok(())
@@ -241,7 +336,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if split_set.is_empty() {
                 return Err(CommandError::EmptySelection);
             }
-            let (location, supplied, remaining) = {
+            let (location, supplied, home_base, remaining) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -256,7 +351,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     .copied()
                     .filter(|uid| !split_set.contains(uid))
                     .collect();
-                (a.location, a.supplied, rem)
+                (a.location, a.supplied, a.home_base, rem)
             };
 
             if let Some(a) = state.armies.get_mut(&army) {
@@ -268,6 +363,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     u.movement = None;
                 }
             }
+            let new_all_air = new_members.iter().all(|uid| {
+                state
+                    .units
+                    .get(uid)
+                    .is_some_and(|u| u.kind == UnitKind::Aircraft)
+            });
             let new_id = state.next_army_id.max(1);
             state.next_army_id = new_id + 1;
             state.armies.insert(
@@ -279,6 +380,16 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     units: new_members,
                     movement: None,
                     supplied,
+                    stance: ArmyStance::Normal,
+                    paused: false,
+                    attack_target: None,
+                    home_base: if new_all_air {
+                        home_base.or(Some(location))
+                    } else {
+                        None
+                    },
+                    air_mission: None,
+                    bombard_target: None,
                 },
             );
             Ok(())
@@ -298,11 +409,18 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (a.location, ks)
             };
-            let path = find_army_path(&state.provinces, from, to, &kinds, &state.config)
+            let path = find_army_path_for_player(state, player, from, to, &kinds)
                 .ok_or(CommandError::NoPath)?;
             let first = *path.front().ok_or(CommandError::NoPath)?;
-            let ticks = army_edge_ticks(&state.provinces, from, first, &kinds, &state.config)
+            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.stance = ArmyStance::Normal;
+                a.paused = false;
+                a.attack_target = None;
+                a.air_mission = None;
+                a.bombard_target = None;
+            }
             set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
             Ok(())
         }
@@ -321,7 +439,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (a.location, ks)
             };
-            let base_ticks = army_edge_ticks(&state.provinces, from, to, &kinds, &state.config)
+            let base_ticks = army_edge_ticks_for_player(state, player, from, to, &kinds)
                 .ok_or(CommandError::NotAdjacent)?;
             let dest_hostile = state
                 .units
@@ -332,11 +450,494 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             }
             let mut path = VecDeque::new();
             path.push_back(to);
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.stance = ArmyStance::Normal;
+                a.paused = false;
+                a.attack_target = None;
+                a.air_mission = None;
+                a.bombard_target = None;
+            }
             set_army_movement(
                 state,
                 army,
                 Some(Movement::new(path, (base_ticks / 2).max(1), true)),
             );
+            Ok(())
+        }
+        Command::MoveArmyRoute { army, waypoints } => {
+            if waypoints.is_empty() {
+                return Err(CommandError::EmptySelection);
+            }
+            for &wp in &waypoints {
+                if !state.provinces.contains_key(&wp) {
+                    return Err(CommandError::UnknownProvince);
+                }
+            }
+            let (from, kinds) = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                let ks = army_unit_kinds(state, &a.units);
+                if ks.is_empty() {
+                    return Err(CommandError::UnknownArmy);
+                }
+                (a.location, ks)
+            };
+            let mut full_path = VecDeque::new();
+            let mut cursor = from;
+            for wp in waypoints {
+                if wp == cursor {
+                    continue;
+                }
+                let seg = find_army_path_for_player(state, player, cursor, wp, &kinds)
+                    .ok_or(CommandError::NoPath)?;
+                for step in seg {
+                    full_path.push_back(step);
+                }
+                cursor = wp;
+            }
+            let first = *full_path.front().ok_or(CommandError::NoPath)?;
+            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
+                .ok_or(CommandError::NoPath)?;
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.stance = ArmyStance::Normal;
+                a.paused = false;
+                a.attack_target = None;
+                a.air_mission = None;
+                a.bombard_target = None;
+            }
+            set_army_movement(state, army, Some(Movement::new(full_path, ticks, false)));
+            Ok(())
+        }
+        Command::CancelArmyMove { army } => {
+            {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+            }
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.paused = false;
+                a.attack_target = None;
+                a.air_mission = None;
+                a.bombard_target = None;
+            }
+            set_army_movement(state, army, None);
+            Ok(())
+        }
+        Command::AttackProvince { army, target } => {
+            if !state.provinces.contains_key(&target) {
+                return Err(CommandError::UnknownProvince);
+            }
+            let (from, kinds) = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                if a.location == target {
+                    return Err(CommandError::InvalidTarget);
+                }
+                let ks = army_unit_kinds(state, &a.units);
+                if ks.is_empty() {
+                    return Err(CommandError::UnknownArmy);
+                }
+                (a.location, ks)
+            };
+            let path = find_army_path_for_player(state, player, from, target, &kinds)
+                .ok_or(CommandError::NoPath)?;
+            let first = *path.front().ok_or(CommandError::NoPath)?;
+            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
+                .ok_or(CommandError::NoPath)?;
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.stance = ArmyStance::Normal;
+                a.paused = false;
+                a.attack_target = Some(target);
+                a.air_mission = None;
+                a.bombard_target = None;
+            }
+            set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
+            Ok(())
+        }
+        Command::FortifyArmy { army } => {
+            {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+            }
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.stance = ArmyStance::Fortified;
+                a.paused = false;
+                a.attack_target = None;
+                a.air_mission = None;
+                a.bombard_target = None;
+            }
+            set_army_movement(state, army, None);
+            Ok(())
+        }
+        Command::SetArmyPaused { army, paused } => {
+            let a = state
+                .armies
+                .get_mut(&army)
+                .ok_or(CommandError::UnknownArmy)?;
+            if a.owner != player {
+                return Err(CommandError::NotYourArmy);
+            }
+            a.paused = paused;
+            Ok(())
+        }
+        Command::Construct { province, kind } => {
+            let stats = state.config.building(kind).clone();
+            if let Some(ref tech_id) = stats.required_tech {
+                let has_tech = state
+                    .players
+                    .get(&player)
+                    .is_some_and(|pl| pl.researched_techs.contains(tech_id));
+                if !has_tech {
+                    return Err(CommandError::TechRequired);
+                }
+            }
+            let prov = state
+                .provinces
+                .get(&province)
+                .ok_or(CommandError::UnknownProvince)?;
+            if prov.is_sea {
+                return Err(CommandError::InvalidTarget);
+            }
+            if prov.owner != Some(player) {
+                return Err(CommandError::NotYourProvince);
+            }
+            if kind == BuildingKind::Port && !state.is_coastal(province) {
+                return Err(CommandError::CoastalRequired);
+            }
+            // Recusa se já existir com HP cheio ou já estiver em construção nessa província.
+            if prov.buildings.get(&kind).is_some_and(|b| b.hp >= b.max_hp) {
+                return Err(CommandError::BuildingAlreadyExists);
+            }
+            if state
+                .constructions
+                .iter()
+                .any(|c| c.province == province && c.kind == kind)
+            {
+                return Err(CommandError::BuildingAlreadyExists);
+            }
+            let pl = state
+                .players
+                .get_mut(&player)
+                .ok_or(CommandError::UnknownPlayer)?;
+            if !pl.resources.can_afford(&stats.cost) {
+                return Err(CommandError::NotEnoughResources);
+            }
+            pl.resources.sub(&stats.cost);
+            state.constructions.push(ConstructionOrder {
+                owner: player,
+                province,
+                kind,
+                ticks_left: stats.build_ticks.max(1),
+            });
+            Ok(())
+        }
+        Command::StartResearch { tech_id } => {
+            let tech = state
+                .config
+                .tech(&tech_id)
+                .cloned()
+                .ok_or(CommandError::UnknownTech)?;
+            let pl = state
+                .players
+                .get_mut(&player)
+                .ok_or(CommandError::UnknownPlayer)?;
+            if pl.researched_techs.contains(&tech_id) {
+                return Err(CommandError::TechAlreadyResearched);
+            }
+            if pl.active_research.is_some() {
+                return Err(CommandError::ResearchBusy);
+            }
+            for prereq in &tech.prerequisites {
+                if !pl.researched_techs.contains(prereq) {
+                    return Err(CommandError::MissingPrerequisite);
+                }
+            }
+            if !pl.resources.can_afford(&tech.cost) {
+                return Err(CommandError::NotEnoughResources);
+            }
+            pl.resources.sub(&tech.cost);
+            let ticks = tech.research_ticks.max(1);
+            pl.active_research = Some(ResearchOrder {
+                tech_id,
+                ticks_left: ticks,
+                ticks_total: ticks,
+            });
+            Ok(())
+        }
+        Command::LaunchAirMission {
+            army,
+            target,
+            mission,
+        } => {
+            if !state.provinces.contains_key(&target) {
+                return Err(CommandError::UnknownProvince);
+            }
+            let (from, kinds) = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                let ks = army_unit_kinds(state, &a.units);
+                if ks.is_empty() || !ks.iter().all(|&k| k == UnitKind::Aircraft) {
+                    return Err(CommandError::AirUnitRequired);
+                }
+                (a.location, ks)
+            };
+            if from == target {
+                return Err(CommandError::InvalidTarget);
+            }
+            let has_airbase = state
+                .provinces
+                .get(&from)
+                .is_some_and(|p| p.has_operational_building(BuildingKind::Airbase));
+            if !has_airbase {
+                return Err(CommandError::BuildingRequired);
+            }
+            let dist_km =
+                shortest_distance_km(&state.provinces, from, target).ok_or(CommandError::NoPath)?;
+            if dist_km > state.config.air_mission_max_km {
+                return Err(CommandError::OutOfRange);
+            }
+            let path = find_army_path_for_player(state, player, from, target, &kinds)
+                .ok_or(CommandError::NoPath)?;
+            let first = *path.front().ok_or(CommandError::NoPath)?;
+            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
+                .ok_or(CommandError::NoPath)?;
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.stance = ArmyStance::Normal;
+                a.paused = false;
+                a.attack_target = None;
+                a.bombard_target = None;
+                a.home_base = Some(from);
+                a.air_mission = Some(AirMission {
+                    kind: mission,
+                    home_base: from,
+                    target,
+                    returning: false,
+                });
+            }
+            set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
+            Ok(())
+        }
+        Command::NavalBombard { army, target } => {
+            let target_prov = state
+                .provinces
+                .get(&target)
+                .ok_or(CommandError::UnknownProvince)?;
+            if target_prov.is_sea {
+                return Err(CommandError::InvalidSeaTarget);
+            }
+            let from = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                let ks = army_unit_kinds(state, &a.units);
+                if !ks.contains(&UnitKind::Navy) {
+                    return Err(CommandError::NavalUnitRequired);
+                }
+                a.location
+            };
+            let sea_prov = state
+                .provinces
+                .get(&from)
+                .ok_or(CommandError::UnknownProvince)?;
+            if !sea_prov.is_sea {
+                return Err(CommandError::NotInSeaZone);
+            }
+            if sea_prov.neighbor(target).is_none() {
+                return Err(CommandError::NotAdjacent);
+            }
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.stance = ArmyStance::Normal;
+                a.paused = false;
+                a.attack_target = None;
+                a.air_mission = None;
+                a.bombard_target = Some(target);
+            }
+            set_army_movement(state, army, None);
+            Ok(())
+        }
+        Command::DeploySpy {
+            target_province,
+            mission,
+        } => {
+            let (prov_name, prov_owner, has_radar) = {
+                let p = state
+                    .provinces
+                    .get(&target_province)
+                    .ok_or(CommandError::UnknownProvince)?;
+                if p.is_sea || p.owner == Some(player) {
+                    return Err(CommandError::InvalidTarget);
+                }
+                (
+                    p.name.clone(),
+                    p.owner,
+                    p.has_operational_building(BuildingKind::RadarStation),
+                )
+            };
+            let cost = state.config.spy_cost;
+            {
+                let pl = state
+                    .players
+                    .get_mut(&player)
+                    .ok_or(CommandError::UnknownPlayer)?;
+                if !pl.resources.can_afford(&cost) {
+                    return Err(CommandError::NotEnoughResources);
+                }
+                pl.resources.sub(&cost);
+            }
+            let has_garrison = state
+                .units
+                .values()
+                .any(|u| u.location == target_province && !state.are_allied(u.owner, player));
+            let mut chance = state.config.spy_success_percent;
+            if has_radar {
+                chance = chance.saturating_sub(20);
+            }
+            if has_garrison {
+                chance = chance.saturating_sub(15);
+            }
+            chance = chance.clamp(15, 95);
+            let roll = (state.next_rand_u64() % 100) as u32;
+            let succeeded = roll < chance;
+
+            if succeeded {
+                match mission {
+                    SpyMission::Intel => {
+                        let until = state.tick + state.config.spy_intel_duration_ticks as u64;
+                        if let Some(pl) = state.players.get_mut(&player) {
+                            pl.recon_reveals
+                                .entry(target_province)
+                                .and_modify(|t| *t = (*t).max(until))
+                                .or_insert(until);
+                        }
+                        state.push_intel_report(
+                            player,
+                            target_province,
+                            "Espionagem",
+                            true,
+                            format!("Inteligência obtida em {prov_name} (visível até T:{until})."),
+                        );
+                    }
+                    SpyMission::Sabotage => {
+                        let dmg = state.config.spy_sabotage_damage;
+                        let m_drop = state.config.spy_morale_drop;
+                        let mut damaged_name: Option<String> = None;
+                        if let Some(p) = state.provinces.get_mut(&target_province) {
+                            p.morale = p.morale.saturating_sub(m_drop);
+                            if let Some((&bkind, binst)) = p.buildings.iter_mut().next() {
+                                binst.hp -= dmg;
+                                damaged_name = Some(format!("{bkind:?}"));
+                            }
+                            p.buildings.retain(|_, b| b.hp > 0);
+                        }
+                        let detail = match damaged_name {
+                            Some(b) => format!(
+                                "Sabotagem em {prov_name}: {b} danificada (-{dmg} HP) e moral -{m_drop}."
+                            ),
+                            None => format!("Sabotagem em {prov_name}: moral local -{m_drop}."),
+                        };
+                        state.push_intel_report(player, target_province, "Sabotagem", true, detail);
+                        if let Some(owner) = prov_owner {
+                            state.push_intel_report(
+                                owner,
+                                target_province,
+                                "Alerta",
+                                false,
+                                format!("Sabotagem detectada em {prov_name}!"),
+                            );
+                        }
+                    }
+                }
+            } else {
+                state.push_intel_report(
+                    player,
+                    target_province,
+                    "Espionagem",
+                    false,
+                    format!("Agente interceptado em {prov_name}."),
+                );
+                if let Some(owner) = prov_owner {
+                    state.push_intel_report(
+                        owner,
+                        target_province,
+                        "Contra-Inteligência",
+                        true,
+                        format!("Espião estrangeiro capturado em {prov_name}."),
+                    );
+                }
+            }
+            Ok(())
+        }
+        Command::LaunchTacticalMissile {
+            from_province,
+            target_province,
+        } => {
+            let has_tech = state
+                .players
+                .get(&player)
+                .is_some_and(|pl| pl.researched_techs.contains("tactical_missiles"));
+            if !has_tech {
+                return Err(CommandError::TechRequired);
+            }
+            if from_province == target_province {
+                return Err(CommandError::InvalidTarget);
+            }
+            let from_p = state
+                .provinces
+                .get(&from_province)
+                .ok_or(CommandError::UnknownProvince)?;
+            if from_p.owner != Some(player) {
+                return Err(CommandError::NotYourProvince);
+            }
+            let can_launch = from_p.has_operational_building(BuildingKind::Factory)
+                || from_p.has_operational_building(BuildingKind::Airbase);
+            if !can_launch {
+                return Err(CommandError::BuildingRequired);
+            }
+            let target_p = state
+                .provinces
+                .get(&target_province)
+                .ok_or(CommandError::UnknownProvince)?;
+            if target_p.is_sea {
+                return Err(CommandError::InvalidTarget);
+            }
+            let dist_km = shortest_distance_km(&state.provinces, from_province, target_province)
+                .ok_or(CommandError::NoPath)?;
+            if dist_km > state.config.missile_max_km {
+                return Err(CommandError::OutOfRange);
+            }
+            let cost = state.config.missile_cost;
+            {
+                let pl = state
+                    .players
+                    .get_mut(&player)
+                    .ok_or(CommandError::UnknownPlayer)?;
+                if !pl.resources.can_afford(&cost) {
+                    return Err(CommandError::NotEnoughResources);
+                }
+                pl.resources.sub(&cost);
+            }
+            let speed = state.config.missile_speed_km_per_tick.max(100);
+            let ticks = dist_km.div_ceil(speed).max(1);
+            let mid = state.next_missile_id.max(1);
+            state.next_missile_id = mid + 1;
+            state.missiles.push(MissileFlight {
+                id: mid,
+                owner: player,
+                from: from_province,
+                target: target_province,
+                ticks_left: ticks,
+                ticks_total: ticks,
+            });
             Ok(())
         }
         Command::ProposeAlliance { target } => {
@@ -384,14 +985,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
     }
 }
 
-/// Ticks necessários para uma unidade atravessar a aresta direta `from -> to`,
-/// considerando distância, travessia marítima e terreno do destino (Aviação ignora terreno).
-pub fn edge_ticks(
+/// Ticks necessários para uma unidade atravessar `from -> to` com bônus percentual de velocidade.
+pub fn edge_ticks_with_bonus(
     provinces: &BTreeMap<ProvinceId, Province>,
     from: ProvinceId,
     to: ProvinceId,
     kind: UnitKind,
     config: &GameConfig,
+    speed_bonus_pct: u32,
 ) -> Option<u32> {
     let p = provinces.get(&from)?;
     let nb = p.neighbor(to)?;
@@ -405,7 +1006,23 @@ pub fn edge_ticks(
         let pct = config.terrain(dest_terrain).move_cost_percent.max(50);
         nb.km.saturating_mul(pct).div_ceil(100)
     };
-    Some(config.unit(kind).travel_ticks(eff_km, nb.sea))
+    Some(
+        config
+            .unit(kind)
+            .travel_ticks_with_speed_bonus(eff_km, nb.sea, speed_bonus_pct),
+    )
+}
+
+/// Ticks necessários para uma unidade atravessar a aresta direta `from -> to`,
+/// considerando distância, travessia marítima e terreno do destino (Aviação ignora terreno).
+pub fn edge_ticks(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    from: ProvinceId,
+    to: ProvinceId,
+    kind: UnitKind,
+    config: &GameConfig,
+) -> Option<u32> {
+    edge_ticks_with_bonus(provinces, from, to, kind, config, 0)
 }
 
 /// Ticks para um exército atravessar `from -> to`: sempre limitado pela unidade mais lenta.
@@ -426,6 +1043,76 @@ pub fn army_edge_ticks(
     (slowest > 0).then_some(slowest)
 }
 
+/// Verifica se uma unidade naval pode entrar em `to` (zona marítima ou porto aliado/próprio).
+fn naval_can_enter(state: &GameState, player: PlayerId, to: ProvinceId) -> bool {
+    let Some(p) = state.provinces.get(&to) else {
+        return false;
+    };
+    if p.is_sea {
+        return true;
+    }
+    // Navios só podem atracar em províncias costeiras próprias/aliadas com Porto operacional.
+    p.owner.is_some_and(|o| state.are_allied(player, o))
+        && p.has_operational_building(BuildingKind::Port)
+}
+
+/// Menor distância geodésica em km no grafo entre `from` e `to` (usada para alcance aéreo e de mísseis).
+pub fn shortest_distance_km(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    from: ProvinceId,
+    to: ProvinceId,
+) -> Option<u32> {
+    if from == to {
+        return Some(0);
+    }
+    let mut dist: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+    let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
+    dist.insert(from, 0);
+    heap.push(Reverse((0, from)));
+    while let Some(Reverse((cost, cur))) = heap.pop() {
+        if cur == to {
+            return Some(cost);
+        }
+        if cost > dist.get(&cur).copied().unwrap_or(u32::MAX) {
+            continue;
+        }
+        let Some(p) = provinces.get(&cur) else {
+            continue;
+        };
+        for nb in &p.neighbors {
+            let next = cost.saturating_add(nb.km);
+            if next < dist.get(&nb.id).copied().unwrap_or(u32::MAX) {
+                dist.insert(nb.id, next);
+                heap.push(Reverse((next, nb.id)));
+            }
+        }
+    }
+    None
+}
+
+/// Ticks para um exército de `player` atravessar `from -> to`, aplicando bônus de velocidade pesquisados
+/// e restrições de navegação naval (navios só cruzam zonas marítimas e portos aliados).
+pub fn army_edge_ticks_for_player(
+    state: &GameState,
+    player: PlayerId,
+    from: ProvinceId,
+    to: ProvinceId,
+    kinds: &[UnitKind],
+) -> Option<u32> {
+    if kinds.contains(&UnitKind::Navy) && !naval_can_enter(state, player, to) {
+        return None;
+    }
+    let mut slowest = 0u32;
+    for &k in kinds {
+        let bonus = state.tech_speed_bonus_percent(player, k);
+        let t = edge_ticks_with_bonus(&state.provinces, from, to, k, &state.config, bonus)?;
+        if t > slowest {
+            slowest = t;
+        }
+    }
+    (slowest > 0).then_some(slowest)
+}
+
 /// Caminho mais rápido em ticks (Dijkstra determinístico) para uma unidade.
 pub fn find_path(
     provinces: &BTreeMap<ProvinceId, Province>,
@@ -435,6 +1122,54 @@ pub fn find_path(
     config: &GameConfig,
 ) -> Option<VecDeque<ProvinceId>> {
     find_army_path(provinces, from, to, &[kind], config)
+}
+
+/// Caminho mais rápido em ticks (Dijkstra determinístico) para um exército de `player`.
+pub fn find_army_path_for_player(
+    state: &GameState,
+    player: PlayerId,
+    from: ProvinceId,
+    to: ProvinceId,
+    kinds: &[UnitKind],
+) -> Option<VecDeque<ProvinceId>> {
+    if from == to || kinds.is_empty() {
+        return None;
+    }
+    let mut dist: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+    let mut prev: BTreeMap<ProvinceId, ProvinceId> = BTreeMap::new();
+    let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
+    dist.insert(from, 0);
+    heap.push(Reverse((0, from)));
+
+    while let Some(Reverse((cost, cur))) = heap.pop() {
+        if cur == to {
+            let mut path = VecDeque::new();
+            let mut c = to;
+            while c != from {
+                path.push_front(c);
+                c = prev[&c];
+            }
+            return Some(path);
+        }
+        if cost > dist.get(&cur).copied().unwrap_or(u32::MAX) {
+            continue;
+        }
+        let Some(p) = state.provinces.get(&cur) else {
+            continue;
+        };
+        for nb in &p.neighbors {
+            let Some(step) = army_edge_ticks_for_player(state, player, cur, nb.id, kinds) else {
+                continue;
+            };
+            let next_cost = cost.saturating_add(step);
+            if next_cost < dist.get(&nb.id).copied().unwrap_or(u32::MAX) {
+                dist.insert(nb.id, next_cost);
+                prev.insert(nb.id, cur);
+                heap.push(Reverse((next_cost, nb.id)));
+            }
+        }
+    }
+    None
 }
 
 /// Caminho mais rápido em ticks (Dijkstra determinístico) para um exército.

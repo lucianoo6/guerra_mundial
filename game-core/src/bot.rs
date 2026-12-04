@@ -1,0 +1,507 @@
+//! Inteligência Artificial completa para nações controladas por bot (E2).
+//! Pura e determinística: lê `&GameState` e devolve `Vec<Command>` usando exatamente
+//! a mesma interface de comandos de jogadores humanos (`apply`).
+
+use crate::commands::Command;
+use crate::model::*;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+const TECH_PRIORITY: &[&str] = &[
+    "field_logistics",
+    "composite_armor",
+    "mechanized_doctrine",
+    "radar_network",
+    "precision_ballistics",
+    "air_defense_grid",
+    "tactical_missiles",
+];
+
+/// Decide as próximas ordens táticas, econômicas, tecnológicas e diplomáticas para um bot.
+pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> {
+    if state.finished {
+        return Vec::new();
+    }
+    let Some(me) = state.players.get(&player) else {
+        return Vec::new();
+    };
+
+    let mut cmds = Vec::new();
+    let mut res = me.resources;
+
+    // 1) Coleta províncias terrestres próprias e forças por província (uma única passada).
+    let mut my_provs: Vec<ProvinceId> = Vec::new();
+    let mut hostile_hp_by_prov: BTreeMap<ProvinceId, i32> = BTreeMap::new();
+    let mut friendly_hp_by_prov: BTreeMap<ProvinceId, i32> = BTreeMap::new();
+    let mut contested_provs: BTreeSet<ProvinceId> = BTreeSet::new();
+
+    for p in state.provinces.values() {
+        if !p.is_sea && p.owner == Some(player) {
+            my_provs.push(p.id);
+        }
+    }
+    for u in state.units.values() {
+        if state.are_allied(u.owner, player) {
+            *friendly_hp_by_prov.entry(u.location).or_default() += u.hp;
+        } else {
+            *hostile_hp_by_prov.entry(u.location).or_default() += u.hp;
+        }
+    }
+    for (&pid, &h_hp) in &hostile_hp_by_prov {
+        if h_hp > 0 && friendly_hp_by_prov.get(&pid).copied().unwrap_or(0) > 0 {
+            contested_provs.insert(pid);
+        }
+    }
+
+    // 2) Diplomacia: aceitar/propor/romper alianças (sem nunca travar vitória final).
+    decide_diplomacy(state, player, &my_provs, &mut cmds);
+
+    // 3) Pesquisa tecnológica (J6).
+    if me.active_research.is_none() {
+        for &tid in TECH_PRIORITY {
+            if me.researched_techs.contains(tid) {
+                continue;
+            }
+            if let Some(td) = state.config.tech(tid) {
+                let prereqs_ok = td
+                    .prerequisites
+                    .iter()
+                    .all(|p| me.researched_techs.contains(p));
+                if prereqs_ok && res.can_afford(&td.cost) {
+                    res.sub(&td.cost);
+                    cmds.push(Command::StartResearch {
+                        tech_id: tid.to_string(),
+                    });
+                    break;
+                }
+            }
+        }
+    }
+
+    // Identifica fronteira (províncias próprias vizinhas a províncias terrestres não-aliadas).
+    let mut frontier: BTreeSet<ProvinceId> = BTreeSet::new();
+    for &pid in &my_provs {
+        if let Some(p) = state.provinces.get(&pid) {
+            for nb in &p.neighbors {
+                if let Some(np) = state.provinces.get(&nb.id) {
+                    if !np.is_sea && !np.owner.is_some_and(|o| state.are_allied(player, o)) {
+                        frontier.insert(pid);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // 4) Construções estratégicas (J5): garante Quartel/Fábrica ou fortifica fronteira se sobrar recurso.
+    let active_constructions = state
+        .constructions
+        .iter()
+        .filter(|c| c.owner == player)
+        .count();
+    if active_constructions < 2 && !my_provs.is_empty() {
+        let mut built = false;
+        for &pid in &my_provs {
+            let Some(p) = state.provinces.get(&pid) else {
+                continue;
+            };
+            if !p.has_operational_building(BuildingKind::Barracks)
+                && !state
+                    .constructions
+                    .iter()
+                    .any(|c| c.province == pid && c.kind == BuildingKind::Barracks)
+            {
+                let cost = state.config.building(BuildingKind::Barracks).cost;
+                if res.can_afford(&cost) {
+                    res.sub(&cost);
+                    cmds.push(Command::Construct {
+                        province: pid,
+                        kind: BuildingKind::Barracks,
+                    });
+                    built = true;
+                    break;
+                }
+            }
+        }
+        if !built && res.money >= 900 {
+            if let Some(&fpid) = frontier.iter().next() {
+                if let Some(p) = state.provinces.get(&fpid) {
+                    let kind = if !p.has_operational_building(BuildingKind::Fortification) {
+                        Some(BuildingKind::Fortification)
+                    } else if !p.has_operational_building(BuildingKind::SupplyDepot) {
+                        Some(BuildingKind::SupplyDepot)
+                    } else {
+                        None
+                    };
+                    if let Some(bk) = kind {
+                        if !state
+                            .constructions
+                            .iter()
+                            .any(|c| c.province == fpid && c.kind == bk)
+                        {
+                            let cost = state.config.building(bk).cost;
+                            if res.can_afford(&cost) {
+                                res.sub(&cost);
+                                cmds.push(Command::Construct {
+                                    province: fpid,
+                                    kind: bk,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5) Produção militar: prioriza fronteiras/capitais e unidades fortes disponíveis.
+    let my_prod_count = state
+        .production
+        .iter()
+        .filter(|o| o.owner == player)
+        .count();
+    let max_queue = (my_provs.len() / 4).clamp(1, 3);
+    if my_prod_count < max_queue && !my_provs.is_empty() {
+        let prod_candidates = [
+            UnitKind::Tank,
+            UnitKind::Mechanized,
+            UnitKind::Artillery,
+            UnitKind::Infantry,
+        ];
+        // Prefere província na fronteira (ou capital) que já tenha Fábrica ou Quartel.
+        let ordered_provs: Vec<ProvinceId> = frontier
+            .iter()
+            .copied()
+            .chain(my_provs.iter().copied().filter(|id| !frontier.contains(id)))
+            .take(8)
+            .collect();
+        for pid in ordered_provs {
+            let Some(p) = state.provinces.get(&pid) else {
+                continue;
+            };
+            for &kind in &prod_candidates {
+                let st = state.config.unit(kind);
+                if let Some(ref tid) = st.required_tech {
+                    if !me.researched_techs.contains(tid) {
+                        continue;
+                    }
+                }
+                if let Some(req_b) = st.required_building {
+                    if !p.has_operational_building(req_b) {
+                        continue;
+                    }
+                }
+                if res.can_afford(&st.cost) {
+                    res.sub(&st.cost);
+                    cmds.push(Command::Produce {
+                        province: pid,
+                        kind,
+                    });
+                    break;
+                }
+            }
+            if cmds
+                .iter()
+                .filter(|c| matches!(c, Command::Produce { .. }))
+                .count()
+                >= max_queue.saturating_sub(my_prod_count)
+            {
+                break;
+            }
+        }
+    }
+
+    // 6) Exércitos: junta grupos parados na mesma província, defende, expande e ataca em vantagem.
+    let mut stationary_by_prov: BTreeMap<ProvinceId, Vec<ArmyId>> = BTreeMap::new();
+    let mut my_stationary_armies: Vec<ArmyId> = Vec::new();
+    for a in state.armies.values() {
+        if a.owner == player && a.movement.is_none() && a.air_mission.is_none() {
+            stationary_by_prov.entry(a.location).or_default().push(a.id);
+            my_stationary_armies.push(a.id);
+        }
+    }
+
+    // Agrupa exércitos soltos na mesma província antes de marchar.
+    let mut merged_provs: BTreeSet<ProvinceId> = BTreeSet::new();
+    for (pid, aids) in &stationary_by_prov {
+        if aids.len() >= 2 {
+            let mut all_units = Vec::new();
+            let mut has_navy = false;
+            let mut has_land = false;
+            for aid in aids {
+                if let Some(a) = state.armies.get(aid) {
+                    for &uid in &a.units {
+                        if let Some(u) = state.units.get(&uid) {
+                            if u.kind == UnitKind::Navy {
+                                has_navy = true;
+                            } else {
+                                has_land = true;
+                            }
+                            all_units.push(uid);
+                        }
+                    }
+                }
+            }
+            // Não mistura navios com forças terrestres para não travar rotas terrestres.
+            if !(has_navy && has_land) && all_units.len() >= 2 {
+                cmds.push(Command::FormArmy { units: all_units });
+                merged_provs.insert(*pid);
+            }
+        }
+    }
+
+    // Pré-computa próximo passo rumo ao alvo não-aliado mais próximo (1 BFS leve por bot!).
+    let step_toward_front = next_step_to_frontline(state, player, &frontier);
+
+    let mut orders_issued = 0usize;
+    for aid in my_stationary_armies {
+        if orders_issued >= 6 {
+            break;
+        }
+        let Some(army) = state.armies.get(&aid) else {
+            continue;
+        };
+        if merged_provs.contains(&army.location) {
+            continue;
+        }
+        let army_hp: i32 = army
+            .units
+            .iter()
+            .filter_map(|uid| state.units.get(uid).map(|u| u.hp))
+            .sum();
+        let is_navy = army.units.iter().any(|uid| {
+            state
+                .units
+                .get(uid)
+                .is_some_and(|u| u.kind == UnitKind::Navy)
+        });
+        if is_navy {
+            continue;
+        }
+
+        let Some(cur_prov) = state.provinces.get(&army.location) else {
+            continue;
+        };
+
+        // 6a) Se em combate em grande desvantagem, recua para vizinho amigo seguro.
+        if contested_provs.contains(&army.location) {
+            let foe_hp = hostile_hp_by_prov.get(&army.location).copied().unwrap_or(0);
+            if foe_hp > army_hp * 2 {
+                if let Some(safe) = cur_prov.neighbors.iter().find(|nb| {
+                    state.provinces.get(&nb.id).is_some_and(|np| {
+                        !np.is_sea
+                            && np.owner.is_some_and(|o| state.are_allied(player, o))
+                            && hostile_hp_by_prov.get(&nb.id).copied().unwrap_or(0) == 0
+                    })
+                }) {
+                    cmds.push(Command::RetreatArmy {
+                        army: aid,
+                        to: safe.id,
+                    });
+                    orders_issued += 1;
+                }
+            }
+            continue;
+        }
+
+        // 6b) Reforça província aliada vizinha que esteja sob ataque.
+        if let Some(help) = cur_prov.neighbors.iter().find(|nb| {
+            contested_provs.contains(&nb.id)
+                && state.provinces.get(&nb.id).is_some_and(|np| {
+                    !np.is_sea && np.owner.is_some_and(|o| state.are_allied(player, o))
+                })
+        }) {
+            cmds.push(Command::MoveArmy {
+                army: aid,
+                to: help.id,
+            });
+            orders_issued += 1;
+            continue;
+        }
+
+        // 6c) Avalia vizinhos terrestres não-aliados (expansão neutra ou ataque em vantagem).
+        let mut best_target: Option<(i32, ProvinceId, bool)> = None; // (score, id, is_enemy)
+        let mut threatened_by_stronger = false;
+
+        for nb in &cur_prov.neighbors {
+            let Some(np) = state.provinces.get(&nb.id) else {
+                continue;
+            };
+            if np.is_sea {
+                continue;
+            }
+            if np.owner.is_some_and(|o| state.are_allied(player, o)) {
+                continue;
+            }
+            let foe_hp = hostile_hp_by_prov.get(&nb.id).copied().unwrap_or(0);
+            let is_enemy = np.owner.is_some();
+            if foe_hp == 0 {
+                // Província indefesa: prioriza províncias-chave (alto VP) e inimigas!
+                let score = (np.victory_points as i32) * 30 + if is_enemy { 25 } else { 15 };
+                if best_target.is_none_or(|(bs, _, _)| score > bs) {
+                    best_target = Some((score, nb.id, is_enemy));
+                }
+            } else if army_hp * 10 >= foe_hp * 11 {
+                // Ataque em vantagem (>= 1.1x HP do defensor).
+                let score = (np.victory_points as i32) * 20 + (army_hp - foe_hp) / 10;
+                if best_target.is_none_or(|(bs, _, _)| score > bs) {
+                    best_target = Some((score, nb.id, true));
+                }
+            } else {
+                threatened_by_stronger = true;
+            }
+        }
+
+        if let Some((_, target_id, is_enemy)) = best_target {
+            if is_enemy {
+                cmds.push(Command::AttackProvince {
+                    army: aid,
+                    target: target_id,
+                });
+            } else {
+                cmds.push(Command::MoveArmy {
+                    army: aid,
+                    to: target_id,
+                });
+            }
+            orders_issued += 1;
+        } else if threatened_by_stronger {
+            if army.stance != ArmyStance::Fortified {
+                cmds.push(Command::FortifyArmy { army: aid });
+                orders_issued += 1;
+            }
+        } else if let Some(&next_hop) = step_toward_front.get(&army.location) {
+            // Exército no interior avança em direção à frente de batalha.
+            cmds.push(Command::MoveArmy {
+                army: aid,
+                to: next_hop,
+            });
+            orders_issued += 1;
+        }
+    }
+
+    cmds
+}
+
+fn decide_diplomacy(
+    state: &GameState,
+    player: PlayerId,
+    my_provs: &[ProvinceId],
+    cmds: &mut Vec<Command>,
+) {
+    if state.players.len() < 3 {
+        return; // em duelos 1v1 não faz aliança para não travar a partida
+    }
+    let allies = state.allies_of(player);
+    let total_vp = state.total_victory_points().max(1);
+    let vp_goal = state.victory_points_target.unwrap_or_else(|| {
+        ((total_vp as u64 * state.config.victory_control_percent as u64).div_ceil(100)) as u32
+    });
+
+    // Verifica se ainda existe algum adversário ativo não-aliado.
+    let active_non_allies = state
+        .players
+        .keys()
+        .copied()
+        .filter(|&pid| {
+            !state.are_allied(player, pid)
+                && (state
+                    .provinces
+                    .values()
+                    .any(|p| !p.is_sea && p.owner == Some(pid))
+                    || state.units.values().any(|u| u.owner == pid))
+        })
+        .count();
+
+    // Rompe aliança se o aliado está perto de vencer ou se não restam inimigos comuns!
+    for &ally in &allies {
+        let ally_vp = state.player_victory_points(ally);
+        if active_non_allies == 0 || ally_vp * 100 >= vp_goal.max(1) * 75 {
+            cmds.push(Command::BreakAlliance { target: ally });
+            return;
+        }
+    }
+
+    // Aceita proposta pendente se tiver menos de 2 aliados e ainda houver inimigos.
+    if allies.len() < 2 && active_non_allies >= 2 {
+        if let Some(&(from, _)) = state
+            .alliance_proposals
+            .iter()
+            .find(|&&(from, to)| to == player && !state.are_allied(player, from))
+        {
+            cmds.push(Command::AcceptAlliance { from });
+            return;
+        }
+    }
+
+    // Ocasionalmente propõe aliança para uma nação não-vizinha se estiver sem aliados.
+    if allies.is_empty() && active_non_allies >= 3 && state.tick.is_multiple_of(50) {
+        let mut border_owners = BTreeSet::new();
+        for &pid in my_provs {
+            if let Some(p) = state.provinces.get(&pid) {
+                for nb in &p.neighbors {
+                    if let Some(o) = state.provinces.get(&nb.id).and_then(|np| np.owner) {
+                        border_owners.insert(o);
+                    }
+                }
+            }
+        }
+        if let Some(&cand) = state.players.keys().find(|&&other| {
+            other != player
+                && !border_owners.contains(&other)
+                && !state.alliance_proposals.contains(&(player, other))
+                && state
+                    .provinces
+                    .values()
+                    .any(|p| !p.is_sea && p.owner == Some(other))
+        }) {
+            cmds.push(Command::ProposeAlliance { target: cand });
+        }
+    }
+}
+
+/// BFS multi-fonte a partir das províncias de fronteira (ou de alvos não-aliados se sem fronteira)
+/// devolvendo o próximo salto para exércitos estacionados no interior chegarem à frente.
+fn next_step_to_frontline(
+    state: &GameState,
+    player: PlayerId,
+    frontier: &BTreeSet<ProvinceId>,
+) -> BTreeMap<ProvinceId, ProvinceId> {
+    let mut next_hop: BTreeMap<ProvinceId, ProvinceId> = BTreeMap::new();
+    let mut visited: BTreeSet<ProvinceId> = BTreeSet::new();
+    let mut queue: VecDeque<ProvinceId> = VecDeque::new();
+
+    if !frontier.is_empty() {
+        for &f in frontier {
+            visited.insert(f);
+            queue.push_back(f);
+        }
+    } else {
+        // Sem fronteira direta: parte de qualquer província terrestre não-aliada (permite travessia).
+        for p in state.provinces.values() {
+            if !p.is_sea && !p.owner.is_some_and(|o| state.are_allied(player, o)) {
+                visited.insert(p.id);
+                queue.push_back(p.id);
+            }
+        }
+    }
+
+    while let Some(cur) = queue.pop_front() {
+        let Some(p) = state.provinces.get(&cur) else {
+            continue;
+        };
+        for nb in &p.neighbors {
+            if visited.contains(&nb.id) {
+                continue;
+            }
+            if let Some(np) = state.provinces.get(&nb.id) {
+                // Só propaga por províncias próprias/aliadas ou mar (para atravessar até o alvo).
+                if np.is_sea || np.owner.is_some_and(|o| state.are_allied(player, o)) {
+                    visited.insert(nb.id);
+                    next_hop.insert(nb.id, cur);
+                    queue.push_back(nb.id);
+                }
+            }
+        }
+    }
+    next_hop
+}

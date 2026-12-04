@@ -83,15 +83,28 @@ pub fn state_hash(state: &GameState) -> String {
     push_u64(&mut buf, state.rng_state);
     push_u64(&mut buf, state.next_unit_id);
     push_u64(&mut buf, state.next_army_id);
+    push_u64(&mut buf, state.next_missile_id);
     buf.push(u8::from(state.finished));
     push_opt_u32(&mut buf, state.winner);
+    push_opt_u32(&mut buf, state.victory_points_target);
 
     push_u64(&mut buf, state.provinces.len() as u64);
     for p in state.provinces.values() {
         push_u32(&mut buf, p.id);
         push_opt_u32(&mut buf, p.owner);
         buf.push(p.terrain as u8);
+        buf.push(u8::from(p.is_sea));
+        buf.push(p.morale);
+        push_u32(&mut buf, p.occupation_ticks);
+        push_u32(&mut buf, p.victory_points);
+        buf.push(u8::from(p.is_key_province));
         push_res(&mut buf, p.income);
+        push_u64(&mut buf, p.buildings.len() as u64);
+        for b in p.buildings.values() {
+            buf.push(b.kind as u8);
+            push_i32(&mut buf, b.hp);
+            push_i32(&mut buf, b.max_hp);
+        }
     }
 
     push_u64(&mut buf, state.players.len() as u64);
@@ -101,6 +114,26 @@ pub fn state_hash(state: &GameState) -> String {
         push_u64(&mut buf, pl.core_provinces.len() as u64);
         for &cid in &pl.core_provinces {
             push_u32(&mut buf, cid);
+        }
+        push_u64(&mut buf, pl.researched_techs.len() as u64);
+        for tid in &pl.researched_techs {
+            push_u64(&mut buf, tid.len() as u64);
+            buf.extend_from_slice(tid.as_bytes());
+        }
+        match &pl.active_research {
+            None => buf.push(0),
+            Some(r) => {
+                buf.push(1);
+                push_u64(&mut buf, r.tech_id.len() as u64);
+                buf.extend_from_slice(r.tech_id.as_bytes());
+                push_u32(&mut buf, r.ticks_left);
+                push_u32(&mut buf, r.ticks_total);
+            }
+        }
+        push_u64(&mut buf, pl.recon_reveals.len() as u64);
+        for (&rpid, &until) in &pl.recon_reveals {
+            push_u32(&mut buf, rpid);
+            push_u64(&mut buf, until);
         }
     }
 
@@ -133,6 +166,21 @@ pub fn state_hash(state: &GameState) -> String {
         push_u32(&mut buf, a.owner);
         push_u32(&mut buf, a.location);
         buf.push(u8::from(a.supplied));
+        buf.push(a.stance as u8);
+        buf.push(u8::from(a.paused));
+        push_opt_u32(&mut buf, a.attack_target);
+        push_opt_u32(&mut buf, a.home_base);
+        push_opt_u32(&mut buf, a.bombard_target);
+        match &a.air_mission {
+            None => buf.push(0),
+            Some(am) => {
+                buf.push(1);
+                buf.push(am.kind as u8);
+                push_u32(&mut buf, am.home_base);
+                push_u32(&mut buf, am.target);
+                buf.push(u8::from(am.returning));
+            }
+        }
         push_u64(&mut buf, a.units.len() as u64);
         for &uid in &a.units {
             push_u64(&mut buf, uid);
@@ -158,6 +206,24 @@ pub fn state_hash(state: &GameState) -> String {
         push_u32(&mut buf, o.province);
         buf.push(o.kind as u8);
         push_u32(&mut buf, o.ticks_left);
+    }
+
+    push_u64(&mut buf, state.constructions.len() as u64);
+    for c in &state.constructions {
+        push_u32(&mut buf, c.owner);
+        push_u32(&mut buf, c.province);
+        buf.push(c.kind as u8);
+        push_u32(&mut buf, c.ticks_left);
+    }
+
+    push_u64(&mut buf, state.missiles.len() as u64);
+    for m in &state.missiles {
+        push_u64(&mut buf, m.id);
+        push_u32(&mut buf, m.owner);
+        push_u32(&mut buf, m.from);
+        push_u32(&mut buf, m.target);
+        push_u32(&mut buf, m.ticks_left);
+        push_u32(&mut buf, m.ticks_total);
     }
 
     push_u64(&mut buf, state.alliances.len() as u64);
