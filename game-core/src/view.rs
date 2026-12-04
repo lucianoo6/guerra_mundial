@@ -297,6 +297,16 @@ impl GameState {
                     return true;
                 }
 
+                // O combate tem prioridade sobre a névoa: se uma força amiga está
+                // na mesma província, o adversário precisa aparecer durante a batalha.
+                let engaged_with_friendly = self
+                    .units
+                    .values()
+                    .any(|unit| unit.location == location && friendly_owners.contains(&unit.owner));
+                if engaged_with_friendly {
+                    return true;
+                }
+
                 // Durante uma invasão, revela a força assim que a animação cruza
                 // a metade da aresta (a fronteira), antes de chegar ao ponto de conquista.
                 let Some(movement) = movement else {
@@ -911,6 +921,35 @@ mod tests {
         assert!(after_crossing.armies.contains_key(&enemy));
         assert!(after_crossing.units.contains_key(&21));
         assert_eq!(after_crossing.armies[&enemy].location, 2);
+    }
+
+    #[test]
+    fn inimigo_em_combate_aparece_mesmo_fora_do_territorio_amigo() {
+        let mut s = GameState::demo();
+        let friendly = s.spawn_army_for_unit(Unit {
+            id: 31,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 32,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        let view = s.visible_for(1);
+        assert!(view.armies.contains_key(&friendly));
+        assert!(view.armies.contains_key(&enemy));
+        assert!(view.units.contains_key(&31));
+        assert!(view.units.contains_key(&32));
     }
 
     #[test]
