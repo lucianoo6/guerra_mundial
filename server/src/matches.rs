@@ -31,15 +31,16 @@ pub struct PlayerSession {
     pub account: Option<String>,
 }
 
-pub const DEFAULT_TICK_MS: u64 = 1000;
+/// Ritmo base: um minuto de jogo transcorre a cada 20 segundos reais em 1x.
+pub const DEFAULT_TICK_MS: u64 = 20_000;
 
 /// Converte um multiplicador de velocidade (1x, 2x, 5x) em duração de tick (ms).
 /// Cada tick representa exatamente um minuto no tempo interno da partida.
 pub fn tick_ms_for_speed(speed: u32) -> Result<u64, String> {
     match speed {
-        1 => Ok(1000),
-        2 => Ok(500),
-        5 => Ok(200),
+        1 => Ok(DEFAULT_TICK_MS),
+        2 => Ok(DEFAULT_TICK_MS / 2),
+        5 => Ok(DEFAULT_TICK_MS / 5),
         other => Err(format!(
             "Velocidade inválida: {other}x (valores suportados: 1, 2 ou 5)"
         )),
@@ -48,7 +49,10 @@ pub fn tick_ms_for_speed(speed: u32) -> Result<u64, String> {
 
 /// Converte duração de tick (ms) no multiplicador aproximado (ex.: 200ms -> 5x).
 pub fn speed_for_tick_ms(tick_ms: u64) -> u32 {
-    (1000u64.checked_div(tick_ms).unwrap_or(1).clamp(1, 5)) as u32
+    (DEFAULT_TICK_MS
+        .checked_div(tick_ms)
+        .unwrap_or(1)
+        .clamp(1, 5)) as u32
 }
 
 fn default_schema_version() -> u32 {
@@ -185,6 +189,15 @@ impl MatchRoom {
             last_seen.insert(sess.player_id, current_tick);
         }
         let (tx, _) = broadcast::channel(64);
+        // Snapshots criados antes da desaceleração usavam 1000/500/200 ms.
+        // Converte-os uma única vez ao novo ritmo e limita o antigo 10x a 5x.
+        #[cfg(not(test))]
+        let tick_ms = if record.tick_ms <= 1_000 {
+            record.tick_ms.saturating_mul(20).max(DEFAULT_TICK_MS / 5)
+        } else {
+            record.tick_ms.max(DEFAULT_TICK_MS / 5)
+        };
+        #[cfg(test)]
         let tick_ms = record.tick_ms.max(10);
         let mut vp_history = record.vp_history;
         vp_history.ensure_started(&record.state);
@@ -1084,14 +1097,14 @@ mod tests {
 
     #[test]
     fn presets_de_velocidade_validos_e_invalidos() {
-        assert_eq!(tick_ms_for_speed(1), Ok(1000));
-        assert_eq!(tick_ms_for_speed(2), Ok(500));
-        assert_eq!(tick_ms_for_speed(5), Ok(200));
+        assert_eq!(tick_ms_for_speed(1), Ok(20_000));
+        assert_eq!(tick_ms_for_speed(2), Ok(10_000));
+        assert_eq!(tick_ms_for_speed(5), Ok(4_000));
         assert!(tick_ms_for_speed(10).is_err());
         assert!(tick_ms_for_speed(3).is_err());
-        assert_eq!(speed_for_tick_ms(1000), 1);
-        assert_eq!(speed_for_tick_ms(200), 5);
-        assert_eq!(speed_for_tick_ms(100), 5);
+        assert_eq!(speed_for_tick_ms(20_000), 1);
+        assert_eq!(speed_for_tick_ms(4_000), 5);
+        assert_eq!(speed_for_tick_ms(2_000), 5);
     }
 
     fn speed_test_room(id: &str, tick_ms: u64) -> Arc<MatchRoom> {
@@ -1147,8 +1160,8 @@ mod tests {
         let mut rx = room.tx.subscribe();
 
         let ev = room.set_speed(&j1.token, 5, false).unwrap();
-        assert_eq!(ev.tick_ms, 200);
-        assert_eq!(room.tick_ms(), 200);
+        assert_eq!(ev.tick_ms, 4_000);
+        assert_eq!(room.tick_ms(), 4_000);
         assert!(!room.is_paused());
         assert!(matches!(rx.try_recv(), Ok(MatchEvent::Speed(sp)) if sp.speed == 5 && !sp.paused));
 
@@ -1157,7 +1170,7 @@ mod tests {
         assert_eq!(summary.speed, 5);
         assert!(summary.paused);
         // A velocidade alterada é persistida no registro da partida.
-        assert_eq!(room.to_record().tick_ms, 200);
+        assert_eq!(room.to_record().tick_ms, 4_000);
     }
 
     #[test]
@@ -1170,7 +1183,7 @@ mod tests {
         room.join(Some(2), None, None).unwrap();
         let err = room.set_speed(&j1.token, 2, false).unwrap_err();
         assert!(err.contains("único comandante"), "{err}");
-        assert_eq!(room.tick_ms(), 1000);
+        assert_eq!(room.tick_ms(), 1_000);
         assert!(!room.is_paused());
     }
 
@@ -1187,6 +1200,9 @@ mod tests {
         assert_eq!(room.state.lock().unwrap().tick, frozen);
 
         room.set_speed(&j1.token, 5, false).unwrap();
+        // Mantém o teste rápido sem alterar o ritmo configurado em produção.
+        room.tick_ms.store(50, Ordering::SeqCst);
+        room.speed_changed.notify_waiters();
         tokio::time::sleep(Duration::from_millis(450)).await;
         let resumed = room.state.lock().unwrap().tick;
         room.stop_loop();

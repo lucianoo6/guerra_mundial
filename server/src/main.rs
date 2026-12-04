@@ -21,7 +21,7 @@ use axum::{
     Json, Router,
 };
 use game_core::{Command, GameConfig, PlayerId, Scenario, StateDelta, TechTreeFile, World};
-use matches::{MatchEvent, MatchManager, MatchRoom, PlayerSession};
+use matches::{MatchEvent, MatchManager, MatchRoom, PlayerSession, DEFAULT_TICK_MS};
 use metrics::Metrics;
 use ratelimit::RateLimiter;
 use serde::Deserialize;
@@ -186,7 +186,7 @@ async fn main() {
         world,
         scenario,
         config,
-        Duration::from_secs(1),
+        Duration::from_millis(DEFAULT_TICK_MS),
         Some(Arc::clone(&accounts)),
         Some(Arc::clone(&metrics_collector)),
     );
