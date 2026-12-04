@@ -696,6 +696,9 @@ pub struct ScenarioPlayer {
     /// Onde o jogador começa. Aceita código de província (ex.: "BR-SP") ou de país inteiro
     /// (ex.: "BRA", que dá todas as províncias daquele país).
     pub provinces: Vec<String>,
+    /// ISO explícito da capital (província-chave de 5 VP e ponto de spawn das unidades iniciais).
+    #[serde(default)]
+    pub capital: Option<String>,
     /// Unidades iniciais criadas como exército na capital do jogador (E1).
     #[serde(default)]
     pub starting_units: Vec<UnitKind>,
@@ -760,18 +763,19 @@ impl GameState {
         }
         for sp in &scenario.players {
             let mut cores = BTreeSet::new();
-            let mut capital: Option<ProvinceId> = None;
+            let mut first_prov: Option<ProvinceId> = None;
+            let mut explicit_cap: Option<ProvinceId> = None;
             for code in &sp.provinces {
-                let matches: Vec<ProvinceId> = world
+                let matches: Vec<(ProvinceId, &str)> = world
                     .provinces
                     .iter()
                     .filter(|p| !p.is_sea && (&p.iso == code || &p.country == code))
-                    .map(|p| p.id)
+                    .map(|p| (p.id, p.iso.as_str()))
                     .collect();
                 if matches.is_empty() {
                     return Err(format!("'{code}' não existe no mapa"));
                 }
-                for id in matches {
+                for (id, iso) in matches {
                     let prov = s
                         .provinces
                         .get_mut(&id)
@@ -781,12 +785,20 @@ impl GameState {
                     }
                     prov.owner = Some(sp.id);
                     Self::seed_starting_buildings(prov, &s.config);
-                    if capital.is_none() {
-                        capital = Some(id);
-                        prov.is_key_province = true;
-                        prov.victory_points = key_vp;
+                    if first_prov.is_none() {
+                        first_prov = Some(id);
+                    }
+                    if sp.capital.as_deref() == Some(iso) {
+                        explicit_cap = Some(id);
                     }
                     cores.insert(id);
+                }
+            }
+            let capital = explicit_cap.or(first_prov);
+            if let Some(cap_id) = capital {
+                if let Some(prov) = s.provinces.get_mut(&cap_id) {
+                    prov.is_key_province = true;
+                    prov.victory_points = key_vp;
                 }
             }
             s.players.insert(
@@ -903,6 +915,7 @@ mod tests {
                 id: 1,
                 name: "J1".into(),
                 provinces: vec!["AAA".into()],
+                capital: None,
                 starting_units: vec![],
             }],
         };
@@ -950,6 +963,7 @@ mod tests {
                 id: 1,
                 name: "J1".into(),
                 provinces: vec!["XXX".into()],
+                capital: None,
                 starting_units: vec![],
             }],
         };
@@ -967,6 +981,7 @@ mod tests {
                 id: 1,
                 name: "J1".into(),
                 provinces: vec!["ZZZ".into()],
+                capital: None,
                 starting_units: vec![],
             }],
         };

@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-guerra_dev}
       POSTGRES_DB: ${POSTGRES_DB:-guerra}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,13 +26,14 @@ services:
       PORT: ${PORT:-3000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgres://${POSTGRES_USER:-guerra}:${POSTGRES_PASSWORD:-guerra_dev}@postgres:5432/${POSTGRES_DB:-guerra}
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
     ports:
       - "${PORT:-3000}:3000"
     volumes:
-      - ./troops:/app/troops
+      - troops_data:/app/troops
     stop_grace_period: 15s
     restart: unless-stopped
 
 volumes:
   pgdata:
+  troops_data:

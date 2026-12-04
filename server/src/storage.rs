@@ -53,12 +53,29 @@ impl FileStorage {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("criar diretório: {e}"))?;
         }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, content).map_err(|e| format!("gravar temporário: {e}"))?;
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
+        let suffix = hex_encode(&random_bytes::<6>());
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("snapshot");
+        let tmp = path.with_file_name(format!("{file_name}.{suffix}.tmp"));
+        {
+            use std::io::Write as _;
+            let mut f =
+                std::fs::File::create(&tmp).map_err(|e| format!("criar temporário: {e}"))?;
+            f.write_all(content)
+                .map_err(|e| format!("gravar temporário: {e}"))?;
+            f.sync_all()
+                .map_err(|e| format!("sincronizar temporário: {e}"))?;
         }
-        std::fs::rename(&tmp, path).map_err(|e| format!("renomear snapshot: {e}"))?;
+        if let Err(first_err) = std::fs::rename(&tmp, path) {
+            // No Windows, rename pode falhar se o destino já existe; substitui com fallback seguro.
+            let _ = std::fs::remove_file(path);
+            if let Err(e) = std::fs::rename(&tmp, path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("renomear snapshot ({first_err} / {e})"));
+            }
+        }
         Ok(())
     }
 }
@@ -80,56 +97,74 @@ impl Storage for FileStorage {
             .join(format!("{}.json", Self::safe_filename(&record.id)));
         let data = serde_json::to_vec(record).map_err(|e| format!("serializar partida: {e}"))?;
         let size = data.len() as u64;
-        Self::write_atomic(&path, &data)?;
+        tokio::task::spawn_blocking(move || Self::write_atomic(&path, &data))
+            .await
+            .map_err(|e| format!("join save_match: {e}"))??;
         Ok(size)
     }
 
     async fn load_matches(&self) -> Result<Vec<MatchRecord>, String> {
         let dir = self.matches_dir();
-        if !dir.exists() {
-            return Ok(Vec::new());
-        }
-        let mut out = Vec::new();
-        let entries = std::fs::read_dir(&dir).map_err(|e| format!("ler pasta de saves: {e}"))?;
-        for entry in entries {
-            let entry = entry.map_err(|e| format!("entrada de save: {e}"))?;
-            let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) != Some("json") {
-                continue;
+        tokio::task::spawn_blocking(move || {
+            if !dir.exists() {
+                return Ok(Vec::new());
             }
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| format!("ler {}: {e}", path.display()))?;
-            let rec = crate::migrations::deserialize_and_migrate(&text)
-                .map_err(|e| format!("migrar {}: {e}", path.display()))?;
-            out.push(rec);
-        }
-        out.sort_by(|a, b| a.id.cmp(&b.id));
-        Ok(out)
+            let mut out = Vec::new();
+            let entries =
+                std::fs::read_dir(&dir).map_err(|e| format!("ler pasta de saves: {e}"))?;
+            for entry in entries {
+                let entry = entry.map_err(|e| format!("entrada de save: {e}"))?;
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path)
+                    .map_err(|e| format!("ler {}: {e}", path.display()))?;
+                let rec = crate::migrations::deserialize_and_migrate(&text)
+                    .map_err(|e| format!("migrar {}: {e}", path.display()))?;
+                out.push(rec);
+            }
+            out.sort_by(|a, b| a.id.cmp(&b.id));
+            Ok(out)
+        })
+        .await
+        .map_err(|e| format!("join load_matches: {e}"))?
     }
 
     async fn delete_match(&self, id: &str) -> Result<(), String> {
         let path = self
             .matches_dir()
             .join(format!("{}.json", Self::safe_filename(id)));
-        if path.exists() {
-            std::fs::remove_file(&path).map_err(|e| format!("remover save: {e}"))?;
-        }
-        Ok(())
+        tokio::task::spawn_blocking(move || {
+            if path.exists() {
+                std::fs::remove_file(&path).map_err(|e| format!("remover save: {e}"))?;
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("join delete_match: {e}"))?
     }
 
     async fn save_accounts_json(&self, json: &str) -> Result<(), String> {
         let path = self.dir.join("accounts.json");
-        Self::write_atomic(&path, json.as_bytes())
+        let bytes = json.as_bytes().to_vec();
+        tokio::task::spawn_blocking(move || Self::write_atomic(&path, &bytes))
+            .await
+            .map_err(|e| format!("join save_accounts: {e}"))?
     }
 
     async fn load_accounts_json(&self) -> Result<Option<String>, String> {
         let path = self.dir.join("accounts.json");
-        if !path.exists() {
-            return Ok(None);
-        }
-        std::fs::read_to_string(&path)
-            .map(Some)
-            .map_err(|e| format!("ler contas: {e}"))
+        tokio::task::spawn_blocking(move || {
+            if !path.exists() {
+                return Ok(None);
+            }
+            std::fs::read_to_string(&path)
+                .map(Some)
+                .map_err(|e| format!("ler contas: {e}"))
+        })
+        .await
+        .map_err(|e| format!("join load_accounts: {e}"))?
     }
 }
 
@@ -646,12 +681,14 @@ mod tests {
                     id: 1,
                     name: "J1".into(),
                     provinces: vec!["BRA".into()],
+                    capital: None,
                     starting_units: vec![],
                 },
                 ScenarioPlayer {
                     id: 2,
                     name: "J2".into(),
                     provinces: vec!["ARG".into()],
+                    capital: None,
                     starting_units: vec![],
                 },
             ],
@@ -859,12 +896,14 @@ mod tests {
                     id: 1,
                     name: "J1".into(),
                     provinces: vec!["BRA".into()],
+                    capital: None,
                     starting_units: vec![UnitKind::Infantry],
                 },
                 ScenarioPlayer {
                     id: 2,
                     name: "J2".into(),
                     provinces: vec!["ARG".into()],
+                    capital: None,
                     starting_units: vec![UnitKind::Infantry],
                 },
             ],

@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guerra Mundial — Comando Estratégico</title>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous">
+<link rel="stylesheet" href="/assets/flags/flags.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
 <style>
   :root {
     --bg: #080e16;
@@ -33,6 +34,13 @@
     font-size: 13px;
     -webkit-font-smoothing: antialiased;
   }
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
 
   header {
     display: flex;
@@ -43,6 +51,7 @@
     border-bottom: 1px solid var(--border);
     flex-wrap: wrap;
     min-height: 46px;
+    flex-shrink: 0;
   }
   #topResourceBar {
     display: flex;
@@ -54,6 +63,7 @@
     min-height: 36px;
     flex-wrap: wrap;
     font-size: 12px;
+    flex-shrink: 0;
   }
   .top-res-pill {
     display: inline-flex;
@@ -131,6 +141,7 @@
     transition: border-color 0.15s, background-color 0.15s;
   }
   select:focus, input:focus { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   button {
     cursor: pointer;
     font-weight: 600;
@@ -155,7 +166,8 @@
     grid-template-columns: 1fr 376px;
     gap: 10px;
     padding: 10px;
-    height: calc(100vh - 84px);
+    flex: 1;
+    min-height: 0;
   }
   aside {
     display: flex;
@@ -318,13 +330,13 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 54px;
+    height: calc(54px + env(safe-area-inset-bottom, 0px));
     z-index: 50;
     background: var(--surface);
     border-top: 1px solid var(--border-hi);
     grid-template-columns: repeat(6, 1fr);
     gap: 2px;
-    padding: 4px;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
     touch-action: manipulation;
   }
   .mob-nav-btn {
@@ -370,8 +382,10 @@
     #topResourceBar::-webkit-scrollbar { display: none; }
     main {
       display: block;
-      padding: 0;
-      height: calc(100dvh - 134px);
+      padding: 0 0 calc(54px + env(safe-area-inset-bottom, 0px));
+      flex: 1;
+      min-height: 0;
+      height: auto;
     }
     #mapWrap {
       width: 100%;
@@ -387,7 +401,7 @@
       position: fixed;
       left: 0;
       right: 0;
-      bottom: 54px;
+      bottom: calc(54px + env(safe-area-inset-bottom, 0px));
       height: 62dvh;
       max-height: 520px;
       z-index: 45;
@@ -643,11 +657,38 @@
     z-index: 6;
   }
   .army-inner {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     transform: scale(var(--u-scale, 1));
     transform-origin: center center;
+  }
+  .flag-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+    flex-shrink: 0;
+    vertical-align: middle;
+    background: #0f172a;
+  }
+  .flag-box .flag { display: block; flex-shrink: 0; }
+  .flag-sm { width: 18px; height: 12px; }
+  .flag-sm .flag { transform: scale(0.5625); }
+  .flag-md { width: 22px; height: 15px; }
+  .flag-md .flag { transform: scale(0.6875); }
+  .flag-xs { width: 14px; height: 9px; }
+  .flag-xs .flag { transform: scale(0.4375); }
+  .army-flag {
+    position: absolute;
+    top: 15px;
+    left: -6px;
+    z-index: 3;
+    pointer-events: none;
   }
   .army-badge {
     width: 34px;
@@ -762,9 +803,10 @@
     display: none;
     position: absolute;
     top: 12px;
-    right: 12px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 25;
-    max-width: min(360px, 82vw);
+    max-width: min(380px, 84vw);
     padding: 8px 12px;
     border-radius: 6px;
     background: rgba(127, 29, 29, 0.94);
@@ -938,7 +980,7 @@
   <span id="myVpBadge" class="pill speed" title="Pontos de Vitória / Meta">VP 0/0</span>
   <span id="myStability" class="pill ally" title="Estabilidade interna">Estab 100%</span>
   <button id="topResearchPill" type="button" title="Abrir painel de pesquisa">Pesquisa (0)</button>
-  <span id="myFaction" style="margin-left:auto;color:#f8fafc;font-weight:700;white-space:nowrap">---</span>
+  <span id="myFaction" style="margin-left:auto;color:#f8fafc;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:6px">---</span>
 </div>
 
 <main>
@@ -1387,6 +1429,11 @@ const I18N = {
     movShort: 'Mov',
     inCombat: 'EM COMBATE',
     noSupplyCap: 'SEM SUPRIMENTO',
+    oilShort: 'P',
+    matchFinishedTag: '[FIM]',
+    evLoginOk: 'Login efetuado: {u}',
+    evRegisterOk: 'Conta criada: {u}',
+    mapLibError: 'Falha ao carregar biblioteca do mapa (MapLibre). Verifique sua conexão.',
   },
   'en': {
     pageTitle: 'World War — Strategic Command',
@@ -1576,6 +1623,11 @@ const I18N = {
     movShort: 'Mov',
     inCombat: 'IN COMBAT',
     noSupplyCap: 'NO SUPPLY',
+    oilShort: 'O',
+    matchFinishedTag: '[END]',
+    evLoginOk: 'Signed in: {u}',
+    evRegisterOk: 'Account created: {u}',
+    mapLibError: 'Failed to load map engine (MapLibre). Check your network connection.',
   },
 };
 
@@ -1604,6 +1656,9 @@ const TECH_I18N_EN = {
   tactical_missiles:   { name: 'Guided Tactical Missiles', description: 'Enables long-range conventional missile launches from Factories or Airbases (interceptable by Anti-Air).' },
 };
 
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 function t(key, vars) {
   const dict = I18N[currentLang] || I18N['pt-BR'];
   let s = dict[key] ?? I18N['pt-BR'][key] ?? key;
@@ -1729,6 +1784,64 @@ function factionOf(ownerId) {
   return FACTIONS[(ownerId - 1) % FACTIONS.length];
 }
 
+// Mapeamento ISO-3 -> ISO-2 para o sprite local flat (World-Flag-Sprites, licença MIT)
+const ISO3_TO_ISO2 = {
+  AFG:'af',ALA:'ax',ALD:'ax',ALB:'al',DZA:'dz',ASM:'as',AND:'ad',AGO:'ao',AIA:'ai',ATA:'aq',ATG:'ag',
+  ARG:'ar',ARM:'am',ABW:'aw',AUS:'au',ATC:'au',AUT:'at',AZE:'az',BHS:'bs',BHR:'bh',BGD:'bd',BRB:'bb',
+  BLR:'by',BEL:'be',BLZ:'bz',BEN:'bj',BMU:'bm',BTN:'bt',BOL:'bo',BIH:'ba',BWA:'bw',BRA:'br',BRI:'br',
+  BRN:'bn',BGR:'bg',BFA:'bf',BDI:'bi',KHM:'kh',CMR:'cm',CAN:'ca',CPV:'cv',CYM:'ky',CAF:'cf',
+  TCD:'td',CHL:'cl',CHN:'cn',CXR:'cx',CCK:'cc',COL:'co',COM:'km',COG:'cg',COD:'cd',COK:'ck',
+  CRI:'cr',CIV:'ci',HRV:'hr',CUB:'cu',CUW:'cw',CYP:'cy',CYN:'cy',CZE:'cz',DNK:'dk',DJI:'dj',DMA:'dm',
+  DOM:'do',ECU:'ec',EGY:'eg',SLV:'sv',GNQ:'gq',ERI:'er',EST:'ee',ETH:'et',FLK:'fk',FRO:'fo',
+  FJI:'fj',FIN:'fi',FRA:'fr',PYF:'pf',ATF:'tf',CLP:'fr',GAB:'ga',GMB:'gm',GEO:'ge',DEU:'de',GHA:'gh',
+  GIB:'gi',GRC:'gr',GRL:'gl',GRD:'gd',GUM:'gu',GTM:'gt',GGY:'gg',GIN:'gn',GNB:'gw',GUY:'gy',
+  HTI:'ht',HND:'hn',HKG:'hk',HUN:'hu',HMD:'au',ISL:'is',IND:'in',IDN:'id',IOA:'au',IOT:'gb',IRN:'ir',IRQ:'iq',IRL:'ie',
+  IMN:'im',ISR:'il',ITA:'it',JAM:'jm',JPN:'jp',JEY:'je',JOR:'jo',KAZ:'kz',KAS:'in',KEN:'ke',KIR:'ki',
+  PRK:'kp',KOR:'kr',KWT:'kw',KGZ:'kg',LAO:'la',LVA:'lv',LBN:'lb',LSO:'ls',LBR:'lr',
+  LBY:'ly',LIE:'li',LTU:'lt',LUX:'lu',MAC:'mo',MKD:'mk',MDG:'mg',MWI:'mw',MYS:'my',MDV:'mv',
+  MLI:'ml',MLT:'mt',MHL:'mh',MRT:'mr',MUS:'mu',MYT:'yt',MEX:'mx',FSM:'fm',MDA:'md',MCO:'mc',
+  MNG:'mn',MNE:'me',MSR:'ms',MAR:'ma',MOZ:'mz',MMR:'mm',NAM:'na',NRU:'nr',NPL:'np',NLD:'nl',
+  NCL:'nc',NZL:'nz',NIC:'ni',NER:'ne',NGA:'ng',NIU:'nu',NFK:'nf',MNP:'mp',NOR:'no',OMN:'om',
+  PAK:'pk',PLW:'pw',PSE:'ps',PSX:'ps',PAN:'pa',PNG:'pg',PRY:'py',PER:'pe',PHL:'ph',PCN:'pn',
+  POL:'pl',PRT:'pt',PRI:'pr',QAT:'qa',ROU:'ro',RUS:'ru',RWA:'rw',BLM:'bl',SHN:'sh',KNA:'kn',
+  LCA:'lc',MAF:'mf',SPM:'fr',VCT:'vc',WSM:'ws',SMR:'sm',STP:'st',SAU:'sa',SEN:'sn',SRB:'rs',
+  SYC:'sc',SLE:'sl',SGP:'sg',SVK:'sk',SVN:'si',SLB:'sb',SOM:'so',SOL:'so',ZAF:'za',SGS:'gs',
+  SSD:'ss',SDS:'ss',ESP:'es',LKA:'lk',SDN:'sd',SUR:'sr',SWZ:'sz',SWE:'se',CHE:'ch',SYR:'sy',
+  TWN:'tw',TJK:'tj',TZA:'tz',THA:'th',TLS:'tl',TGO:'tg',TKL:'tk',TON:'to',TTO:'tt',TUN:'tn',
+  TUR:'tr',TKM:'tm',TCA:'tc',TUV:'tv',UGA:'ug',UKR:'ua',ARE:'ae',GBR:'gb',ESB:'gb',WSB:'gb',
+  USA:'us',UMI:'us',USG:'us',URY:'uy',UZB:'uz',VUT:'vu',VAT:'va',VEN:'ve',VNM:'vn',VGB:'vg',VIR:'vi',
+  WLF:'wf',ESH:'eh',SAH:'eh',YEM:'ye',ZMB:'zm',ZWE:'zw',CSI:'au',
+};
+
+function flagHtmlForIso3(iso3, size = 'sm', extraCls = '') {
+  if (!iso3) return '';
+  const iso2 = ISO3_TO_ISO2[String(iso3).toUpperCase()];
+  if (!iso2) return '';
+  const cls = extraCls ? `flag-box flag-${size} ${extraCls}` : `flag-box flag-${size}`;
+  return `<span class="${cls}"><span class="flag flag-${iso2}"></span></span>`;
+}
+
+function playerIso3(ownerId) {
+  if (ownerId == null || !state) return null;
+  const pl = state.players?.[ownerId];
+  if (pl?.home_province != null && provMeta[pl.home_province]?.country) {
+    return provMeta[pl.home_province].country;
+  }
+  for (const pid in state.provinces) {
+    if (state.provinces[pid]?.owner === ownerId && provMeta[pid]?.country) {
+      return provMeta[pid].country;
+    }
+  }
+  return null;
+}
+
+function flagHtmlForPlayer(ownerId, size = 'sm', extraCls = '') {
+  const real = flagHtmlForIso3(playerIso3(ownerId), size, extraCls);
+  if (real) return real;
+  const fac = factionOf(ownerId);
+  return fac ? fac.emblem : '';
+}
+
 // ---------- Relevo suave cartográfico e grade marítima (sem pixel art, 100% local) ----------
 function makeSmoothReliefImage() {
   const S = 256;
@@ -1813,6 +1926,15 @@ let lastProdSig = '';
 let lastTechSig = '';
 let lastIntelSig = '';
 let lastVpSig = '';
+let lastDipSig = '';
+let wsReconnectTimer = null;
+let wsReconnectDelay = 1000;
+let wsClosingIntentional = false;
+let countryOwnerMap = new Map();
+let lastRouteGeoAt = 0;
+let lastFilterProv = null;
+let lastFilterSea = null;
+let lastFilterCountry = null;
 let lastAttackAlertTick = 0;
 let attackToastTimer = null;
 let browserAlertsEnabled = false;
@@ -1865,7 +1987,12 @@ function setActiveTab(tab, openMobile = true) {
     $('sideDrawer').classList.add('mob-open');
   }
   syncMobileNavActive();
-  if (tab === 'research' && state) { lastTechSig = ''; renderResearch(); }
+  if (state) {
+    if (tab === 'province') { renderBuildings(); renderProductionButtons(); }
+    else if (tab === 'army') { renderRoster(); }
+    else if (tab === 'research') { lastTechSig = ''; renderResearch(); }
+    else if (tab === 'diplomacy') { renderVpBoard(); renderDiplomacy(); }
+  }
   if (tab === 'events') renderEventsFeed();
 }
 
@@ -2042,8 +2169,15 @@ function formatRate(val) {
 
 function renderTopResourceBar() {
   if (!state) return;
-  const myPlayer = state.players[me()];
-  $('myFaction').textContent = myPlayer ? myPlayer.name : '---';
+  const myId = me();
+  const myPlayer = state.players[myId];
+  const facEl = $('myFaction');
+  if (myPlayer) {
+    const fl = flagHtmlForPlayer(myId, 'md');
+    facEl.innerHTML = `${fl}<span>${escHtml(myPlayer.name)}</span>`;
+  } else {
+    facEl.textContent = '---';
+  }
   if (myPlayer && myPlayer.resources) {
     $('rMoney').textContent = myPlayer.resources.money;
     $('rMetal').textContent = myPlayer.resources.metal;
@@ -2243,7 +2377,14 @@ async function init() {
     cx: f.properties.cx,
     cy: f.properties.cy,
     area: f.properties.area || 0,
-  }));
+  })).sort((a, b) => b.area - a.area);
+
+  if (typeof maplibregl === 'undefined') {
+    $('mapHud').textContent = t('mapLibError');
+    await refreshAccount();
+    await refreshMatches();
+    return;
+  }
 
   map = new maplibregl.Map({
     container: 'map',
@@ -2454,7 +2595,7 @@ async function init() {
       map.getCanvas().style.cursor = '';
     });
 
-    map.on('zoom', () => { updateUnitZoom(); renderLabels(); });
+    map.on('zoom', updateUnitZoom);
     map.on('move', renderLabels);
 
     mapReady = true;
@@ -2469,20 +2610,30 @@ async function init() {
   if (matchToken && currentMatchId) connectWs();
 }
 
-function getCountryOwner(iso) {
-  if (!state) return null;
-  const counts = {};
+function rebuildCountryOwners() {
+  countryOwnerMap = new Map();
+  if (!state) return;
+  const byCountry = new Map();
   for (const pid in state.provinces) {
     const meta = provMeta[pid];
-    if (!meta || meta.country !== iso) continue;
+    if (!meta || !meta.country) continue;
     const o = state.provinces[pid].owner;
-    if (o != null) counts[o] = (counts[o] || 0) + 1;
+    if (o == null) continue;
+    let counts = byCountry.get(meta.country);
+    if (!counts) { counts = {}; byCountry.set(meta.country, counts); }
+    counts[o] = (counts[o] || 0) + 1;
   }
-  let best = null, bestN = 0;
-  for (const o in counts) {
-    if (counts[o] > bestN) { bestN = counts[o]; best = Number(o); }
+  for (const [iso, counts] of byCountry.entries()) {
+    let best = null, bestN = 0;
+    for (const o in counts) {
+      if (counts[o] > bestN) { bestN = counts[o]; best = Number(o); }
+    }
+    if (best != null) countryOwnerMap.set(iso, best);
   }
-  return best;
+}
+
+function getCountryOwner(iso) {
+  return countryOwnerMap.has(iso) ? countryOwnerMap.get(iso) : null;
 }
 
 function renderLabels() {
@@ -2492,7 +2643,7 @@ function renderLabels() {
   const bounds = map.getBounds();
   const frag = document.createDocumentFragment();
 
-  // Rótulos de países (ordenados por área + detecção de colisão para não sobrepor)
+  // Rótulos de países (pré-ordenados por área + detecção de colisão para não sobrepor)
   const minArea = z < 2.1 ? 30 : z < 3.2 ? 10 : z < 4.4 ? 3 : 0.8;
   const placedBoxes = [];
   const fits = (x, y, w, h) => {
@@ -2503,8 +2654,7 @@ function renderLabels() {
     return true;
   };
   if (z < 5.4) {
-    const sortedCountries = countryMeta.slice().sort((a, b) => b.area - a.area);
-    for (const c of sortedCountries) {
+    for (const c of countryMeta) {
       if (c.area < minArea) continue;
       if (c.cx < bounds.getWest() - 8 || c.cx > bounds.getEast() + 8 ||
           c.cy < bounds.getSouth() - 6 || c.cy > bounds.getNorth() + 6) continue;
@@ -2516,8 +2666,8 @@ function renderLabels() {
       el.className = 'map-label country' + (owner != null ? ' owned' : '');
       el.style.left = pt.x.toFixed(1) + 'px';
       el.style.top = pt.y.toFixed(1) + 'px';
-      const fac = factionOf(owner);
-      if (fac) el.innerHTML = fac.emblem;
+      const flagHtml = owner != null ? flagHtmlForPlayer(owner, 'sm') : flagHtmlForIso3(c.iso, 'sm');
+      if (flagHtml) el.innerHTML = flagHtml;
       const txt = document.createElement('span');
       txt.textContent = c.name;
       el.appendChild(txt);
@@ -2582,7 +2732,7 @@ async function refreshMatches() {
     const nPlayers = (m.players || []).length;
     const botTag = m.bots_count ? ` · ${m.bots_count} bots` : '';
     const scTag = nPlayers > 2 ? ` · ${nPlayers}N` : '';
-    o.textContent = `${m.name} (${spd}x${scTag}${botTag} · T:${m.tick})${m.finished ? ' [FIM]' : ''}`;
+    o.textContent = `${m.name} (${spd}x${scTag}${botTag} · T:${m.tick})${m.finished ? ' ' + t('matchFinishedTag') : ''}`;
     ms.appendChild(o);
   });
   if (matchesList.some(m => m.id === currentMatchId)) ms.value = currentMatchId;
@@ -2627,6 +2777,23 @@ async function joinSelectedMatch() {
     matchToken = res.token;
     sessionStorage.setItem('gw_match', currentMatchId);
     sessionStorage.setItem('gw_token', matchToken);
+    selProv = null;
+    selArmy = null;
+    selCountryIso = null;
+    orderMode = 'move';
+    missileFromProv = null;
+    routeWaypoints = [];
+    checkedUnits.clear();
+    lastFilterProv = null;
+    lastFilterSea = null;
+    lastFilterCountry = null;
+    lastDipSig = '';
+    $('chatBox').replaceChildren();
+    unifiedEvents = [];
+    unreadEvents = 0;
+    updateEventBadges();
+    armyMarkers.forEach(m => m.marker.remove());
+    armyMarkers.clear();
     logMsg(t('evConnected', { name: res.player_name, id: res.match_id }));
     hasCenteredOnMatch = false;
     lastAttackAlertTick = 0;
@@ -2642,14 +2809,40 @@ async function joinSelectedMatch() {
 }
 
 function connectWs() {
-  if (ws) { try { ws.close(); } catch {} ws = null; }
+  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+  if (ws) {
+    wsClosingIntentional = true;
+    ws.onopen = ws.onclose = ws.onmessage = ws.onerror = null;
+    try { ws.close(); } catch {}
+    ws = null;
+  }
   if (!currentMatchId || !matchToken) return;
+  wsClosingIntentional = false;
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
   const url = `${proto}${location.host}/ws?match=${encodeURIComponent(currentMatchId)}&token=${encodeURIComponent(matchToken)}`;
-  ws = new WebSocket(url);
-  ws.onopen = () => { $('status').textContent = t('online'); $('led').classList.add('on'); };
-  ws.onclose = () => { $('status').textContent = t('offline'); $('led').classList.remove('on'); };
-  ws.onmessage = e => {
+  const sock = new WebSocket(url);
+  ws = sock;
+  sock.onopen = () => {
+    if (ws !== sock) return;
+    wsReconnectDelay = 1000;
+    $('status').textContent = t('online');
+    $('led').classList.add('on');
+  };
+  sock.onclose = ev => {
+    if (ws !== sock) return;
+    $('status').textContent = t('offline');
+    $('led').classList.remove('on');
+    if (!wsClosingIntentional && ev.code !== 1008 && currentMatchId && matchToken) {
+      const delay = wsReconnectDelay;
+      wsReconnectDelay = Math.min(15000, Math.round(wsReconnectDelay * 1.8));
+      wsReconnectTimer = setTimeout(() => {
+        wsReconnectTimer = null;
+        if (ws === sock) connectWs();
+      }, delay);
+    }
+  };
+  sock.onmessage = e => {
+    if (ws !== sock) return;
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'Snapshot') {
@@ -2666,6 +2859,8 @@ function connectWs() {
       lastTechSig = '';
       lastIntelSig = '';
       lastVpSig = '';
+      lastDipSig = '';
+      rebuildCountryOwners();
       const initReports = state?.players?.[state.viewer]?.intel_reports || [];
       initReports.forEach(r => {
         seenIntelKeys.add(`${r.tick}|${r.category}|${r.province}|${r.detail}`);
@@ -2690,10 +2885,14 @@ function connectWs() {
       render();
       renderLabels();
     } else if (m.type === 'Delta' && state) {
-      applyDelta(m.delta);
+      const ownerChanged = applyDelta(m.delta);
       lastTickAt = performance.now();
       detectProgressEvents();
       render();
+      if (ownerChanged) {
+        rebuildCountryOwners();
+        renderLabels();
+      }
     } else if (m.type === 'Chat') {
       addChat(m.message);
     } else if (m.error) {
@@ -2705,6 +2904,7 @@ function connectWs() {
 }
 
 function applyDelta(d) {
+  let ownerChanged = false;
   state.tick = d.tick;
   if (d.finished !== undefined) state.finished = d.finished;
   if (d.winner !== undefined) state.winner = d.winner;
@@ -2716,7 +2916,12 @@ function applyDelta(d) {
     if (d.my_stability !== undefined) mePlayer.stability = d.my_stability;
     if (d.my_intel_reports !== undefined) mePlayer.intel_reports = d.my_intel_reports;
   }
-  if (d.provinces_changed) d.provinces_changed.forEach(p => { state.provinces[p.id] = p; });
+  if (d.provinces_changed) {
+    d.provinces_changed.forEach(p => {
+      if (state.provinces[p.id]?.owner !== p.owner) ownerChanged = true;
+      state.provinces[p.id] = p;
+    });
+  }
   if (d.units_removed) d.units_removed.forEach(uid => { delete state.units[uid]; checkedUnits.delete(uid); });
   if (d.units_upsert) d.units_upsert.forEach(u => { state.units[u.id] = u; });
   state.armies ||= {};
@@ -2732,6 +2937,7 @@ function applyDelta(d) {
       if (state.players[pid]) state.players[pid].victory_points = vp;
     });
   }
+  return ownerChanged;
 }
 
 function send(cmd) {
@@ -2764,7 +2970,7 @@ function renderProductionButtons() {
   UNIT_ORDER.forEach(kind => {
     const st = state?.config?.units?.[kind];
     if (!st) return;
-    const costTxt = `$${st.cost.money} M${st.cost.metal} P${st.cost.oil}`;
+    const costTxt = `$${st.cost.money} M${st.cost.metal} ${t('oilShort')}${st.cost.oil}`;
     const missingTech = st.required_tech && !techs.has(st.required_tech);
     const missingBldg = st.required_building && !(provBldgs[st.required_building]?.hp > 0);
     let reqNote = '';
@@ -2779,7 +2985,7 @@ function renderProductionButtons() {
     btn.className = 'prod-btn';
     btn.disabled = Boolean(!isOwnProv || missingTech || missingBldg);
     btn.title = reqNote || `${uLbl} (${st.build_ticks}t)`;
-    btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${uLbl}</span><span class="cost">${costTxt}</span>${reqNote ? `<span class="b-req">${reqNote}</span>` : ''}</span>`;
+    btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${escHtml(uLbl)}</span><span class="cost">${escHtml(costTxt)}</span>${reqNote ? `<span class="b-req">${escHtml(reqNote)}</span>` : ''}</span>`;
     btn.onclick = () => {
       if (selProv == null) { logMsg(t('evSelectOwnProv'), true); return; }
       send({ type: 'Produce', province: selProv, kind });
@@ -2841,14 +3047,14 @@ function renderBuildings() {
     const btn = document.createElement('button');
     btn.className = 'bldg-btn';
     btn.disabled = Boolean(atFull || inQueue || missingTech || missingCoast);
-    let sub = `$${st.cost.money} M${st.cost.metal} P${st.cost.oil} · ${st.build_ticks}t`;
+    let sub = `$${st.cost.money} M${st.cost.metal} ${t('oilShort')}${st.cost.oil} · ${st.build_ticks}t`;
     let req = '';
     if (missingTech) req = `${t('reqLabel')}: ${techName(state?.config?.techs?.[st.required_tech] || { id: st.required_tech, name: st.required_tech })}`;
     else if (missingCoast) req = t('reqCoast');
     else if (inQueue) req = t('buildingInProgress');
     else if (atFull) req = t('installed');
     else if (existing && existing.hp < existing.max_hp) req = t('repairBldg');
-    btn.innerHTML = `<span class="b-name">${bldgLabel(kind)}</span><span class="b-meta">${sub}</span>${req ? `<span class="b-req">${req}</span>` : ''}`;
+    btn.innerHTML = `<span class="b-name">${escHtml(bldgLabel(kind))}</span><span class="b-meta">${escHtml(sub)}</span>${req ? `<span class="b-req">${escHtml(req)}</span>` : ''}`;
     btn.onclick = () => send({ type: 'Construct', province: selProv, kind });
     grid.appendChild(btn);
   });
@@ -2864,7 +3070,7 @@ function renderIntel() {
   const prov = selProv != null ? state?.provinces?.[selProv] : null;
   const foreignLand = Boolean(prov && !prov.is_sea && prov.owner !== me());
   const spyCost = state?.config?.spy_cost;
-  const spyTip = spyCost ? ` ($${spyCost.money} P${spyCost.oil})` : '';
+  const spyTip = spyCost ? ` ($${spyCost.money} ${t('oilShort')}${spyCost.oil})` : '';
   $('btnSpyIntel').disabled = !foreignLand;
   $('btnSpyIntel').title = `${t('btnSpyIntel')}${spyTip}`;
   $('btnSpySabotage').disabled = !foreignLand;
@@ -2941,7 +3147,8 @@ function renderVpBoard() {
     const fac = factionOf(p.id);
     const vp = p.victory_points || 0;
     const pct = Math.min(100, Math.round((vp / Math.max(1, goal)) * 100));
-    row.innerHTML = `<span class="row"><span class="mono muted" style="min-width:16px">#${rankPos}</span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:${fac ? fac.color : '#64748b'}"></span><span>${p.name}</span></span><span class="mono" style="color:#e2e8f0">${vp}/${goal} <span class="muted">(${pct}%)</span></span>`;
+    const fl = flagHtmlForPlayer(p.id, 'sm') || `<span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:${fac ? fac.color : '#64748b'}"></span>`;
+    row.innerHTML = `<span class="row"><span class="mono muted" style="min-width:16px">#${rankPos}</span>${fl}<span>${escHtml(p.name)}</span></span><span class="mono" style="color:#e2e8f0">${vp}/${goal} <span class="muted">(${pct}%)</span></span>`;
     board.appendChild(row);
   });
 }
@@ -2997,10 +3204,10 @@ function renderResearch() {
       ? `${t('prereq')}: ${tech.prerequisites.map(p => techName(state?.config?.techs?.[p] || { id: p, name: p })).join(', ')}`
       : t('noPrereq');
 
-    card.innerHTML = `<div class="t-title"><span>${techName(tech)}</span>${badge}</div>` +
-      `<div class="t-desc">${techDesc(tech)}</div>` +
-      `<div class="t-meta">$${tech.cost.money} M${tech.cost.metal} P${tech.cost.oil} · ${tech.research_ticks}t (${formatEta(tech.research_ticks)})</div>` +
-      `<div class="t-desc">${preTxt}</div>`;
+    card.innerHTML = `<div class="t-title"><span>${escHtml(techName(tech))}</span>${badge}</div>` +
+      `<div class="t-desc">${escHtml(techDesc(tech))}</div>` +
+      `<div class="t-meta">$${tech.cost.money} M${tech.cost.metal} ${escHtml(t('oilShort'))}${tech.cost.oil} · ${tech.research_ticks}t (${escHtml(formatEta(tech.research_ticks))})</div>` +
+      `<div class="t-desc">${escHtml(preTxt)}</div>`;
 
     if (isActive) {
       const pct = Math.max(0, Math.min(100, Math.round(((active.ticks_total - active.ticks_left) / Math.max(1, active.ticks_total)) * 100)));
@@ -3072,7 +3279,7 @@ function estimateArmyEtaTicks(army) {
     if (!cA || !cB) { total += 1; continue; }
     const km = haversineKm(cA, cB);
     const tKey = state.provinces[mv.path[i + 1]]?.terrain || provMeta[mv.path[i + 1]]?.terrain || 'Plains';
-    const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_mult || 100);
+    const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
     const effKm = Math.ceil((km * mult) / 100);
     total += Math.max(1, Math.ceil(effKm / speed));
   }
@@ -3088,6 +3295,16 @@ function formatEta(ticks) {
   return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
 }
 
+function interpLonLat(from, to, frac) {
+  let dlon = to[0] - from[0];
+  if (dlon > 180) dlon -= 360;
+  else if (dlon < -180) dlon += 360;
+  let lon = from[0] + dlon * frac;
+  if (lon > 180) lon -= 360;
+  else if (lon < -180) lon += 360;
+  return [lon, from[1] + (to[1] - from[1]) * frac];
+}
+
 function getArmyPosition(army, now) {
   const from = centroids[army.location];
   const mv = army.movement;
@@ -3099,7 +3316,7 @@ function getArmyPosition(army, now) {
   const elapsedTicks = Math.max(0, total - left);
   const subTick = army.paused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
   const frac = Math.max(0, Math.min(1, (elapsedTicks + subTick) / total));
-  return [from[0] + (to[0] - from[0]) * frac, from[1] + (to[1] - from[1]) * frac];
+  return interpLonLat(from, to, frac);
 }
 
 function isAlliedOrSelf(ownerId) {
@@ -3181,7 +3398,7 @@ function updateRoutesAndPositions(now) {
     const elapsed = Math.max(0, total - (ms.ticks_left || 0));
     const subTick = Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
     const frac = Math.max(0, Math.min(1, (elapsed + subTick) / total));
-    const curPos = [fromC[0] + (toC[0] - fromC[0]) * frac, fromC[1] + (toC[1] - fromC[1]) * frac];
+    const curPos = interpLonLat(fromC, toC, frac);
     features.push({
       type: 'Feature',
       properties: { color: '#ef4444', selected: true },
@@ -3222,6 +3439,22 @@ function updateRoutesAndPositions(now) {
 
   const src = map.getSource('routes');
   if (src) src.setData({ type: 'FeatureCollection', features });
+  lastRouteGeoAt = now;
+  return anyMoving;
+}
+
+function updateMovingMarkersOnly(now) {
+  if (!state || !mapReady) return false;
+  let anyMoving = (state.missiles || []).length > 0;
+  for (const army of Object.values(state.armies || {})) {
+    const mv = army.movement;
+    if (!mv || !mv.path || !mv.path.length) continue;
+    const pos = getArmyPosition(army, now);
+    if (!pos) continue;
+    if (!army.paused) anyMoving = true;
+    const m = armyMarkers.get(army.id);
+    if (m) m.marker.setLngLat(pos);
+  }
   return anyMoving;
 }
 
@@ -3230,7 +3463,11 @@ function ensureMoveAnimation() {
   const step = () => {
     moveRafId = null;
     if (!state || !mapReady) return;
-    const stillMoving = updateRoutesAndPositions(performance.now());
+    const now = performance.now();
+    // Atualiza marcadores DOM a 60 FPS, mas limita rebuild de GeoJSON de rotas a ~5 Hz.
+    const stillMoving = (now - lastRouteGeoAt >= 200)
+      ? updateRoutesAndPositions(now)
+      : updateMovingMarkersOnly(now);
     if (stillMoving) moveRafId = requestAnimationFrame(step);
   };
   moveRafId = requestAnimationFrame(step);
@@ -3312,7 +3549,10 @@ function renderArmies() {
       const etaEl = document.createElement('div');
       etaEl.className = 'army-eta';
       etaEl.style.display = 'none';
+      const flagEl = document.createElement('span');
+      flagEl.className = 'army-flag';
       inner.appendChild(badge);
+      inner.appendChild(flagEl);
       inner.appendChild(hpBar);
       inner.appendChild(etaEl);
       wrap.appendChild(inner);
@@ -3322,7 +3562,7 @@ function renderArmies() {
         onArmyClick(aid);
       });
       m = {
-        wrap, badge, symSpan, countEl, stateEl, hpFill, etaEl, lastKind: null,
+        wrap, badge, symSpan, countEl, stateEl, flagEl, hpFill, etaEl, lastKind: null, lastOwner: null,
         marker: new maplibregl.Marker({ element: wrap, anchor: 'center' }).setLngLat(pos).addTo(map),
       };
       armyMarkers.set(army.id, m);
@@ -3331,6 +3571,12 @@ function renderArmies() {
     if (m.lastKind !== primary.kind) {
       m.symSpan.innerHTML = UNIT_SYMBOLS[primary.kind] || '';
       m.lastKind = primary.kind;
+    }
+    if (m.lastOwner !== army.owner) {
+      const fHtml = flagHtmlForIso3(playerIso3(army.owner), 'xs');
+      m.flagEl.innerHTML = fHtml;
+      m.flagEl.style.display = fHtml ? 'inline-flex' : 'none';
+      m.lastOwner = army.owner;
     }
 
     let offset = [0, 0];
@@ -3396,7 +3642,7 @@ function renderArmies() {
     const etaTicks = moving ? estimateArmyEtaTicks(army) : 0;
     if (moving) {
       m.etaEl.style.display = 'block';
-      m.etaEl.textContent = army.paused ? `PAUSA (${etaTicks}t)` : `${etaTicks}t · ${formatEta(etaTicks)}`;
+      m.etaEl.textContent = army.paused ? `${t('paused').toUpperCase()} (${etaTicks}t)` : `${etaTicks}t · ${formatEta(etaTicks)}`;
     } else {
       m.etaEl.style.display = 'none';
     }
@@ -3426,6 +3672,10 @@ function renderArmies() {
 function onArmyClick(armyId) {
   const army = state?.armies?.[armyId];
   if (!army) return;
+  if (orderMode === 'missile' && missileFromProv != null) {
+    onProvince(army.location);
+    return;
+  }
   if (army.owner !== me()) {
     if (selArmy != null) { onProvince(army.location); return; }
     selProv = army.location;
@@ -3446,11 +3696,9 @@ function onArmyClick(armyId) {
 
 function renderDiplomacy() {
   const box = $('diplomacy');
-  box.replaceChildren();
   const myId = me();
   const query = ($('dipSearch')?.value || '').trim().toLowerCase();
   const others = Object.values(state.players).filter(p => p.id !== myId && (!query || p.name.toLowerCase().includes(query)));
-  if (!others.length) { box.textContent = query ? t('noMatchingNation') : t('noOtherPlayers'); return; }
 
   const isAllied = id => state.alliances.some(([a, b]) => (a === myId && b === id) || (b === myId && a === id));
   const incoming = id => state.alliance_proposals.some(([a, b]) => a === id && b === myId);
@@ -3460,13 +3708,25 @@ function renderDiplomacy() {
   const rankDip = p => (isAllied(p.id) ? 0 : (incoming(p.id) || outgoing(p.id)) ? 1 : 2);
   others.sort((a, b) => rankDip(a) - rankDip(b) || (b.victory_points || 0) - (a.victory_points || 0) || a.id - b.id);
 
+  const dipSig = JSON.stringify([
+    currentLang,
+    myId,
+    query,
+    others.map(p => [p.id, p.name, p.victory_points || 0, isAllied(p.id) ? 1 : 0, incoming(p.id) ? 1 : 0, outgoing(p.id) ? 1 : 0]),
+  ]);
+  if (dipSig === lastDipSig) return;
+  lastDipSig = dipSig;
+
+  box.replaceChildren();
+  if (!others.length) { box.textContent = query ? t('noMatchingNation') : t('noOtherPlayers'); return; }
+
   others.forEach(p => {
     const row = document.createElement('div');
     row.className = 'dip-row';
     const left = document.createElement('span');
     left.className = 'row';
-    const fac = factionOf(p.id);
-    if (fac) left.innerHTML = fac.emblem;
+    const fl = flagHtmlForPlayer(p.id, 'sm');
+    if (fl) left.innerHTML = fl;
     const nameEl = document.createElement('span');
     nameEl.textContent = p.name;
     const pill = document.createElement('span');
@@ -3620,7 +3880,8 @@ function renderRoster() {
     } else if (army.stance === 'Fortified') {
       statusTxt = `${t('fortified')} · ${units.length} ${t('unitsShort')}`;
     }
-    hdr.innerHTML = `<span class="row"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${fac.color}"></span><span>${t('armyWord')} #${army.id}</span></span><span class="mono muted">${statusTxt}</span>`;
+    const fl = flagHtmlForPlayer(army.owner, 'sm') || `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${fac.color}"></span>`;
+    hdr.innerHTML = `<span class="row">${fl}<span>${escHtml(t('armyWord'))} #${army.id}</span></span><span class="mono muted">${escHtml(statusTxt)}</span>`;
     hdr.onclick = () => {
       if (isOwn) {
         selArmy = army.id;
@@ -3730,9 +3991,21 @@ function render() {
       }
     });
     const selIsSea = selProv != null && Boolean(state.provinces[selProv]?.is_sea);
-    map.setFilter('prov-sel', ['==', ['get', 'id'], !selIsSea && selProv != null ? selProv : -1]);
-    map.setFilter('sea-sel', ['==', ['get', 'id'], selIsSea ? selProv : -1]);
-    map.setFilter('country-sel', ['==', ['get', 'iso'], selIsSea ? '' : (selCountryIso || '')]);
+    const nextProvFilter = !selIsSea && selProv != null ? selProv : -1;
+    const nextSeaFilter = selIsSea ? selProv : -1;
+    const nextCountryFilter = selIsSea ? '' : (selCountryIso || '');
+    if (lastFilterProv !== nextProvFilter) {
+      map.setFilter('prov-sel', ['==', ['get', 'id'], nextProvFilter]);
+      lastFilterProv = nextProvFilter;
+    }
+    if (lastFilterSea !== nextSeaFilter) {
+      map.setFilter('sea-sel', ['==', ['get', 'id'], nextSeaFilter]);
+      lastFilterSea = nextSeaFilter;
+    }
+    if (lastFilterCountry !== nextCountryFilter) {
+      map.setFilter('country-sel', ['==', ['get', 'iso'], nextCountryFilter]);
+      lastFilterCountry = nextCountryFilter;
+    }
     renderArmies();
   }
 
@@ -3748,7 +4021,7 @@ function render() {
       const mStr = p.morale != null ? ` · ${t('morale')} ${p.morale}%` : '';
       const occStr = p.occupation_ticks > 0 ? ` · ${t('occupation')} ${p.occupation_ticks}t` : '';
       const vpStr = p.victory_points ? (p.is_key_province ? ` · ★ ${t('keyProv')} (${p.victory_points} VP)` : ` · ${p.victory_points} VP`) : '';
-      const incStr = p.income ? ` · +$${p.income.money} M${p.income.metal} P${p.income.oil}` : '';
+      const incStr = p.income ? ` · +$${p.income.money} M${p.income.metal} ${t('oilShort')}${p.income.oil}` : '';
       provSummary = `${p.name} (${own}) · ${terrainLabel(p.terrain || 'Plains')} (${t('defShort')} ${ti.def}, ${t('movShort')} ${ti.mov})${mStr}${occStr}${vpStr}${incStr}`;
     }
     parts.push(provSummary);
@@ -3790,26 +4063,30 @@ function render() {
     parts.push(t('clickMissileHint', { p: state.provinces[missileFromProv]?.name || missileFromProv }));
   }
   $('sel').textContent = parts.length ? parts.join(' — ') : t('selArmyHint');
-  renderRoster();
-  renderBuildings();
-  renderProductionButtons();
+  if (activeTab === 'army') renderRoster();
+  if (activeTab === 'province') {
+    renderBuildings();
+    renderProductionButtons();
+  }
   renderResearch();
   renderIntel();
   renderVpBoard();
 
-  const qLines = [];
-  (state.production || []).forEach(o => {
-    qLines.push(`[${t('qUnit')}] ${unitLabel(o.kind)} · ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`);
-  });
-  (state.constructions || []).forEach(c => {
-    qLines.push(`[${t('qBuilding')}] ${bldgLabel(c.kind)} · ${state.provinces[c.province]?.name || c.province} (${c.ticks_left}t · ${formatEta(c.ticks_left)})`);
-  });
-  (state.missiles || []).forEach(ms => {
-    qLines.push(`[${t('qMissile')} #${ms.id}] → ${state.provinces[ms.target]?.name || ms.target} (${ms.ticks_left}t)`);
-  });
-  $('queue').textContent = qLines.length ? qLines.join('\n') : t('queueEmpty');
+  if (activeTab === 'province') {
+    const qLines = [];
+    (state.production || []).forEach(o => {
+      qLines.push(`[${t('qUnit')}] ${unitLabel(o.kind)} · ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`);
+    });
+    (state.constructions || []).forEach(c => {
+      qLines.push(`[${t('qBuilding')}] ${bldgLabel(c.kind)} · ${state.provinces[c.province]?.name || c.province} (${c.ticks_left}t · ${formatEta(c.ticks_left)})`);
+    });
+    (state.missiles || []).forEach(ms => {
+      qLines.push(`[${t('qMissile')} #${ms.id}] → ${state.provinces[ms.target]?.name || ms.target} (${ms.ticks_left}t)`);
+    });
+    $('queue').textContent = qLines.length ? qLines.join('\n') : t('queueEmpty');
+  }
 
-  renderDiplomacy();
+  if (activeTab === 'diplomacy') renderDiplomacy();
 }
 
 function onProvince(id) {
@@ -3862,6 +4139,7 @@ function onProvince(id) {
       return;
     }
   }
+  if (selProv !== id) checkedUnits.clear();
   selProv = id;
   selCountryIso = provMeta[id]?.isSea ? null : (provMeta[id]?.country || null);
   if (!isMobileViewport() && activeTab !== 'province' && activeTab !== 'army') setActiveTab('province', false);
@@ -3945,9 +4223,10 @@ $('btnCreateMatchConfirm').onclick = async () => {
       method: 'POST',
       body: JSON.stringify({ name: name || null, speed, scenario, fill_bots }),
     });
-    currentMatchId = m.id;
     closeModal('modalNewMatch');
     await refreshMatches();
+    $('matchSelect').value = m.id;
+    fillSlotSelect();
     logMsg(t('evRoomCreated', { name: m.name, spd: m.speed, n: m.players.length, bots: m.bots_count }));
   } catch (e) {
     $('newMatchMsg').textContent = e.message;
@@ -4118,7 +4397,7 @@ $('btnLogin').onclick = async () => {
     localStorage.setItem('gw_acc_token', accountToken);
     await refreshAccount();
     closeModal('modalAccount');
-    logMsg('Login efetuado: ' + res.profile.username);
+    logMsg(t('evLoginOk', { u: res.profile.username }));
   } catch (e) { $('accMsg').textContent = e.message; }
 };
 $('btnRegister').onclick = async () => {
@@ -4131,10 +4410,13 @@ $('btnRegister').onclick = async () => {
     localStorage.setItem('gw_acc_token', accountToken);
     await refreshAccount();
     closeModal('modalAccount');
-    logMsg('Conta criada: ' + res.profile.username);
+    logMsg(t('evRegisterOk', { u: res.profile.username }));
   } catch (e) { $('accMsg').textContent = e.message; }
 };
-$('btnLogout').onclick = () => {
+$('btnLogout').onclick = async () => {
+  if (accountToken) {
+    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  }
   accountToken = '';
   localStorage.removeItem('gw_acc_token');
   refreshAccount();
@@ -4144,26 +4426,51 @@ $('btnLogout').onclick = () => {
 $('btnRanking').onclick = async () => {
   openModal('modalRanking');
   const tbody = $('rankBody');
-  tbody.innerHTML = `<tr><td colspan="4" class="muted">${t('loading')}</td></tr>`;
+  const setSingleRow = msg => {
+    tbody.replaceChildren();
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 4;
+    td.className = 'muted';
+    td.textContent = msg;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  };
+  setSingleRow(t('loading'));
   try {
     const list = await api('/api/ranking');
     tbody.replaceChildren();
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="4" class="muted">${t('noCommanders')}</td></tr>`;
+      setSingleRow(t('noCommanders'));
       return;
     }
     list.forEach((p, idx) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${idx + 1}</td><td>${p.username}</td><td class="mono">${p.rating}</td><td class="mono">${p.wins} / ${p.losses}</td>`;
+      const td1 = document.createElement('td'); td1.textContent = String(idx + 1);
+      const td2 = document.createElement('td'); td2.textContent = p.username;
+      const td3 = document.createElement('td'); td3.className = 'mono'; td3.textContent = String(p.rating);
+      const td4 = document.createElement('td'); td4.className = 'mono'; td4.textContent = `${p.wins} / ${p.losses}`;
+      tr.append(td1, td2, td3, td4);
       tbody.appendChild(tr);
     });
-  } catch (e) { tbody.innerHTML = `<tr><td colspan="4" class="muted">${e.message}</td></tr>`; }
+  } catch (e) { setSingleRow(e.message || 'Error'); }
 };
 
 window.addEventListener('keydown', ev => {
-  if (ev.key === 'Escape' && (selArmy != null || orderMode !== 'move')) {
+  if (ev.key !== 'Escape') return;
+  const openModals = document.querySelectorAll('.modal-bg.open');
+  if (openModals.length) {
+    openModals.forEach(m => m.classList.remove('open'));
+    return;
+  }
+  if (mobileDrawerOpen) {
+    closeMobileDrawer();
+    return;
+  }
+  if (selArmy != null || orderMode !== 'move' || missileFromProv != null) {
     selArmy = null;
     orderMode = 'move';
+    missileFromProv = null;
     routeWaypoints = [];
     render();
   }

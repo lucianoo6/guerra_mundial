@@ -69,7 +69,7 @@ impl AccountStore {
     }
 
     pub fn to_json(&self) -> Result<String, String> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         serde_json::to_string(&*g).map_err(|e| format!("serializar contas: {e}"))
     }
 
@@ -87,18 +87,41 @@ impl AccountStore {
         Ok(u)
     }
 
+    fn cap_user_sessions(sessions: &mut BTreeMap<String, String>, user: &str, max_per_user: usize) {
+        let user_tokens: Vec<String> = sessions
+            .iter()
+            .filter(|(_, u)| u.as_str() == user)
+            .map(|(tok, _)| tok.clone())
+            .collect();
+        if user_tokens.len() >= max_per_user {
+            let excess = user_tokens.len() - max_per_user + 1;
+            for old in user_tokens.into_iter().take(excess) {
+                sessions.remove(&old);
+            }
+        }
+    }
+
     pub fn register(&self, username: &str, password: &str) -> Result<AuthResponse, String> {
         let user = Self::normalize_username(username)?;
         if password.len() < 6 || password.len() > 128 {
             return Err("Senha deve ter entre 6 e 128 caracteres".into());
         }
-        let mut g = self.inner.lock().unwrap();
+        // Verifica existência antes do hash caro (sem segurar Mutex durante PBKDF2!).
+        {
+            let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if g.accounts.contains_key(&user) {
+                return Err("Usuário já cadastrado".into());
+            }
+        }
+        let password_hash = hash_password(password);
+
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if g.accounts.contains_key(&user) {
             return Err("Usuário já cadastrado".into());
         }
         let account = Account {
             username: user.clone(),
-            password_hash: hash_password(password),
+            password_hash,
             matches_played: 0,
             wins: 0,
             losses: 0,
@@ -113,36 +136,48 @@ impl AccountStore {
 
     pub fn login(&self, username: &str, password: &str) -> Result<AuthResponse, String> {
         let user = Self::normalize_username(username)?;
-        let mut g = self.inner.lock().unwrap();
-        let profile = {
+        // Lê hash sob lock e solta o Mutex ANTES de rodar PBKDF2.
+        let (stored_hash, profile) = {
+            let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let acc = g
                 .accounts
                 .get(&user)
                 .ok_or_else(|| "Usuário ou senha inválidos".to_string())?;
-            if !verify_password(password, &acc.password_hash) {
-                return Err("Usuário ou senha inválidos".into());
-            }
-            PublicProfile::from(acc)
+            (acc.password_hash.clone(), PublicProfile::from(acc))
         };
+        if !verify_password(password, &stored_hash) {
+            return Err("Usuário ou senha inválidos".into());
+        }
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        Self::cap_user_sessions(&mut g.sessions, &user, 8);
         let token = random_token();
         g.sessions.insert(token.clone(), user);
         Ok(AuthResponse { token, profile })
     }
 
+    pub fn logout(&self, token: &str) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .sessions
+            .remove(token)
+            .is_some()
+    }
+
     pub fn authenticate(&self, token: &str) -> Option<PublicProfile> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let user = g.sessions.get(token)?;
         g.accounts.get(user).map(PublicProfile::from)
     }
 
     pub fn profile(&self, username: &str) -> Option<PublicProfile> {
         let user = username.trim().to_lowercase();
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         g.accounts.get(&user).map(PublicProfile::from)
     }
 
     pub fn ranking(&self, limit: usize) -> Vec<PublicProfile> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let mut list: Vec<PublicProfile> = g.accounts.values().map(PublicProfile::from).collect();
         list.sort_by(|a, b| {
             b.rating
@@ -155,11 +190,15 @@ impl AccountStore {
     }
 
     pub fn count(&self) -> usize {
-        self.inner.lock().unwrap().accounts.len()
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .accounts
+            .len()
     }
 
     pub fn record_match_result(&self, winner: Option<&str>, losers: &[String]) {
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(w) = winner {
             if let Some(acc) = g.accounts.get_mut(w) {
                 acc.matches_played += 1;

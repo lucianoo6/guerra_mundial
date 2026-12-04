@@ -39,12 +39,17 @@ def write_checksum(archive: Path) -> Path:
     return ck
 
 
-def verify_checksum(archive: Path) -> None:
+def verify_checksum(archive: Path, allow_missing: bool = False) -> None:
     ck = archive.with_suffix(archive.suffix + ".sha256")
     if not ck.exists():
-        print(f"Aviso: arquivo de checksum {ck.name} ausente; prosseguindo sem verificação.")
-        return
-    expected = ck.read_text(encoding="utf-8").strip().split()[0]
+        if allow_missing:
+            print(f"Aviso: arquivo de checksum {ck.name} ausente; prosseguindo por --allow-missing-checksum.")
+            return
+        raise RuntimeError(f"Arquivo de checksum ausente: {ck.name}")
+    parts = ck.read_text(encoding="utf-8").strip().split()
+    if not parts:
+        raise RuntimeError(f"Arquivo de checksum vazio: {ck.name}")
+    expected = parts[0]
     actual = sha256_file(archive)
     if expected != actual:
         raise RuntimeError(f"Checksum divergente! esperado={expected} obtido={actual}")
@@ -64,42 +69,71 @@ def backup_files(saves_dir: Path, out_dir: Path) -> Path:
     return archive
 
 
-def restore_files(archive: Path, saves_dir: Path) -> None:
-    verify_checksum(archive)
-    if saves_dir.exists():
-        shutil.rmtree(saves_dir)
+def restore_files(archive: Path, saves_dir: Path, allow_missing_checksum: bool = False) -> None:
+    verify_checksum(archive, allow_missing=allow_missing_checksum)
     saves_dir.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp)
+    with tempfile.TemporaryDirectory(dir=saves_dir.parent) as tmp:
+        tmp_path = Path(tmp).resolve()
         with tarfile.open(archive, "r:gz") as tar:
-            # Proteção contra path traversal no arquivo tar.
+            # Proteção estrita contra path traversal, symlinks e hardlinks antes de extrair.
             for member in tar.getmembers():
+                if member.issym() or member.islnk() or member.isdev():
+                    raise RuntimeError(f"Entrada não permitida (link/dispositivo) no backup: {member.name}")
                 target = (tmp_path / member.name).resolve()
-                if not str(target).startswith(str(tmp_path.resolve())):
+                if not target.is_relative_to(tmp_path):
                     raise RuntimeError(f"Entrada insegura no backup: {member.name}")
-            tar.extractall(tmp_path)
+            tar.extractall(tmp_path, filter="data")
         extracted = tmp_path / "saves"
-        if not extracted.exists():
+        if not extracted.exists() or not extracted.is_dir():
             raise RuntimeError("Backup não contém diretório raiz 'saves/'")
-        shutil.copytree(extracted, saves_dir)
+
+        # Só substitui o diretório ativo após extração e validação 100% bem-sucedidas.
+        backup_old = tmp_path / "saves_previous"
+        if saves_dir.exists():
+            shutil.move(str(saves_dir), str(backup_old))
+        try:
+            shutil.move(str(extracted), str(saves_dir))
+        except Exception:
+            if backup_old.exists() and not saves_dir.exists():
+                shutil.move(str(backup_old), str(saves_dir))
+            raise
     print(f"Backup restaurado em {saves_dir.resolve()}")
+
+
+def _pg_env_and_url(db_url: str) -> tuple[dict[str, str], str]:
+    """Remove senha da URL passada via argv e injeta em PGPASSWORD para não vazar na tabela de processos."""
+    from urllib.parse import urlparse, urlunparse, unquote
+
+    env = os.environ.copy()
+    parsed = urlparse(db_url)
+    if parsed.password:
+        env["PGPASSWORD"] = unquote(parsed.password)
+        host = parsed.hostname or ""
+        port = f":{parsed.port}" if parsed.port else ""
+        user = f"{parsed.username}@" if parsed.username else ""
+        netloc = f"{user}{host}{port}"
+        clean_url = urlunparse(parsed._replace(netloc=netloc))
+        return env, clean_url
+    return env, db_url
 
 
 def backup_postgres(db_url: str, out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     archive = out_dir / f"guerra_pg_{ts}.dump"
-    cmd = ["pg_dump", "--format=custom", "--compress=9", "--file", str(archive), db_url]
-    subprocess.run(cmd, check=True)
+    env, clean_url = _pg_env_and_url(db_url)
+    cmd = ["pg_dump", "--format=custom", "--compress=9", "--file", str(archive), "--", clean_url]
+    subprocess.run(cmd, env=env, check=True)
     ck = write_checksum(archive)
     print(f"Backup PostgreSQL criado: {archive} | checksum: {ck.name}")
     return archive
 
 
-def restore_postgres(archive: Path, db_url: str) -> None:
-    verify_checksum(archive)
-    cmd = ["pg_restore", "--clean", "--if-exists", "--no-owner", "--dbname", db_url, str(archive)]
-    subprocess.run(cmd, check=True)
+def restore_postgres(archive: Path, db_url: str, allow_missing_checksum: bool = False) -> None:
+    verify_checksum(archive, allow_missing=allow_missing_checksum)
+    env, clean_url = _pg_env_and_url(db_url)
+    cmd = ["pg_restore", "--clean", "--if-exists", "--no-owner", "--dbname", clean_url, "--", str(archive)]
+    subprocess.run(cmd, env=env, check=True)
     print("Backup PostgreSQL restaurado com sucesso.")
 
 

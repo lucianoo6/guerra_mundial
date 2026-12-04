@@ -5,6 +5,18 @@ use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+mod double_option {
+    use serde::{Deserialize, Deserializer};
+
+    pub fn deserialize<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+    where
+        T: Deserialize<'de>,
+        D: Deserializer<'de>,
+    {
+        Deserialize::deserialize(deserializer).map(Some)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerPublicInfo {
     pub id: PlayerId,
@@ -16,7 +28,11 @@ pub struct PlayerPublicInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub researched_techs: Option<BTreeSet<String>>,
     /// Pesquisa em andamento (enviada apenas ao próprio jogador).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "double_option::deserialize"
+    )]
     pub active_research: Option<Option<ResearchOrder>>,
     /// Estabilidade interna (média de moral, 0..=100; enviada apenas ao próprio jogador).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24,6 +40,9 @@ pub struct PlayerPublicInfo {
     /// Pontos de Vitória atualmente controlados por este jogador (público para placar E3).
     #[serde(default)]
     pub victory_points: u32,
+    /// Primeira província núcleo (capital) do jogador, usada pelo cliente para identificar a bandeira nacional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_province: Option<ProvinceId>,
     /// Relatórios táticos recentes de espionagem/aéreo/mísseis (apenas próprio jogador).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intel_reports: Option<Vec<IntelReport>>,
@@ -93,13 +112,21 @@ pub struct StateDelta {
     pub tick: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finished: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "double_option::deserialize"
+    )]
     pub winner: Option<Option<PlayerId>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub my_resources: Option<Resources>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub my_researched_techs: Option<BTreeSet<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "double_option::deserialize"
+    )]
     pub my_active_research: Option<Option<ResearchOrder>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub my_stability: Option<u8>,
@@ -149,6 +176,9 @@ fn sanitize_movement(
             safe_path.push_back(next_hop);
         }
     }
+    if safe_path.is_empty() {
+        return None;
+    }
     Some(Movement {
         path: safe_path,
         ticks_left: mv.ticks_left,
@@ -166,12 +196,13 @@ impl GameState {
         let mut max_depth: BTreeMap<ProvinceId, u8> = BTreeMap::new();
         for p in self.provinces.values() {
             if p.owner.is_some_and(|o| friendly.contains(&o)) {
-                let mut depth = 1u8;
+                let mut bonus = 0u8;
                 for b in p.buildings.values() {
                     if b.hp > 0 {
-                        depth = depth.max(self.config.building(b.kind).vision_bonus);
+                        bonus = bonus.max(self.config.building(b.kind).vision_bonus);
                     }
                 }
+                let depth = 1u8.saturating_add(bonus);
                 max_depth
                     .entry(p.id)
                     .and_modify(|d| *d = (*d).max(depth))
@@ -256,6 +287,7 @@ impl GameState {
                         active_research: is_me.then(|| pl.active_research.clone()),
                         stability: is_me.then(|| self.player_stability(pl.id)),
                         victory_points: self.player_victory_points(pl.id),
+                        home_province: pl.core_provinces.iter().next().copied(),
                         intel_reports: is_me.then(|| pl.intel_reports.clone()),
                     },
                 )
@@ -316,6 +348,7 @@ impl GameState {
                     cloned.attack_target = None;
                     cloned.air_mission = None;
                     cloned.home_base = None;
+                    cloned.bombard_target = None;
                 }
                 (id, cloned)
             })
@@ -339,7 +372,14 @@ impl GameState {
             .missiles
             .iter()
             .filter(|m| self.are_allied(m.owner, viewer) || visible_set.contains(&m.target))
-            .cloned()
+            .map(|m| {
+                let mut cloned = m.clone();
+                // Não vaza a província de lançamento inimiga se ela estiver na Névoa de Guerra.
+                if !self.are_allied(m.owner, viewer) && !visible_set.contains(&m.from) {
+                    cloned.from = cloned.target;
+                }
+                cloned
+            })
             .collect();
 
         let alliance_proposals = self
@@ -675,9 +715,8 @@ mod tests {
         assert!(!v1.units.contains_key(&10));
         assert!(!v1.armies.contains_key(&hidden_army));
 
-        // Unidade inimiga na fronteira visível não vaza waypoints em território oculto (3, 4).
-        let seen_enemy_mv = v1.armies[&border_army].movement.as_ref().unwrap();
-        assert!(seen_enemy_mv.path.is_empty());
+        // Unidade inimiga na fronteira visível não vaza waypoints nem movimento rumo à névoa (3, 4).
+        assert!(v1.armies[&border_army].movement.is_none());
 
         // Exército próprio de J1 recebe rota completa [2, 3, 4] e ticks_total.
         let own_mv = v1.armies[&own_army].movement.as_ref().unwrap();

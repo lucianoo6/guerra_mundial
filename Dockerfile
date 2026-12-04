@@ -22,7 +22,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=builder /src/target/release/server /app/server
 COPY --from=builder /src/target/release/replay /app/replay
-COPY data/world.json data/world.geojson data/countries.geojson data/scenario.json data/config.json /app/data/
+COPY data/world.json data/world.geojson data/countries.geojson data/scenario.json data/scenario_world.json data/config.json data/techs.json /app/data/
 COPY --from=builder /src/troops /app/troops
 
 RUN mkdir -p /app/data/saves && chown -R guerra:guerra /app

@@ -11,11 +11,20 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 6;
 pub fn deserialize_and_migrate(raw: &str) -> Result<MatchRecord, String> {
     let mut val: Value =
         serde_json::from_str(raw).map_err(|e| format!("JSON de snapshot inválido: {e}"))?;
-    let mut version = val
-        .get("schema_version")
-        .and_then(Value::as_u64)
-        .map(|v| v as u32)
-        .unwrap_or(1);
+    let mut version = match val.get("schema_version") {
+        None => 1u32,
+        Some(v) => {
+            let raw_v = v
+                .as_u64()
+                .ok_or_else(|| "schema_version inválido (não numérico)".to_string())?;
+            let parsed = u32::try_from(raw_v)
+                .map_err(|_| format!("versão de schema {raw_v} fora do intervalo suportado"))?;
+            if parsed == 0 {
+                return Err("versão de schema 0 inválida".to_string());
+            }
+            parsed
+        }
+    };
 
     if version > CURRENT_SCHEMA_VERSION {
         return Err(format!(
@@ -306,20 +315,14 @@ fn migrate_v4_to_v5(val: &mut Value) -> Result<(), String> {
                 for (k, v) in def_obj {
                     cfg.entry(k.clone()).or_insert_with(|| v.clone());
                 }
-                if let (Some(techs), Some(def_techs)) = (
-                    cfg.get_mut("techs").and_then(Value::as_object_mut),
-                    def_obj.get("techs").and_then(Value::as_object),
-                ) {
-                    for (tk, tv) in def_techs {
-                        techs.entry(tk.clone()).or_insert_with(|| tv.clone());
-                    }
-                }
-                if let (Some(terrains), Some(def_terrains)) = (
-                    cfg.get_mut("terrains").and_then(Value::as_object_mut),
-                    def_obj.get("terrains").and_then(Value::as_object),
-                ) {
-                    for (tk, tv) in def_terrains {
-                        terrains.entry(tk.clone()).or_insert_with(|| tv.clone());
+                for map_key in ["units", "buildings", "techs", "terrains"] {
+                    if let (Some(target), Some(def_map)) = (
+                        cfg.get_mut(map_key).and_then(Value::as_object_mut),
+                        def_obj.get(map_key).and_then(Value::as_object),
+                    ) {
+                        for (mk, mv) in def_map {
+                            target.entry(mk.clone()).or_insert_with(|| mv.clone());
+                        }
                     }
                 }
             }

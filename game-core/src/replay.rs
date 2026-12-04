@@ -39,6 +39,9 @@ pub fn replay(initial: &GameState, log: &MatchReplay) -> Result<ReplayOutcome, S
     cmds.sort_by_key(|c| c.tick);
 
     let mut idx = 0usize;
+    while idx < cmds.len() && cmds[idx].tick < state.tick {
+        idx += 1;
+    }
     let mut applied = 0usize;
 
     loop {
@@ -134,6 +137,16 @@ pub fn state_hash(state: &GameState) -> String {
         for (&rpid, &until) in &pl.recon_reveals {
             push_u32(&mut buf, rpid);
             push_u64(&mut buf, until);
+        }
+        push_u64(&mut buf, pl.intel_reports.len() as u64);
+        for rep in &pl.intel_reports {
+            push_u64(&mut buf, rep.tick);
+            push_u32(&mut buf, rep.province);
+            buf.push(u8::from(rep.success));
+            push_u64(&mut buf, rep.category.len() as u64);
+            buf.extend_from_slice(rep.category.as_bytes());
+            push_u64(&mut buf, rep.detail.len() as u64);
+            buf.extend_from_slice(rep.detail.as_bytes());
         }
     }
 

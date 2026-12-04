@@ -9,6 +9,7 @@ mod troops;
 
 use accounts::AccountStore;
 use axum::{
+    body::Bytes,
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         DefaultBodyLimit, Path, Query, State,
@@ -23,12 +24,17 @@ use matches::{MatchEvent, MatchManager, MatchRoom, PlayerSession};
 use metrics::Metrics;
 use ratelimit::RateLimiter;
 use serde::Deserialize;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use storage::{FileStorage, PostgresStorage, Storage};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use troops::{CreateTroop, TroopStore, UpdateTroop};
 
 const MAX_WS_PAYLOAD_BYTES: usize = 4096;
+const MAX_HTTP_BODY_BYTES: usize = 64 * 1024;
+const MAX_TROOP_UPLOAD_BYTES: usize = 48 * 1024 * 1024;
 
 #[derive(Clone)]
 struct AppState {
@@ -36,10 +42,13 @@ struct AppState {
     storage: Arc<dyn Storage>,
     accounts: Arc<AccountStore>,
     metrics: Arc<Metrics>,
-    admin_token: Arc<String>,
-    geojson: Arc<String>,
-    countries_geojson: Arc<String>,
+    admin_token: Option<Arc<String>>,
+    geojson: Bytes,
+    countries_geojson: Bytes,
     troops: Arc<TroopStore>,
+    auth_limiter: Arc<Mutex<RateLimiter>>,
+    match_create_limiter: Arc<Mutex<RateLimiter>>,
+    shutdown_rx: watch::Receiver<bool>,
 }
 
 struct ConnectionGuard(Arc<Metrics>);
@@ -234,23 +243,46 @@ async fn main() {
         Err(e) => panic!("falha ao carregar partidas salvas: {e}"),
     }
 
-    // Snapshot periódico a cada 5 segundos (partidas + contas/ranking).
-    {
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+
+    // Snapshot periódico a cada 5 segundos (partidas + contas/ranking), encerrado no shutdown.
+    let flush_handle = {
         let mgr = Arc::clone(&manager);
         let st = Arc::clone(&storage);
         let acc = Arc::clone(&accounts);
         let met = Arc::clone(&metrics_collector);
+        let mut srx = shutdown_rx.clone();
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(5));
+            let mut interval = tokio::time::interval_at(
+                tokio::time::Instant::now() + Duration::from_secs(5),
+                Duration::from_secs(5),
+            );
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
-                interval.tick().await;
-                flush_all(&mgr, &acc, st.as_ref(), &met).await;
+                tokio::select! {
+                    _ = interval.tick() => {
+                        flush_all(&mgr, &acc, st.as_ref(), &met).await;
+                    }
+                    _ = srx.changed() => {
+                        if *srx.borrow() {
+                            break;
+                        }
+                    }
+                }
             }
-        });
-    }
+        })
+    };
 
-    let admin_token =
-        std::env::var("ADMIN_TOKEN").unwrap_or_else(|_| "dev-admin-token".to_string());
+    let admin_token = std::env::var("ADMIN_TOKEN")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.len() >= 16)
+        .map(Arc::new);
+    if admin_token.is_none() {
+        tracing::warn!(
+            "ADMIN_TOKEN ausente ou curto (< 16 chars); rotas /api/admin/* desabilitadas (fail-closed)"
+        );
+    }
     let troops_dir = std::env::var("TROOPS_DIR").unwrap_or_else(|_| "troops".to_string());
     let troops = Arc::new(TroopStore::load(troops_dir).expect("falha ao carregar tropas"));
 
@@ -262,10 +294,13 @@ async fn main() {
         storage: Arc::clone(&storage),
         accounts: Arc::clone(&accounts),
         metrics: Arc::clone(&metrics_collector),
-        admin_token: Arc::new(admin_token),
-        geojson: Arc::new(read_text("data/world.geojson")),
-        countries_geojson: Arc::new(countries_geojson),
+        admin_token,
+        geojson: Bytes::from(read_text("data/world.geojson")),
+        countries_geojson: Bytes::from(countries_geojson),
         troops,
+        auth_limiter: Arc::new(Mutex::new(RateLimiter::new(15.0, 2.0))),
+        match_create_limiter: Arc::new(Mutex::new(RateLimiter::new(10.0, 1.0))),
+        shutdown_rx: shutdown_rx.clone(),
     };
 
     let app = build_router(state);
@@ -278,29 +313,43 @@ async fn main() {
         "servidor iniciado"
     );
 
+    let shutdown_tx_sig = shutdown_tx.clone();
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            let _ = shutdown_tx_sig.send(true);
+        })
         .await
         .unwrap();
 
-    // Desligamento gracioso: para loops e garante persistência final de todas as partidas.
+    // Desligamento gracioso: encerra flush periódico, para loops e garante persistência final.
+    let _ = shutdown_tx.send(true);
+    let _ = flush_handle.await;
     manager.stop_all();
     flush_all(&manager, &accounts, storage.as_ref(), &metrics_collector).await;
     tracing::info!("desligamento gracioso concluído");
 }
 
 fn build_router(state: AppState) -> Router {
+    let troop_upload_routes = Router::new()
+        .route("/api/admin/troops", post(admin_create_troop))
+        .route("/api/admin/troops/:id", put(admin_update_troop))
+        .layer(DefaultBodyLimit::max(MAX_TROOP_UPLOAD_BYTES));
+
     Router::new()
         .route("/", get(index))
         .route("/health", get(health))
         .route("/metrics", get(prometheus_metrics))
         .route("/world.geojson", get(geojson))
         .route("/countries.geojson", get(countries_geojson))
+        .route("/assets/flags/flags.css", get(flags_css))
+        .route("/assets/flags/flags.png", get(flags_png))
         .route("/troops-admin", get(troops_admin))
         .route("/troops/:id/:direction", get(troop_image))
         .route("/api/troops", get(list_troops))
         .route("/api/auth/register", post(auth_register))
         .route("/api/auth/login", post(auth_login))
+        .route("/api/auth/logout", post(auth_logout))
         .route("/api/auth/me", get(auth_me))
         .route("/api/ranking", get(get_ranking))
         .route("/api/profile/:username", get(get_profile))
@@ -309,10 +358,9 @@ fn build_router(state: AppState) -> Router {
         .route("/api/matches/:id/replay", get(export_replay))
         .route("/api/admin/stats", get(admin_stats))
         .route("/api/admin/matches/:id/stop", post(admin_stop_match))
-        .route("/api/admin/troops", post(admin_create_troop))
-        .route("/api/admin/troops/:id", put(admin_update_troop))
         .route("/ws", get(ws_handler))
-        .layer(DefaultBodyLimit::max(48 * 1024 * 1024))
+        .layer(DefaultBodyLimit::max(MAX_HTTP_BODY_BYTES))
+        .merge(troop_upload_routes)
         .with_state(state)
 }
 
@@ -333,9 +381,16 @@ async fn troop_image(
     State(s): State<AppState>,
 ) -> impl IntoResponse {
     match s.troops.image(&id, &direction) {
-        Ok((bytes, mime)) => {
-            (StatusCode::OK, [(header::CONTENT_TYPE, mime)], bytes).into_response()
-        }
+        Ok((bytes, mime)) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (header::CACHE_CONTROL, "public, max-age=3600"),
+            ],
+            bytes,
+        )
+            .into_response(),
         Err(error) => (
             StatusCode::NOT_FOUND,
             Json(serde_json::json!({ "error": error })),
@@ -369,15 +424,43 @@ async fn prometheus_metrics(State(s): State<AppState>) -> impl IntoResponse {
 
 async fn geojson(State(s): State<AppState>) -> impl IntoResponse {
     (
-        [(header::CONTENT_TYPE, "application/geo+json")],
-        s.geojson.as_ref().clone(),
+        [
+            (header::CONTENT_TYPE, "application/geo+json"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        s.geojson.clone(),
     )
 }
 
 async fn countries_geojson(State(s): State<AppState>) -> impl IntoResponse {
     (
-        [(header::CONTENT_TYPE, "application/geo+json")],
-        s.countries_geojson.as_ref().clone(),
+        [
+            (header::CONTENT_TYPE, "application/geo+json"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        s.countries_geojson.clone(),
+    )
+}
+
+async fn flags_css() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        include_str!("../../client/assets/flags/flags.css"),
+    )
+}
+
+async fn flags_png() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        include_bytes!("../../client/assets/flags/flags.png").as_slice(),
     )
 }
 
@@ -399,7 +482,25 @@ struct AuthReq {
 }
 
 async fn auth_register(State(s): State<AppState>, Json(req): Json<AuthReq>) -> impl IntoResponse {
-    match s.accounts.register(&req.username, &req.password) {
+    if !s
+        .auth_limiter
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .allow()
+    {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({ "error": "Muitas tentativas. Aguarde alguns segundos." })),
+        )
+            .into_response();
+    }
+    let accounts = Arc::clone(&s.accounts);
+    let username = req.username;
+    let password = req.password;
+    let res = tokio::task::spawn_blocking(move || accounts.register(&username, &password))
+        .await
+        .unwrap_or_else(|_| Err("Erro interno de autenticação".into()));
+    match res {
         Ok(resp) => {
             if let Ok(json) = s.accounts.to_json() {
                 let _ = s.storage.save_accounts_json(&json).await;
@@ -416,7 +517,25 @@ async fn auth_register(State(s): State<AppState>, Json(req): Json<AuthReq>) -> i
 }
 
 async fn auth_login(State(s): State<AppState>, Json(req): Json<AuthReq>) -> impl IntoResponse {
-    match s.accounts.login(&req.username, &req.password) {
+    if !s
+        .auth_limiter
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .allow()
+    {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({ "error": "Muitas tentativas. Aguarde alguns segundos." })),
+        )
+            .into_response();
+    }
+    let accounts = Arc::clone(&s.accounts);
+    let username = req.username.clone();
+    let password = req.password;
+    let res = tokio::task::spawn_blocking(move || accounts.login(&username, &password))
+        .await
+        .unwrap_or_else(|_| Err("Erro interno de autenticação".into()));
+    match res {
         Ok(resp) => {
             if let Ok(json) = s.accounts.to_json() {
                 let _ = s.storage.save_accounts_json(&json).await;
@@ -433,6 +552,17 @@ async fn auth_login(State(s): State<AppState>, Json(req): Json<AuthReq>) -> impl
                 .into_response()
         }
     }
+}
+
+async fn auth_logout(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
+    if let Some(tok) = bearer_token(&headers) {
+        if s.accounts.logout(&tok) {
+            if let Ok(json) = s.accounts.to_json() {
+                let _ = s.storage.save_accounts_json(&json).await;
+            }
+        }
+    }
+    (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()
 }
 
 async fn auth_me(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
@@ -470,15 +600,21 @@ async fn get_profile(Path(username): Path<String>, State(s): State<AppState>) ->
 
 // ---------- Administração ----------
 
-fn check_admin(headers: &HeaderMap, expected: &str) -> bool {
+fn check_admin(headers: &HeaderMap, expected: Option<&Arc<String>>) -> bool {
+    let Some(exp) = expected else {
+        return false;
+    };
+    if exp.is_empty() {
+        return false;
+    }
     headers
         .get("x-admin-token")
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|got| crypto::constant_time_eq(got.as_bytes(), expected.as_bytes()))
+        .is_some_and(|got| crypto::constant_time_eq(got.as_bytes(), exp.as_bytes()))
 }
 
 async fn admin_stats(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
-    if !check_admin(&headers, &s.admin_token) {
+    if !check_admin(&headers, s.admin_token.as_ref()) {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({ "error": "Acesso administrativo negado" })),
@@ -507,7 +643,7 @@ async fn admin_create_troop(
     State(s): State<AppState>,
     Json(req): Json<CreateTroop>,
 ) -> impl IntoResponse {
-    if !check_admin(&headers, &s.admin_token) {
+    if !check_admin(&headers, s.admin_token.as_ref()) {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({ "error": "Acesso administrativo negado" })),
@@ -533,7 +669,7 @@ async fn admin_update_troop(
     State(s): State<AppState>,
     Json(req): Json<UpdateTroop>,
 ) -> impl IntoResponse {
-    if !check_admin(&headers, &s.admin_token) {
+    if !check_admin(&headers, s.admin_token.as_ref()) {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({ "error": "Acesso administrativo negado" })),
@@ -563,7 +699,7 @@ async fn admin_stop_match(
     Path(id): Path<String>,
     State(s): State<AppState>,
 ) -> impl IntoResponse {
-    if !check_admin(&headers, &s.admin_token) {
+    if !check_admin(&headers, s.admin_token.as_ref()) {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({ "error": "Acesso administrativo negado" })),
@@ -601,6 +737,18 @@ async fn create_match(
     State(s): State<AppState>,
     Json(req): Json<CreateMatchReq>,
 ) -> impl IntoResponse {
+    if !s
+        .match_create_limiter
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .allow()
+    {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({ "error": "Muitas salas criadas recentemente. Aguarde." })),
+        )
+            .into_response();
+    }
     let created = s.matches.create_match_full(
         None,
         req.name,
@@ -670,7 +818,11 @@ async fn join_match(
     }
 }
 
-async fn export_replay(Path(id): Path<String>, State(s): State<AppState>) -> impl IntoResponse {
+async fn export_replay(
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    State(s): State<AppState>,
+) -> impl IntoResponse {
     let Some(room) = s.matches.get(&id) else {
         return (
             StatusCode::NOT_FOUND,
@@ -678,6 +830,14 @@ async fn export_replay(Path(id): Path<String>, State(s): State<AppState>) -> imp
         )
             .into_response();
     };
+    // Protege Fog of War: só libera replay após a partida terminar (ou para admin autenticado).
+    if !room.is_finished() && !check_admin(&headers, s.admin_token.as_ref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Replay disponível apenas após o término da partida" })),
+        )
+            .into_response();
+    }
     (StatusCode::OK, Json(room.export_replay())).into_response()
 }
 
@@ -709,7 +869,12 @@ async fn ws_handler(
         return (StatusCode::UNAUTHORIZED, "Token inválido").into_response();
     };
     let metrics = Arc::clone(&s.metrics);
-    ws.on_upgrade(move |socket| handle_socket(socket, room, q.token, session, metrics))
+    let shutdown_rx = s.shutdown_rx.clone();
+    ws.max_message_size(MAX_WS_PAYLOAD_BYTES)
+        .max_frame_size(MAX_WS_PAYLOAD_BYTES)
+        .on_upgrade(move |socket| {
+            handle_socket(socket, room, q.token, session, metrics, shutdown_rx)
+        })
         .into_response()
 }
 
@@ -719,6 +884,7 @@ async fn handle_socket(
     token: String,
     session: PlayerSession,
     metrics: Arc<Metrics>,
+    mut shutdown_rx: watch::Receiver<bool>,
 ) {
     let _conn_guard = ConnectionGuard::new(Arc::clone(&metrics));
     let _presence_guard = WsPresenceGuard::new(Arc::clone(&room), session.player_id);
@@ -726,7 +892,7 @@ async fn handle_socket(
     let mut limiter = RateLimiter::new(20.0, 10.0);
 
     let mut last_view = {
-        let g = room.state.lock().unwrap();
+        let g = room.state.lock().unwrap_or_else(|e| e.into_inner());
         g.visible_for(session.player_id)
     };
     let initial = serde_json::json!({
@@ -741,6 +907,12 @@ async fn handle_socket(
 
     loop {
         tokio::select! {
+            _ = shutdown_rx.changed() => {
+                if *shutdown_rx.borrow() {
+                    let _ = socket.send(Message::Close(None)).await;
+                    break;
+                }
+            }
             ev = rx.recv() => match ev {
                 Ok(MatchEvent::Tick) => {
                     let next_view = {
