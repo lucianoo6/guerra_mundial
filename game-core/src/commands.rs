@@ -353,6 +353,10 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     home_base: all_air.then_some(location),
                     air_mission: None,
                     bombard_target: None,
+                    amphibious: AmphibiousState::OnLand,
+                    embark_canceling: false,
+                    refuel_ticks_left: 0,
+                    aa_cooldown: 0,
                 },
             );
             Ok(())
@@ -419,6 +423,10 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     },
                     air_mission: None,
                     bombard_target: None,
+                    amphibious: AmphibiousState::OnLand,
+                    embark_canceling: false,
+                    refuel_ticks_left: 0,
+                    aa_cooldown: 0,
                 },
             );
             Ok(())
@@ -432,7 +440,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
-                if a.air_mission.is_some() {
+                if a.air_mission.is_some() || a.refuel_ticks_left > 0 {
                     return Err(CommandError::InvalidTarget);
                 }
                 let ks = army_unit_kinds(state, &a.units);
@@ -441,7 +449,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (a.location, ks)
             };
-            // Aeronaves só podem se reposicionar (rebase) para Base Aérea aliada operacional.
+            // Aeronaves só podem se reposicionar (FerryTransfer) para Base Aérea aliada dentro do ferry_radius (2x).
             if kinds.contains(&UnitKind::Aircraft) {
                 let valid_airbase = state.provinces.get(&to).is_some_and(|p| {
                     !p.is_sea
@@ -450,6 +458,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 });
                 if !valid_airbase {
                     return Err(CommandError::BuildingRequired);
+                }
+                let dist_km =
+                    shortest_distance_km(&state.provinces, from, to).ok_or(CommandError::NoPath)?;
+                let ferry_max = state.config.air_mission_max_km.saturating_mul(2);
+                if dist_km > ferry_max {
+                    return Err(CommandError::OutOfRange);
                 }
             }
             let path = find_army_path_for_player(state, player, from, to, &kinds)
@@ -594,7 +608,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::CancelArmyMove { army } => {
-            {
+            let is_embarking = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -602,12 +616,17 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.air_mission.is_some() {
                     return Err(CommandError::InvalidTarget);
                 }
-            }
+                matches!(a.amphibious, AmphibiousState::Embarking { .. })
+            };
             if let Some(a) = state.armies.get_mut(&army) {
                 a.paused = false;
                 a.attack_target = None;
                 a.air_mission = None;
                 a.bombard_target = None;
+                if is_embarking {
+                    // Reverte o progresso de embarque até 0 antes de voltar a OnLand.
+                    a.embark_canceling = true;
+                }
             }
             set_army_movement(state, army, None);
             Ok(())
@@ -785,7 +804,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
-                if a.air_mission.is_some() {
+                if a.air_mission.is_some() || a.refuel_ticks_left > 0 {
                     return Err(CommandError::InvalidTarget);
                 }
                 let ks = army_unit_kinds(state, &a.units);
@@ -804,9 +823,24 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !has_airbase {
                 return Err(CommandError::BuildingRequired);
             }
+            if mission == AirMissionKind::Ferry {
+                let dest_airbase = state.provinces.get(&target).is_some_and(|p| {
+                    !p.is_sea
+                        && p.owner.is_some_and(|o| state.are_allied(o, player))
+                        && p.has_operational_building(BuildingKind::Airbase)
+                });
+                if !dest_airbase {
+                    return Err(CommandError::BuildingRequired);
+                }
+            }
             let dist_km =
                 shortest_distance_km(&state.provinces, from, target).ok_or(CommandError::NoPath)?;
-            if dist_km > state.config.air_mission_max_km {
+            let max_km = if mission == AirMissionKind::Ferry {
+                state.config.air_mission_max_km.saturating_mul(2)
+            } else {
+                state.config.air_mission_max_km
+            };
+            if dist_km > max_km {
                 return Err(CommandError::OutOfRange);
             }
             let path = find_army_path_for_player(state, player, from, target, &kinds)
@@ -825,6 +859,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     home_base: from,
                     target,
                     returning: false,
+                    patrol_fuel_ticks: if mission == AirMissionKind::Patrol {
+                        state.config.air_patrol_fuel_ticks
+                    } else {
+                        0
+                    },
                 });
             }
             set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
@@ -1030,8 +1069,10 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 pl.resources.sub(&cost);
             }
-            let speed = state.config.missile_speed_km_per_tick.max(100);
-            let ticks = dist_km.div_ceil(speed).max(1);
+            let speed = state.config.missile_speed_km_per_tick.max(100) as u64;
+            let scaled_km =
+                (dist_km as u64).saturating_mul(state.config.travel_time_scale.max(1) as u64);
+            let ticks = scaled_km.div_ceil(speed).clamp(1, u32::MAX as u64) as u32;
             let mid = state.next_missile_id.max(1);
             state.next_missile_id = mid + 1;
             state.missiles.push(MissileFlight {
@@ -1041,6 +1082,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 target: target_province,
                 ticks_left: ticks,
                 ticks_total: ticks,
+                hp: state.config.missile_hp.max(1),
             });
             Ok(())
         }
@@ -1110,11 +1152,12 @@ pub fn edge_ticks_with_bonus(
         let pct = config.terrain(dest_terrain).move_cost_percent.max(50);
         nb.km.saturating_mul(pct).div_ceil(100)
     };
-    Some(
-        config
-            .unit(kind)
-            .travel_ticks_with_speed_bonus(eff_km, nb.sea, speed_bonus_pct),
-    )
+    Some(config.unit(kind).travel_ticks_scaled(
+        eff_km,
+        nb.sea,
+        speed_bonus_pct,
+        config.travel_time_scale,
+    ))
 }
 
 /// Ticks necessários para uma unidade atravessar a aresta direta `from -> to`,
@@ -1194,8 +1237,23 @@ pub fn shortest_distance_km(
     None
 }
 
-/// Ticks para um exército de `player` atravessar `from -> to`, aplicando bônus de velocidade pesquisados
-/// e restrições de navegação naval (navios só cruzam zonas marítimas e portos aliados).
+/// Duração (em ticks) de embarque/desembarque anfíbio em `coastal_pid` (reduzida em 50% com Porto aliado operacional).
+pub fn embark_ticks_for(state: &GameState, player: PlayerId, coastal_pid: ProvinceId) -> u32 {
+    let base = state.config.embark_ticks.max(1);
+    let has_port = state.provinces.get(&coastal_pid).is_some_and(|p| {
+        !p.is_sea
+            && p.owner.is_some_and(|o| state.are_allied(player, o))
+            && p.has_operational_building(BuildingKind::Port)
+    });
+    if has_port {
+        (base / 2).max(1)
+    } else {
+        base
+    }
+}
+
+/// Ticks para um exército de `player` atravessar `from -> to`, aplicando bônus de velocidade pesquisados,
+/// restrições de navegação naval e custo de embarque/desembarque anfíbio (`AmphibiousLink`).
 pub fn army_edge_ticks_for_player(
     state: &GameState,
     player: PlayerId,
@@ -1214,7 +1272,20 @@ pub fn army_edge_ticks_for_player(
             slowest = t;
         }
     }
-    (slowest > 0).then_some(slowest)
+    if slowest == 0 {
+        return None;
+    }
+    // Peso adicional de embarque/desembarque para tropas terrestres em AmphibiousLink (Port <-> Sea).
+    let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
+    if has_land && state.edge_type(from, to) == Some(EdgeType::AmphibiousLink) {
+        let coastal_pid = if state.provinces.get(&from).is_some_and(|p| !p.is_sea) {
+            from
+        } else {
+            to
+        };
+        slowest = slowest.saturating_add(embark_ticks_for(state, player, coastal_pid));
+    }
+    Some(slowest)
 }
 
 /// Caminho mais rápido em ticks (Dijkstra determinístico) para uma unidade.

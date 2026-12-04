@@ -5099,6 +5099,7 @@ function estimateArmyEtaTicks(army) {
   const speed = Math.max(1, armySpeedKmPerTick(army));
   const ignoreTerrain = armyAllAirOrNavy(army);
   const terrainsCfg = state?.config?.terrains || {};
+  const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
   for (let i = 0; i + 1 < mv.path.length; i++) {
     const cA = centroids[mv.path[i]];
     const cB = centroids[mv.path[i + 1]];
@@ -5107,7 +5108,7 @@ function estimateArmyEtaTicks(army) {
     const tKey = state.provinces[mv.path[i + 1]]?.terrain || provMeta[mv.path[i + 1]]?.terrain || 'Plains';
     const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
     const effKm = Math.ceil((km * mult) / 100);
-    total += Math.max(1, Math.ceil(effKm / speed));
+    total += Math.max(1, Math.ceil((effKm * timeScale) / speed));
   }
   return total;
 }
@@ -5116,9 +5117,19 @@ function formatEta(ticks) {
   if (!ticks || ticks <= 0) return '0s';
   const secs = Math.max(1, Math.ceil((ticks * matchTickMs) / 1000));
   if (secs < 60) return `${secs}s`;
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
-  return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
+  if (secs < 3600) {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
+  }
+  if (secs < 86400) {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    return m > 0 ? `${h}h${String(m).padStart(2, '0')}m` : `${h}h`;
+  }
+  const d = Math.floor(secs / 86400);
+  const h = Math.floor((secs % 86400) / 3600);
+  return h > 0 ? `${d}d${String(h).padStart(2, '0')}h` : `${d}d`;
 }
 
 function interpLonLat(from, to, frac) {

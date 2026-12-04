@@ -184,6 +184,29 @@ pub fn state_hash(state: &GameState) -> String {
         push_opt_u32(&mut buf, a.attack_target);
         push_opt_u32(&mut buf, a.home_base);
         push_opt_u32(&mut buf, a.bombard_target);
+        push_u32(&mut buf, a.refuel_ticks_left);
+        push_u32(&mut buf, a.aa_cooldown);
+        buf.push(u8::from(a.embark_canceling));
+        match &a.amphibious {
+            AmphibiousState::OnLand => buf.push(0),
+            AmphibiousState::Embarking {
+                progress_ticks,
+                total_ticks,
+            } => {
+                buf.push(1);
+                push_u32(&mut buf, *progress_ticks);
+                push_u32(&mut buf, *total_ticks);
+            }
+            AmphibiousState::TransportShip => buf.push(2),
+            AmphibiousState::Disembarking {
+                progress_ticks,
+                total_ticks,
+            } => {
+                buf.push(3);
+                push_u32(&mut buf, *progress_ticks);
+                push_u32(&mut buf, *total_ticks);
+            }
+        }
         match &a.air_mission {
             None => buf.push(0),
             Some(am) => {
@@ -192,6 +215,7 @@ pub fn state_hash(state: &GameState) -> String {
                 push_u32(&mut buf, am.home_base);
                 push_u32(&mut buf, am.target);
                 buf.push(u8::from(am.returning));
+                push_u32(&mut buf, am.patrol_fuel_ticks);
             }
         }
         push_u64(&mut buf, a.units.len() as u64);
@@ -237,6 +261,7 @@ pub fn state_hash(state: &GameState) -> String {
         push_u32(&mut buf, m.target);
         push_u32(&mut buf, m.ticks_left);
         push_u32(&mut buf, m.ticks_total);
+        push_i32(&mut buf, m.hp);
     }
 
     push_u64(&mut buf, state.alliances.len() as u64);
