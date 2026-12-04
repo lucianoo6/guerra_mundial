@@ -2087,7 +2087,6 @@
     <button type="button" data-speed="1">1x</button>
     <button type="button" data-speed="2">2x</button>
     <button type="button" data-speed="5">5x</button>
-    <button type="button" data-speed="10">10x</button>
   </div>
 </div>
 
@@ -2489,7 +2488,6 @@
         <option value="1" data-i18n="spd1">1x — Padrão (1 tick/s)</option>
         <option value="2" data-i18n="spd2">2x — Acelerada (2 ticks/s)</option>
         <option value="5" data-i18n="spd5">5x — Rápida (5 ticks/s)</option>
-        <option value="10" data-i18n="spd10">10x — Relâmpago (10 ticks/s)</option>
       </select>
       <label class="row" style="font-size:12px;color:#cbd5e1;cursor:pointer;margin-top:2px">
         <input type="checkbox" id="newMatchFillBots" checked style="width:14px;height:14px;margin:0;accent-color:var(--accent)">
@@ -6863,7 +6861,7 @@ function syncSpeedCtl() {
 function requestSpeed(v) {
   if (speedLockReason()) { logMsg(speedLockReason(), true); return; }
   const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
-  if (v === 'pause') send({ type: 'SetSpeed', speed: [1, 2, 5, 10].includes(spd) ? spd : 1, paused: !matchPaused });
+  if (v === 'pause') send({ type: 'SetSpeed', speed: [1, 2, 5].includes(spd) ? spd : 1, paused: !matchPaused });
   else send({ type: 'SetSpeed', speed: Number(v), paused: false });
 }
 function onSpeedChanged(sp) {

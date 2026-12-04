@@ -33,22 +33,22 @@ pub struct PlayerSession {
 
 pub const DEFAULT_TICK_MS: u64 = 1000;
 
-/// Converte um multiplicador de velocidade (1x, 2x, 5x, 10x) em duração de tick (ms).
+/// Converte um multiplicador de velocidade (1x, 2x, 5x) em duração de tick (ms).
+/// Cada tick representa exatamente um minuto no tempo interno da partida.
 pub fn tick_ms_for_speed(speed: u32) -> Result<u64, String> {
     match speed {
         1 => Ok(1000),
         2 => Ok(500),
         5 => Ok(200),
-        10 => Ok(100),
         other => Err(format!(
-            "Velocidade inválida: {other}x (valores suportados: 1, 2, 5 ou 10)"
+            "Velocidade inválida: {other}x (valores suportados: 1, 2 ou 5)"
         )),
     }
 }
 
 /// Converte duração de tick (ms) no multiplicador aproximado (ex.: 200ms -> 5x).
 pub fn speed_for_tick_ms(tick_ms: u64) -> u32 {
-    1000u64.checked_div(tick_ms).unwrap_or(1).max(1) as u32
+    (1000u64.checked_div(tick_ms).unwrap_or(1).clamp(1, 5)) as u32
 }
 
 fn default_schema_version() -> u32 {
@@ -265,7 +265,7 @@ impl MatchRoom {
         self.paused.load(Ordering::SeqCst)
     }
 
-    /// Altera velocidade (1x/2x/5x/10x) e pausa da sala em andamento.
+    /// Altera velocidade (1x/2x/5x) e pausa da sala em andamento.
     /// Só o único comandante humano da sala pode fazê-lo: com dois ou mais humanos
     /// ninguém altera o ritmo dos demais sozinho.
     pub fn set_speed(
@@ -1087,11 +1087,11 @@ mod tests {
         assert_eq!(tick_ms_for_speed(1), Ok(1000));
         assert_eq!(tick_ms_for_speed(2), Ok(500));
         assert_eq!(tick_ms_for_speed(5), Ok(200));
-        assert_eq!(tick_ms_for_speed(10), Ok(100));
+        assert!(tick_ms_for_speed(10).is_err());
         assert!(tick_ms_for_speed(3).is_err());
         assert_eq!(speed_for_tick_ms(1000), 1);
         assert_eq!(speed_for_tick_ms(200), 5);
-        assert_eq!(speed_for_tick_ms(100), 10);
+        assert_eq!(speed_for_tick_ms(100), 5);
     }
 
     fn speed_test_room(id: &str, tick_ms: u64) -> Arc<MatchRoom> {
@@ -1179,14 +1179,14 @@ mod tests {
         let room = speed_test_room("pausa", 1000);
         let j1 = room.join(Some(1), None, None).unwrap();
         room.start_loop(None, None);
-        // Troca para 10x (100 ms) já pausado: o loop deve acordar e não avançar.
-        room.set_speed(&j1.token, 10, true).unwrap();
+        // Troca para 5x (200 ms) já pausado: o loop deve acordar e não avançar.
+        room.set_speed(&j1.token, 5, true).unwrap();
         tokio::time::sleep(Duration::from_millis(50)).await;
         let frozen = room.state.lock().unwrap().tick;
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert_eq!(room.state.lock().unwrap().tick, frozen);
 
-        room.set_speed(&j1.token, 10, false).unwrap();
+        room.set_speed(&j1.token, 5, false).unwrap();
         tokio::time::sleep(Duration::from_millis(450)).await;
         let resumed = room.state.lock().unwrap().tick;
         room.stop_loop();

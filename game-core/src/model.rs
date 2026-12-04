@@ -239,6 +239,9 @@ pub struct Army {
     pub location: ProvinceId,
     pub units: Vec<UnitId>,
     pub movement: Option<Movement>,
+    /// Última província ocupada, usada como único destino válido de retirada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_location: Option<ProvinceId>,
     #[serde(default = "default_true")]
     pub supplied: bool,
     #[serde(default)]
@@ -380,6 +383,7 @@ impl GameState {
                 location,
                 units: vec![uid],
                 movement: None,
+                previous_location: None,
                 supplied,
                 stance: ArmyStance::Normal,
                 paused: false,
@@ -850,6 +854,7 @@ impl GameState {
                             location: cap,
                             units: member_ids,
                             movement: None,
+                            previous_location: None,
                             supplied: true,
                             stance: ArmyStance::Normal,
                             paused: false,
