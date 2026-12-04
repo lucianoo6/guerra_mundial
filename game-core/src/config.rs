@@ -1,4 +1,4 @@
-use crate::model::{BuildingKind, Resources, Terrain, UnitKind};
+use crate::model::{ArmorClass, BuildingKind, Resources, Terrain, UnitKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -217,6 +217,42 @@ fn default_antiair_intercept_chance_percent() -> u32 {
 
 fn default_key_province_vp() -> u32 {
     5
+}
+
+fn default_embark_ticks() -> u32 {
+    4
+}
+
+fn default_max_land_stack() -> usize {
+    10
+}
+
+fn default_max_air_stack() -> usize {
+    5
+}
+
+fn default_air_refuel_ticks() -> u32 {
+    1
+}
+
+fn default_air_patrol_fuel_ticks() -> u32 {
+    8
+}
+
+fn default_aa_cooldown_ticks() -> u32 {
+    3
+}
+
+fn default_base_heal_per_interval() -> i32 {
+    5
+}
+
+fn default_missile_hp() -> i32 {
+    50
+}
+
+fn default_one_u32() -> u32 {
+    1
 }
 
 pub fn default_buildings() -> BTreeMap<BuildingKind, BuildingStats> {
@@ -476,19 +512,71 @@ impl UnitStats {
         self.travel_ticks_with_speed_bonus(km, sea, 0)
     }
 
-    /// Ticks para percorrer `km` aplicando bônus percentual de velocidade de pesquisa.
+    /// Ticks para percorrer `km` aplicando bônus percentual de velocidade de pesquisa e escala temporal.
     pub fn travel_ticks_with_speed_bonus(&self, km: u32, sea: bool, speed_bonus_pct: u32) -> u32 {
-        let base_speed = (self.speed_km_per_tick.max(1) * (100 + speed_bonus_pct) / 100).max(1);
+        self.travel_ticks_scaled(km, sea, speed_bonus_pct, 1)
+    }
+
+    pub fn travel_ticks_scaled(
+        &self,
+        km: u32,
+        sea: bool,
+        speed_bonus_pct: u32,
+        time_scale: u32,
+    ) -> u32 {
+        let base_speed =
+            (self.speed_km_per_tick.max(1) as u64 * (100 + speed_bonus_pct as u64) / 100).max(1);
         let eff_speed = if sea {
-            (base_speed * self.sea_speed_percent.max(10) / 100).max(1)
+            (base_speed * self.sea_speed_percent.max(10) as u64 / 100).max(1)
         } else {
             base_speed
         };
-        km.div_ceil(eff_speed).max(1)
+        let scaled_km = (km as u64).saturating_mul(time_scale.max(1) as u64);
+        scaled_km.div_ceil(eff_speed).clamp(1, u32::MAX as u64) as u32
     }
 
     pub fn bonus_against(&self, target: UnitKind) -> u32 {
         self.bonus_vs.get(&target).copied().unwrap_or(100)
+    }
+
+    /// Multiplicador (%) contra uma `ArmorClass` (integra `bonus_vs` com a matriz por classe de armadura).
+    pub fn bonus_against_armor(&self, attacker: UnitKind, target_armor: ArmorClass) -> u32 {
+        let base_class = match (attacker, target_armor) {
+            (UnitKind::Infantry, ArmorClass::Soft) => 100,
+            (UnitKind::Infantry, ArmorClass::Hard) => 60,
+            (UnitKind::Infantry, ArmorClass::Air | ArmorClass::Helicopter) => 40,
+            (UnitKind::Mechanized, ArmorClass::Soft) => 125,
+            (UnitKind::Mechanized, ArmorClass::Hard) => 95,
+            (UnitKind::Tank, ArmorClass::Soft) => 140,
+            (UnitKind::Tank, ArmorClass::Hard) => 120,
+            (UnitKind::Artillery, ArmorClass::Soft) => 130,
+            (UnitKind::Artillery, ArmorClass::Hard) => 150,
+            (UnitKind::AntiAir, ArmorClass::Air | ArmorClass::Helicopter | ArmorClass::Missile) => {
+                260
+            }
+            (UnitKind::AntiAir, ArmorClass::Hard) => 55,
+            (UnitKind::Aircraft, ArmorClass::Hard) => 145,
+            (UnitKind::Aircraft, ArmorClass::Soft) => 130,
+            (UnitKind::Aircraft, ArmorClass::Naval) => 120,
+            (UnitKind::Navy, ArmorClass::Naval) => 125,
+            (UnitKind::Navy, ArmorClass::Air | ArmorClass::Missile) => 150,
+            (UnitKind::Navy, ArmorClass::Soft | ArmorClass::Hard) => 120,
+            _ => 100,
+        };
+        // Mantém compatibilidade com overrides explícitos em `bonus_vs`.
+        let representative = match target_armor {
+            ArmorClass::Soft => Some(UnitKind::Infantry),
+            ArmorClass::Hard => Some(UnitKind::Tank),
+            ArmorClass::Air | ArmorClass::Helicopter => Some(UnitKind::Aircraft),
+            ArmorClass::Naval | ArmorClass::Submarine => Some(UnitKind::Navy),
+            ArmorClass::Missile => None,
+        };
+        if let Some(rk) = representative {
+            if let Some(&explicit) = self.bonus_vs.get(&rk) {
+                return explicit;
+            }
+        }
+        base_class
     }
 }
 
@@ -574,6 +662,33 @@ pub struct GameConfig {
     /// Chance (%) de interceptação por unidade Antiaérea no alvo (J8).
     #[serde(default = "default_antiair_intercept_chance_percent")]
     pub antiair_intercept_chance_percent: u32,
+    /// Duração base (ticks) de embarque/desembarque anfíbio (reduzida em 50% com Porto operacional).
+    #[serde(default = "default_embark_ticks")]
+    pub embark_ticks: u32,
+    /// Limite de unidades terrestres por pilha antes da penalidade de empilhamento.
+    #[serde(default = "default_max_land_stack")]
+    pub max_land_stack: usize,
+    /// Limite de unidades aéreas por pilha antes da penalidade de empilhamento.
+    #[serde(default = "default_max_air_stack")]
+    pub max_air_stack: usize,
+    /// Duração (ticks) do reabastecimento obrigatório em base aérea após missão.
+    #[serde(default = "default_air_refuel_ticks")]
+    pub air_refuel_ticks: u32,
+    /// Duração padrão (ticks) de combustível em patrulha aérea.
+    #[serde(default = "default_air_patrol_fuel_ticks")]
+    pub air_patrol_fuel_ticks: u32,
+    /// Cooldown (ticks) do disparo automático passivo de baterias Antiaéreas (AA).
+    #[serde(default = "default_aa_cooldown_ticks")]
+    pub aa_cooldown_ticks: u32,
+    /// HP recuperado por intervalo de suprimento quando estacionado em base compatível.
+    #[serde(default = "default_base_heal_per_interval")]
+    pub base_heal_per_interval: i32,
+    /// HP inicial de um míssil tático em voo (interceptável por dano AA).
+    #[serde(default = "default_missile_hp")]
+    pub missile_hp: i32,
+    /// Fator de escala temporal de deslocamento (1 = padrão rápido; 3600 = ritmo Conflict of Nations em km/h a 1x).
+    #[serde(default = "default_one_u32")]
+    pub travel_time_scale: u32,
     pub units: BTreeMap<UnitKind, UnitStats>,
     #[serde(default = "default_terrains")]
     pub terrains: BTreeMap<Terrain, TerrainStats>,
@@ -614,6 +729,36 @@ impl GameConfig {
                 move_cost_percent: 100,
                 defense_bonus: 0,
             })
+    }
+
+    /// Modificador de ataque (%) e bônus de defesa específico por classe de unidade e terreno.
+    /// Ex.: Blindados sofrem penalidade em Montanha/Floresta/Selva; Infantaria ganha defesa extra.
+    pub fn terrain_combat_modifiers(&self, terrain: Terrain, kind: UnitKind) -> (i64, i32) {
+        let base_def = self.terrain(terrain).defense_bonus;
+        match (terrain, kind) {
+            (Terrain::Mountain, UnitKind::Tank | UnitKind::Mechanized) => (65, base_def / 2),
+            (Terrain::Forest | Terrain::Jungle, UnitKind::Tank) => (75, base_def / 2),
+            (Terrain::Mountain | Terrain::Forest | Terrain::Jungle, UnitKind::Infantry) => {
+                (100, base_def + 2)
+            }
+            _ => (100, base_def),
+        }
+    }
+
+    /// Eficiência de combate (%) por empilhamento (`stacking`):
+    /// acima de `max_land_stack` (10) ou `max_air_stack` (5), perde 10% por unidade extra (mín. 20%).
+    pub fn stacking_efficiency_percent(&self, count: usize, is_air: bool) -> i64 {
+        let limit = if is_air {
+            self.max_air_stack.max(1)
+        } else {
+            self.max_land_stack.max(1)
+        };
+        if count <= limit {
+            100
+        } else {
+            let over = (count - limit) as i64;
+            (100 - over * 10).max(20)
+        }
     }
 }
 
@@ -852,6 +997,15 @@ impl Default for GameConfig {
             missile_building_damage: default_missile_building_damage(),
             missile_morale_drop: default_missile_morale_drop(),
             antiair_intercept_chance_percent: default_antiair_intercept_chance_percent(),
+            embark_ticks: default_embark_ticks(),
+            max_land_stack: default_max_land_stack(),
+            max_air_stack: default_max_air_stack(),
+            air_refuel_ticks: default_air_refuel_ticks(),
+            air_patrol_fuel_ticks: default_air_patrol_fuel_ticks(),
+            aa_cooldown_ticks: default_aa_cooldown_ticks(),
+            base_heal_per_interval: default_base_heal_per_interval(),
+            missile_hp: default_missile_hp(),
+            travel_time_scale: default_one_u32(),
             units,
             terrains: default_terrains(),
             buildings: default_buildings(),

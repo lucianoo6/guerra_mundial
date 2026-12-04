@@ -2087,6 +2087,7 @@
     <button type="button" data-speed="1">1x</button>
     <button type="button" data-speed="2">2x</button>
     <button type="button" data-speed="5">5x</button>
+    <button type="button" data-speed="10">10x</button>
   </div>
 </div>
 
@@ -2485,9 +2486,10 @@
       </select>
       <label class="muted" style="font-size:11.5px" data-i18n="lblSpeed">Velocidade da partida</label>
       <select id="newMatchSpeed">
-        <option value="1" data-i18n="spd1">1x — Padrão (20 s/tick)</option>
-        <option value="2" data-i18n="spd2">2x — Acelerada (10 s/tick)</option>
-        <option value="5" data-i18n="spd5">5x — Rápida (4 s/tick)</option>
+        <option value="1" data-i18n="spd1">1x — Padrão (1 tick/s)</option>
+        <option value="2" data-i18n="spd2">2x — Acelerada (2 ticks/s)</option>
+        <option value="5" data-i18n="spd5">5x — Rápida (5 ticks/s)</option>
+        <option value="10" data-i18n="spd10">10x — Relâmpago (10 ticks/s)</option>
       </select>
       <label class="row" style="font-size:12px;color:#cbd5e1;cursor:pointer;margin-top:2px">
         <input type="checkbox" id="newMatchFillBots" checked style="width:14px;height:14px;margin:0;accent-color:var(--accent)">
@@ -2944,9 +2946,9 @@ const I18N = {
     scWorld50: 'Mundo Completo (50 Nações · Meta 220 VP)',
     scSouthAmerica: 'Teatro Sul-Americano (2 Nações)',
     lblSpeed: 'Velocidade da partida',
-    spd1: '1x — Padrão (20 s/tick)',
-    spd2: '2x — Acelerada (10 s/tick)',
-    spd5: '5x — Rápida (4 s/tick)',
+    spd1: '1x — Padrão (1 tick/s)',
+    spd2: '2x — Acelerada (2 ticks/s)',
+    spd5: '5x — Rápida (5 ticks/s)',
     spd10: '10x — Relâmpago (10 ticks/s)',
     lblFillBots: 'Preencher nações livres com Bots (IA completa)',
     btnCancel: 'Cancelar',
@@ -3211,9 +3213,9 @@ const I18N = {
     scWorld50: 'Full World (50 Nations · 220 VP Goal)',
     scSouthAmerica: 'South America Theater (2 Nations)',
     lblSpeed: 'Match speed',
-    spd1: '1x — Standard (20 s/tick)',
-    spd2: '2x — Fast (10 s/tick)',
-    spd5: '5x — Rapid (4 s/tick)',
+    spd1: '1x — Standard (1 tick/s)',
+    spd2: '2x — Fast (2 ticks/s)',
+    spd5: '5x — Rapid (5 ticks/s)',
     spd10: '10x — Blitz (10 ticks/s)',
     lblFillBots: 'Fill open nations with Bots (full AI)',
     btnCancel: 'Cancel',
@@ -3685,7 +3687,7 @@ let orderMode = 'move'; // 'move' | 'retreat' | 'attack' | 'route' | 'air_strike
 let missileFromProv = null;
 let routeWaypoints = [];
 let checkedUnits = new Set();
-let matchTickMs = 20000;
+let matchTickMs = 1000;
 let matchPaused = false;
 let lastTickAt = performance.now();
 let moveRafId = null;
@@ -4538,7 +4540,7 @@ async function refreshMatches() {
   matchesList.forEach(m => {
     const o = document.createElement('option');
     o.value = m.id;
-    const spd = m.speed || Math.max(1, Math.round(20000 / (m.tick_ms || 20000)));
+    const spd = m.speed || Math.max(1, Math.round(1000 / (m.tick_ms || 1000)));
     const nPlayers = (m.players || []).length;
     const botTag = m.bots_count ? ` · ${m.bots_count} bots` : '';
     const scTag = nPlayers > 2 ? ` · ${nPlayers}N` : '';
@@ -5097,6 +5099,7 @@ function estimateArmyEtaTicks(army) {
   const speed = Math.max(1, armySpeedKmPerTick(army));
   const ignoreTerrain = armyAllAirOrNavy(army);
   const terrainsCfg = state?.config?.terrains || {};
+  const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
   for (let i = 0; i + 1 < mv.path.length; i++) {
     const cA = centroids[mv.path[i]];
     const cB = centroids[mv.path[i + 1]];
@@ -5105,7 +5108,7 @@ function estimateArmyEtaTicks(army) {
     const tKey = state.provinces[mv.path[i + 1]]?.terrain || provMeta[mv.path[i + 1]]?.terrain || 'Plains';
     const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
     const effKm = Math.ceil((km * mult) / 100);
-    total += Math.max(1, Math.ceil(effKm / speed));
+    total += Math.max(1, Math.ceil((effKm * timeScale) / speed));
   }
   return total;
 }
@@ -5114,9 +5117,19 @@ function formatEta(ticks) {
   if (!ticks || ticks <= 0) return '0s';
   const secs = Math.max(1, Math.ceil((ticks * matchTickMs) / 1000));
   if (secs < 60) return `${secs}s`;
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
-  return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
+  if (secs < 3600) {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
+  }
+  if (secs < 86400) {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    return m > 0 ? `${h}h${String(m).padStart(2, '0')}m` : `${h}h`;
+  }
+  const d = Math.floor(secs / 86400);
+  const h = Math.floor((secs % 86400) / 3600);
+  return h > 0 ? `${d}d${String(h).padStart(2, '0')}h` : `${d}d`;
 }
 
 function interpLonLat(from, to, frac) {
@@ -5772,7 +5785,7 @@ function renderRoster() {
 function render() {
   if (!state) return;
   $('tick').textContent = 'T:' + state.tick;
-  const spd = Math.max(1, Math.round(20000 / Math.max(10, matchTickMs)));
+  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
   $('speedBadge').textContent = `${spd}x`;
   $('speedBadge').title = `${spd}x (${matchTickMs} ms/tick)`;
   $('turnTick').textContent = String(state.tick);
@@ -6669,7 +6682,7 @@ function renderLobby() {
   $('lobbyStatusLine').textContent = t('lobbyStatus', { r: rooms.length, f: free, b: bots });
 
   $('lobbyRoomList').innerHTML = rooms.length ? rooms.map(m => {
-    const spd = m.speed || Math.max(1, Math.round(20000 / (m.tick_ms || 20000)));
+    const spd = m.speed || Math.max(1, Math.round(1000 / (m.tick_ms || 1000)));
     const tags = [
       m.finished ? `<i class="tag done">${escHtml(t('lobbyDone'))}</i>` : `<i class="tag live">${escHtml(t('lobbyLive'))}</i>`,
       m.id === currentMatchId && matchToken ? `<i class="tag me">${escHtml(t('lobbyMine'))}</i>` : '',
@@ -6709,14 +6722,14 @@ function renderLobbySlots(m) {
 function renderLobbyBrief(m) {
   const box = $('lobbyBrief');
   if (!m) { box.innerHTML = `<div class="lobby-empty">${escHtml(t('lobbyNoRooms'))}</div>`; return; }
-  const spd = m.speed || Math.max(1, Math.round(20000 / (m.tick_ms || 20000)));
+  const spd = m.speed || Math.max(1, Math.round(1000 / (m.tick_ms || 1000)));
   const slot = (m.players || []).find(p => p.id === lobbySlot) || null;
   const mineSlot = (m.players || []).find(p => lobbyIsMine(m, p));
   const winner = m.winner != null ? (m.players || []).find(p => p.id === m.winner)?.name || `#${m.winner}` : null;
   const row = (k, v) => `<div><dt>${escHtml(k)}</dt><dd>${escHtml(String(v))}</dd></div>`;
   const rows = [
     row(t('lobbyScenario'), lobbyScenarioName(m.scenario)),
-    row(t('lobbySpeed'), `${spd}x · ${m.tick_ms || 20000} ms`),
+    row(t('lobbySpeed'), `${spd}x · ${m.tick_ms || 1000} ms`),
     row(t('lobbyTick'), m.tick),
     row(t('lobbyGoal'), m.victory_points_goal ? `${m.victory_points_goal} VP` : '—'),
     row(t('lobbyNations'), (m.players || []).length),
@@ -6849,7 +6862,7 @@ function speedLockReason() {
 function syncSpeedCtl() {
   const box = $('speedCtl');
   if (!box) return;
-  const spd = Math.max(1, Math.round(20000 / Math.max(10, matchTickMs)));
+  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
   const lock = speedLockReason();
   box.title = lock || t('speedTitle');
   box.querySelectorAll('button').forEach(b => {
@@ -6860,8 +6873,8 @@ function syncSpeedCtl() {
 }
 function requestSpeed(v) {
   if (speedLockReason()) { logMsg(speedLockReason(), true); return; }
-  const spd = Math.max(1, Math.round(20000 / Math.max(10, matchTickMs)));
-  if (v === 'pause') send({ type: 'SetSpeed', speed: [1, 2, 5].includes(spd) ? spd : 1, paused: !matchPaused });
+  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
+  if (v === 'pause') send({ type: 'SetSpeed', speed: [1, 2, 5, 10].includes(spd) ? spd : 1, paused: !matchPaused });
   else send({ type: 'SetSpeed', speed: Number(v), paused: false });
 }
 function onSpeedChanged(sp) {
@@ -7135,7 +7148,7 @@ function renderTurnDrawer() {
     else if (!isAlliedOrSelf(u.owner)) hostileProvs.add(u.location);
   });
   const fronts = Array.from(ownProvs).filter(pid => hostileProvs.has(pid)).length;
-  const spd = Math.max(1, Math.round(20000 / Math.max(10, matchTickMs)));
+  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
   $('tdTick').textContent = String(state.tick);
   $('tdSub').textContent = `${currentMatchId} // ${t('tdSpeed', { s: spd, ms: matchTickMs })}`;
   const total = unifiedEvents.length;

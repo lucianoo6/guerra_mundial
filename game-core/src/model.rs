@@ -24,6 +24,96 @@ fn default_morale_100() -> u8 {
     100
 }
 
+fn default_missile_hp() -> i32 {
+    50
+}
+
+/// Tipo de nó no grafo de navegação estratégica.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum NodeType {
+    Land,
+    Sea,
+    Port,
+}
+
+/// Tipo de aresta entre dois nós vizinhos no grafo de navegação.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum EdgeType {
+    Road,
+    SeaLane,
+    AmphibiousLink,
+}
+
+/// Domínio operacional de uma unidade.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum UnitDomain {
+    Land,
+    Naval,
+    Air,
+}
+
+/// Classe de armadura usada na matriz de dano (`ArmorClass`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum ArmorClass {
+    Soft,
+    Hard,
+    Air,
+    Helicopter,
+    Naval,
+    Submarine,
+    Missile,
+}
+
+/// Assinatura de detecção para Fog of War (Visual vs. Radar vs. Sonar).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum DetectionSignature {
+    VisualOnly,
+    GroundRadar,
+    AirRadar,
+    NavalSonar,
+}
+
+/// Máquina de estados de embarque/desembarque anfíbio (FSM).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state")]
+pub enum AmphibiousState {
+    #[default]
+    OnLand,
+    Embarking {
+        progress_ticks: u32,
+        total_ticks: u32,
+    },
+    TransportShip,
+    Disembarking {
+        progress_ticks: u32,
+        total_ticks: u32,
+    },
+}
+
+/// Estado detalhado de missão aérea (patrulha, reabastecimento, retorno).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state")]
+pub enum AirMissionState {
+    Idle {
+        base_node_id: ProvinceId,
+    },
+    FlyingToTarget {
+        target: ProvinceId,
+        kind: AirMissionKind,
+    },
+    Patrolling {
+        center: ProvinceId,
+        remaining_fuel_ticks: u32,
+    },
+    ReturningToBase {
+        base_node_id: ProvinceId,
+    },
+    Refueling {
+        base_node_id: ProvinceId,
+        remaining_ticks: u32,
+    },
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resources {
     pub money: i64,
@@ -69,6 +159,33 @@ pub enum UnitKind {
     Navy,
 }
 
+impl UnitKind {
+    pub fn domain(self) -> UnitDomain {
+        match self {
+            UnitKind::Navy => UnitDomain::Naval,
+            UnitKind::Aircraft => UnitDomain::Air,
+            _ => UnitDomain::Land,
+        }
+    }
+
+    pub fn armor_class(self) -> ArmorClass {
+        match self {
+            UnitKind::Infantry | UnitKind::Artillery | UnitKind::AntiAir => ArmorClass::Soft,
+            UnitKind::Mechanized | UnitKind::Tank => ArmorClass::Hard,
+            UnitKind::Aircraft => ArmorClass::Air,
+            UnitKind::Navy => ArmorClass::Naval,
+        }
+    }
+
+    pub fn detection_signature(self) -> DetectionSignature {
+        match self {
+            UnitKind::Aircraft => DetectionSignature::AirRadar,
+            UnitKind::Navy => DetectionSignature::NavalSonar,
+            _ => DetectionSignature::GroundRadar,
+        }
+    }
+}
+
 /// Construções estratégicas erguidas em uma província (J5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum BuildingKind {
@@ -99,11 +216,13 @@ pub enum ArmyStance {
     Fortified,
 }
 
-/// Tipo de missão aérea (J7).
+/// Tipo de missão aérea (J7 + CoN: Strike, Recon, Patrol, Ferry).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum AirMissionKind {
     Strike,
     Recon,
+    Patrol,
+    Ferry,
 }
 
 /// Missão aérea ativa com retorno obrigatório à base de origem (J7).
@@ -114,6 +233,9 @@ pub struct AirMission {
     pub target: ProvinceId,
     #[serde(default)]
     pub returning: bool,
+    /// Ticks restantes de combustível em patrulha aérea.
+    #[serde(default)]
+    pub patrol_fuel_ticks: u32,
 }
 
 /// Tipo de operação de espionagem (J8).
@@ -133,7 +255,7 @@ pub struct IntelReport {
     pub detail: String,
 }
 
-/// Míssil tático convencional em voo (J8, interceptável por Antiaérea).
+/// Míssil tático convencional em voo (J8, interceptável por Antiaérea com HP próprio).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissileFlight {
     pub id: MissileId,
@@ -143,6 +265,8 @@ pub struct MissileFlight {
     pub ticks_left: u32,
     #[serde(default = "default_one_u32")]
     pub ticks_total: u32,
+    #[serde(default = "default_missile_hp")]
+    pub hp: i32,
 }
 
 /// Bioma/terreno predominante de uma província (afeta defesa e velocidade terrestre).
@@ -203,7 +327,27 @@ impl Province {
     }
 
     pub fn has_operational_building(&self, kind: BuildingKind) -> bool {
-        self.buildings.get(&kind).is_some_and(|b| b.hp > 0)
+        self.buildings.get(&kind).is_some_and(|b| {
+            if b.hp <= 0 {
+                return false;
+            }
+            // Regra de infraestrutura: Base Aérea e Porto ficam inoperantes abaixo de 40% de HP.
+            if matches!(kind, BuildingKind::Airbase | BuildingKind::Port) && b.max_hp > 0 {
+                b.hp * 100 >= b.max_hp * 40
+            } else {
+                true
+            }
+        })
+    }
+
+    pub fn node_type(&self, is_coastal: bool) -> NodeType {
+        if self.is_sea {
+            NodeType::Sea
+        } else if is_coastal {
+            NodeType::Port
+        } else {
+            NodeType::Land
+        }
     }
 }
 
@@ -260,6 +404,18 @@ pub struct Army {
     /// Província costeira alvo de bombardeio naval contínuo (J7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard_target: Option<ProvinceId>,
+    /// Estado de embarque/desembarque anfíbio (FSM).
+    #[serde(default)]
+    pub amphibious: AmphibiousState,
+    /// Marca cancelamento em progresso durante `Embarking` (reverte `progress_ticks` até 0).
+    #[serde(default)]
+    pub embark_canceling: bool,
+    /// Ticks restantes de reabastecimento em base aérea após missão.
+    #[serde(default)]
+    pub refuel_ticks_left: u32,
+    /// Cooldown restante (ticks) para disparo passivo de defesa antiaérea (AA).
+    #[serde(default)]
+    pub aa_cooldown: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -391,9 +547,25 @@ impl GameState {
                 home_base: is_air.then_some(location),
                 air_mission: None,
                 bombard_target: None,
+                amphibious: AmphibiousState::OnLand,
+                embark_canceling: false,
+                refuel_ticks_left: 0,
+                aa_cooldown: 0,
             },
         );
         aid
+    }
+
+    /// Classifica a aresta `from -> to` como `Road`, `SeaLane` ou `AmphibiousLink`.
+    pub fn edge_type(&self, from: ProvinceId, to: ProvinceId) -> Option<EdgeType> {
+        let a = self.provinces.get(&from)?;
+        let b = self.provinces.get(&to)?;
+        a.neighbor(to)?;
+        Some(match (a.is_sea, b.is_sea) {
+            (true, true) => EdgeType::SeaLane,
+            (false, false) => EdgeType::Road,
+            _ => EdgeType::AmphibiousLink,
+        })
     }
 
     /// Retorna `true` se `pid` é uma província terrestre com acesso direto a alguma zona marítima.
@@ -862,6 +1034,10 @@ impl GameState {
                             home_base: None,
                             air_mission: None,
                             bombard_target: None,
+                            amphibious: AmphibiousState::OnLand,
+                            embark_canceling: false,
+                            refuel_ticks_left: 0,
+                            aa_cooldown: 0,
                         },
                     );
                 }

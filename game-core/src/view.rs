@@ -77,6 +77,13 @@ pub struct ProvinceView {
     pub occupation_ticks: Option<u32>,
 }
 
+/// Contato de radar não identificado detectado além do alcance visual direto.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct RadarContact {
+    pub province: ProvinceId,
+    pub signature: DetectionSignature,
+}
+
 /// Snapshot completo filtrado pela Fog of War de `viewer`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerView {
@@ -102,6 +109,9 @@ pub struct PlayerView {
     /// Mísseis táticos em voo visíveis ao `viewer` (próprios ou rumo a província visível).
     #[serde(default)]
     pub missiles: Vec<MissileFlight>,
+    /// Contatos de radar não identificados detectados além do alcance visual direto.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub radar_contacts: Vec<RadarContact>,
     pub alliances: BTreeSet<(PlayerId, PlayerId)>,
     pub alliance_proposals: BTreeSet<(PlayerId, PlayerId)>,
 }
@@ -151,6 +161,8 @@ pub struct StateDelta {
     pub constructions: Option<Vec<ConstructionOrder>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missiles: Option<Vec<MissileFlight>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radar_contacts: Option<Vec<RadarContact>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alliances: Option<BTreeSet<(PlayerId, PlayerId)>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -404,6 +416,23 @@ impl GameState {
             ((total_vp as u64 * self.config.victory_control_percent as u64).div_ceil(100)) as u32
         });
 
+        // Contatos de radar (alcance de radar > visual): RadarStation (alcance +4 saltos) e Navy/Aircraft (+3 saltos)
+        // detectam assinaturas não identificadas fora da visão direta sem revelar quantidade nem composição exata.
+        let radar_set = self.radar_provinces_for(viewer);
+        let mut radar_contacts_set: BTreeSet<RadarContact> = BTreeSet::new();
+        for u in self.units.values() {
+            if !self.are_allied(u.owner, viewer)
+                && !visible_set.contains(&u.location)
+                && radar_set.contains(&u.location)
+            {
+                radar_contacts_set.insert(RadarContact {
+                    province: u.location,
+                    signature: u.kind.detection_signature(),
+                });
+            }
+        }
+        let radar_contacts: Vec<RadarContact> = radar_contacts_set.into_iter().collect();
+
         PlayerView {
             tick: self.tick,
             viewer,
@@ -418,9 +447,68 @@ impl GameState {
             production,
             constructions,
             missiles,
+            radar_contacts,
             alliances: self.alliances.clone(),
             alliance_proposals,
         }
+    }
+
+    /// Províncias cobertas por sensores de radar (alcance maior que visão visual direta).
+    pub fn radar_provinces_for(&self, viewer: PlayerId) -> BTreeSet<ProvinceId> {
+        let mut friendly = self.allies_of(viewer);
+        friendly.insert(viewer);
+        let mut seeds: BTreeMap<ProvinceId, u8> = BTreeMap::new();
+        for p in self.provinces.values() {
+            if p.owner.is_some_and(|o| friendly.contains(&o))
+                && p.has_operational_building(BuildingKind::RadarStation)
+            {
+                seeds
+                    .entry(p.id)
+                    .and_modify(|d| *d = (*d).max(4))
+                    .or_insert(4);
+            }
+        }
+        for u in self.units.values() {
+            if friendly.contains(&u.owner)
+                && matches!(
+                    u.kind,
+                    UnitKind::Aircraft | UnitKind::Navy | UnitKind::AntiAir
+                )
+            {
+                let r = if u.kind == UnitKind::AntiAir { 2 } else { 3 };
+                seeds
+                    .entry(u.location)
+                    .and_modify(|d| *d = (*d).max(r))
+                    .or_insert(r);
+            }
+        }
+        let mut covered = BTreeSet::new();
+        let mut best_rem: BTreeMap<ProvinceId, u8> = BTreeMap::new();
+        let mut queue: VecDeque<(ProvinceId, u8)> = VecDeque::new();
+        for (pid, depth) in seeds {
+            covered.insert(pid);
+            best_rem.insert(pid, depth);
+            if depth > 0 {
+                queue.push_back((pid, depth));
+            }
+        }
+        while let Some((cur, rem)) = queue.pop_front() {
+            if rem == 0 {
+                continue;
+            }
+            let Some(p) = self.provinces.get(&cur) else {
+                continue;
+            };
+            let next_rem = rem - 1;
+            for nb in &p.neighbors {
+                covered.insert(nb.id);
+                if next_rem > 0 && best_rem.get(&nb.id).copied().unwrap_or(0) < next_rem {
+                    best_rem.insert(nb.id, next_rem);
+                    queue.push_back((nb.id, next_rem));
+                }
+            }
+        }
+        covered
     }
 }
 
@@ -531,6 +619,8 @@ impl StateDelta {
             constructions: (prev.constructions != next.constructions)
                 .then(|| next.constructions.clone()),
             missiles: (prev.missiles != next.missiles).then(|| next.missiles.clone()),
+            radar_contacts: (prev.radar_contacts != next.radar_contacts)
+                .then(|| next.radar_contacts.clone()),
             alliances: (prev.alliances != next.alliances).then(|| next.alliances.clone()),
             alliance_proposals: (prev.alliance_proposals != next.alliance_proposals)
                 .then(|| next.alliance_proposals.clone()),
@@ -595,6 +685,9 @@ impl PlayerView {
         }
         if let Some(ref ms) = delta.missiles {
             self.missiles = ms.clone();
+        }
+        if let Some(ref rc) = delta.radar_contacts {
+            self.radar_contacts = rc.clone();
         }
         if let Some(ref a) = delta.alliances {
             self.alliances = a.clone();
