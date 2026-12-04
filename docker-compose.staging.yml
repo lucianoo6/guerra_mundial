@@ -2,7 +2,10 @@
 # Uso: docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d --build
 services:
   postgres:
-    volumes:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD em .env.staging}
+    ports: !reset []
+    volumes: !override
       - pgdata_staging:/var/lib/postgresql/data
 
   server:
@@ -10,7 +13,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-debug}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?Defina ADMIN_TOKEN em .env.staging}
       DATABASE_URL: ${DATABASE_URL:?Defina DATABASE_URL em .env.staging}
-    ports:
+    ports: !override
       - "${PORT:-3001}:3000"
 
 volumes:

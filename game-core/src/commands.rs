@@ -251,8 +251,25 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (u.location, u.kind)
             };
+            let in_combat = state
+                .units
+                .values()
+                .any(|u| u.location == from && !state.are_allied(u.owner, player));
+            if !in_combat {
+                return Err(CommandError::InvalidTarget);
+            }
             let base_ticks = edge_ticks(&state.provinces, from, to, kind, &state.config)
                 .ok_or(CommandError::NotAdjacent)?;
+            let dest_ok = state.provinces.get(&to).is_some_and(|p| {
+                if p.is_sea {
+                    kind == UnitKind::Navy
+                } else {
+                    p.owner.is_some_and(|o| state.are_allied(o, player))
+                }
+            });
+            if !dest_ok {
+                return Err(CommandError::DestinationHostile);
+            }
             let dest_hostile = state
                 .units
                 .values()
@@ -288,6 +305,15 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 if !u.supplied {
                     all_supplied = false;
+                }
+                if let Some(aid) = state.army_of_unit(uid) {
+                    if state
+                        .armies
+                        .get(&aid)
+                        .is_some_and(|a| a.air_mission.is_some())
+                    {
+                        return Err(CommandError::InvalidTarget);
+                    }
                 }
             }
             let location = common_loc.ok_or(CommandError::EmptySelection)?;
@@ -340,6 +366,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
+                }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
                 }
                 let member_set: BTreeSet<UnitId> = a.units.iter().copied().collect();
                 if !split_set.is_subset(&member_set) || split_set.len() >= member_set.len() {
@@ -403,12 +432,26 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
+                }
                 let ks = army_unit_kinds(state, &a.units);
                 if ks.is_empty() {
                     return Err(CommandError::UnknownArmy);
                 }
                 (a.location, ks)
             };
+            // Aeronaves só podem se reposicionar (rebase) para Base Aérea aliada operacional.
+            if kinds.contains(&UnitKind::Aircraft) {
+                let valid_airbase = state.provinces.get(&to).is_some_and(|p| {
+                    !p.is_sea
+                        && p.owner.is_some_and(|o| state.are_allied(o, player))
+                        && p.has_operational_building(BuildingKind::Airbase)
+                });
+                if !valid_airbase {
+                    return Err(CommandError::BuildingRequired);
+                }
+            }
             let path = find_army_path_for_player(state, player, from, to, &kinds)
                 .ok_or(CommandError::NoPath)?;
             let first = *path.front().ok_or(CommandError::NoPath)?;
@@ -433,14 +476,34 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
+                }
                 let ks = army_unit_kinds(state, &a.units);
                 if ks.is_empty() {
                     return Err(CommandError::UnknownArmy);
                 }
                 (a.location, ks)
             };
+            let in_combat = state
+                .units
+                .values()
+                .any(|u| u.location == from && !state.are_allied(u.owner, player));
+            if !in_combat {
+                return Err(CommandError::InvalidTarget);
+            }
             let base_ticks = army_edge_ticks_for_player(state, player, from, to, &kinds)
                 .ok_or(CommandError::NotAdjacent)?;
+            let dest_ok = state.provinces.get(&to).is_some_and(|p| {
+                if p.is_sea {
+                    kinds.iter().all(|&k| k == UnitKind::Navy)
+                } else {
+                    p.owner.is_some_and(|o| state.are_allied(o, player))
+                }
+            });
+            if !dest_ok {
+                return Err(CommandError::DestinationHostile);
+            }
             let dest_hostile = state
                 .units
                 .values()
@@ -468,6 +531,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if waypoints.is_empty() {
                 return Err(CommandError::EmptySelection);
             }
+            if waypoints.len() > 32 {
+                return Err(CommandError::NoPath);
+            }
             for &wp in &waypoints {
                 if !state.provinces.contains_key(&wp) {
                     return Err(CommandError::UnknownProvince);
@@ -478,12 +544,26 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
+                }
                 let ks = army_unit_kinds(state, &a.units);
                 if ks.is_empty() {
                     return Err(CommandError::UnknownArmy);
                 }
                 (a.location, ks)
             };
+            if kinds.contains(&UnitKind::Aircraft) {
+                let last_wp = *waypoints.last().ok_or(CommandError::EmptySelection)?;
+                let valid_airbase = state.provinces.get(&last_wp).is_some_and(|p| {
+                    !p.is_sea
+                        && p.owner.is_some_and(|o| state.are_allied(o, player))
+                        && p.has_operational_building(BuildingKind::Airbase)
+                });
+                if !valid_airbase {
+                    return Err(CommandError::BuildingRequired);
+                }
+            }
             let mut full_path = VecDeque::new();
             let mut cursor = from;
             for wp in waypoints {
@@ -493,6 +573,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 let seg = find_army_path_for_player(state, player, cursor, wp, &kinds)
                     .ok_or(CommandError::NoPath)?;
                 for step in seg {
+                    if full_path.len() >= 128 {
+                        return Err(CommandError::NoPath);
+                    }
                     full_path.push_back(step);
                 }
                 cursor = wp;
@@ -516,6 +599,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
+                }
             }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.paused = false;
@@ -535,12 +621,18 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
+                }
                 if a.location == target {
                     return Err(CommandError::InvalidTarget);
                 }
                 let ks = army_unit_kinds(state, &a.units);
                 if ks.is_empty() {
                     return Err(CommandError::UnknownArmy);
+                }
+                if ks.contains(&UnitKind::Aircraft) {
+                    return Err(CommandError::InvalidTarget);
                 }
                 (a.location, ks)
             };
@@ -565,6 +657,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
+                }
+                if state.provinces.get(&a.location).is_some_and(|p| p.is_sea) {
+                    return Err(CommandError::InvalidTarget);
+                }
             }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Fortified;
@@ -583,6 +681,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 .ok_or(CommandError::UnknownArmy)?;
             if a.owner != player {
                 return Err(CommandError::NotYourArmy);
+            }
+            if a.air_mission.is_some() {
+                return Err(CommandError::InvalidTarget);
             }
             a.paused = paused;
             Ok(())
@@ -618,7 +719,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if state
                 .constructions
                 .iter()
-                .any(|c| c.province == province && c.kind == kind)
+                .any(|c| c.owner == player && c.province == province && c.kind == kind)
             {
                 return Err(CommandError::BuildingAlreadyExists);
             }
@@ -683,6 +784,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
+                }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
                 }
                 let ks = army_unit_kinds(state, &a.units);
                 if ks.is_empty() || !ks.iter().all(|&k| k == UnitKind::Aircraft) {
@@ -774,7 +878,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     .provinces
                     .get(&target_province)
                     .ok_or(CommandError::UnknownProvince)?;
-                if p.is_sea || p.owner == Some(player) {
+                if p.is_sea || p.owner.is_some_and(|o| state.are_allied(o, player)) {
                     return Err(CommandError::InvalidTarget);
                 }
                 (
@@ -907,7 +1011,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 .provinces
                 .get(&target_province)
                 .ok_or(CommandError::UnknownProvince)?;
-            if target_p.is_sea {
+            if target_p.is_sea || target_p.owner.is_some_and(|o| state.are_allied(o, player)) {
                 return Err(CommandError::InvalidTarget);
             }
             let dist_km = shortest_distance_km(&state.provinces, from_province, target_province)

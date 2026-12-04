@@ -167,11 +167,17 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
             UnitKind::Artillery,
             UnitKind::Infantry,
         ];
-        // Prefere província na fronteira (ou capital) que já tenha Fábrica ou Quartel.
+        // Prefere província na fronteira (ou capital) que já tenha Fábrica ou Quartel operacional.
         let ordered_provs: Vec<ProvinceId> = frontier
             .iter()
             .copied()
             .chain(my_provs.iter().copied().filter(|id| !frontier.contains(id)))
+            .filter(|pid| {
+                state.provinces.get(pid).is_some_and(|p| {
+                    p.has_operational_building(BuildingKind::Factory)
+                        || p.has_operational_building(BuildingKind::Barracks)
+                })
+            })
             .take(8)
             .collect();
         for pid in ordered_provs {
@@ -364,7 +370,7 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
                 });
             }
             orders_issued += 1;
-        } else if threatened_by_stronger {
+        } else if threatened_by_stronger && !cur_prov.is_sea {
             if army.stance != ArmyStance::Fortified {
                 cmds.push(Command::FortifyArmy { army: aid });
                 orders_issued += 1;

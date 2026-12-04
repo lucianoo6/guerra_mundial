@@ -11,7 +11,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "BR-DF"
     },
     {
       "id": 2,
@@ -23,7 +24,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "AR-C"
     },
     {
       "id": 3,
@@ -35,7 +37,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "US-DC"
     },
     {
       "id": 4,
@@ -47,7 +50,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "CA-ON"
     },
     {
       "id": 5,
@@ -59,7 +63,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "MX-DIF"
     },
     {
       "id": 6,
@@ -251,7 +256,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "RU-MOS"
     },
     {
       "id": 22,
@@ -263,7 +269,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "CN-BJ"
     },
     {
       "id": 23,
@@ -275,7 +282,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "IN-DL"
     },
     {
       "id": 24,
@@ -298,7 +306,7 @@
       "starting_units": [
         "Infantry",
         "Infantry",
-        "Tank"
+        "Artillery"
       ]
     },
     {
@@ -311,7 +319,8 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "capital": "AU-ACT"
     },
     {
       "id": 27,
@@ -550,7 +559,7 @@
       "starting_units": [
         "Infantry",
         "Infantry",
-        "Tank"
+        "Artillery"
       ]
     },
     {
@@ -562,7 +571,7 @@
       "starting_units": [
         "Infantry",
         "Infantry",
-        "Tank"
+        "Artillery"
       ]
     },
     {
@@ -574,7 +583,7 @@
       "starting_units": [
         "Infantry",
         "Infantry",
-        "Tank"
+        "Artillery"
       ]
     },
     {
@@ -586,7 +595,7 @@
       "starting_units": [
         "Infantry",
         "Infantry",
-        "Tank"
+        "Artillery"
       ]
     },
     {

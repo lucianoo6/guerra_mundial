@@ -183,21 +183,31 @@ impl MatchRoom {
 
     /// Registra conexão WebSocket de um humano e devolve imediatamente o controle caso estivesse em auto-bot.
     pub fn on_ws_connect(&self, player_id: PlayerId) {
-        let now_tick = self.state.lock().unwrap().tick;
-        let mut conn = self.connected_players.lock().unwrap();
+        let now_tick = self.state.lock().unwrap_or_else(|e| e.into_inner()).tick;
+        let mut conn = self
+            .connected_players
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         *conn.entry(player_id).or_insert(0) += 1;
         drop(conn);
         self.last_human_seen
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert(player_id, now_tick);
-        self.auto_bot_players.lock().unwrap().remove(&player_id);
+        self.auto_bot_players
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&player_id);
     }
 
     /// Registra desconexão WebSocket; após `bot_takeover_idle_ticks` sem reconectar, um bot temporário assume.
+    /// Seguro para chamada dentro de `Drop` (nunca dispara double-panic por poison).
     pub fn on_ws_disconnect(&self, player_id: PlayerId) {
-        let now_tick = self.state.lock().unwrap().tick;
-        let mut conn = self.connected_players.lock().unwrap();
+        let now_tick = self.state.lock().unwrap_or_else(|e| e.into_inner()).tick;
+        let mut conn = self
+            .connected_players
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if let Some(c) = conn.get_mut(&player_id) {
             *c = c.saturating_sub(1);
             if *c == 0 {
@@ -207,8 +217,15 @@ impl MatchRoom {
         drop(conn);
         self.last_human_seen
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert(player_id, now_tick);
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .finished
     }
 
     /// Executa 1 tick autoritativo: avança simulação, gerencia auto-bot de ausentes e executa bots escalonados.
@@ -310,7 +327,11 @@ impl MatchRoom {
             .filter(|s| !s.trim().is_empty());
         let room = Arc::clone(self);
         let handle = tokio::spawn(async move {
-            let mut interval = tokio::time::interval(tick_duration);
+            let mut interval = tokio::time::interval_at(
+                tokio::time::Instant::now() + tick_duration,
+                tick_duration,
+            );
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 interval.tick().await;
                 let t0 = Instant::now();
@@ -330,7 +351,7 @@ impl MatchRoom {
                 if let Some(winner_pid) = finished_winner {
                     if !room.result_recorded.swap(true, Ordering::SeqCst) {
                         if let Some(ref acc_store) = accounts {
-                            let tokens = room.tokens.lock().unwrap();
+                            let tokens = room.tokens.lock().unwrap_or_else(|e| e.into_inner());
                             let winner_acc = winner_pid.and_then(|wpid| {
                                 tokens
                                     .values()
@@ -345,6 +366,9 @@ impl MatchRoom {
                             acc_store.record_match_result(winner_acc.as_deref(), &losers);
                         }
                     }
+                    let _ = room.tx.send(MatchEvent::Tick);
+                    // Partida encerrada: libera a task de tick em vez de rodar para sempre.
+                    break;
                 }
                 let _ = room.tx.send(MatchEvent::Tick);
             }
@@ -353,26 +377,35 @@ impl MatchRoom {
     }
 
     pub fn stop_loop(&self) {
-        if let Some(handle) = self.tick_handle.lock().unwrap().take() {
+        if let Some(handle) = self
+            .tick_handle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+        {
             handle.abort();
         }
     }
 
     pub fn to_record(&self) -> MatchRecord {
-        let state = self.state.lock().unwrap().clone();
-        let tokens = self.tokens.lock().unwrap().clone();
-        let bot_players = self.bot_players.lock().unwrap().clone();
-        let replay_commands = self.replay_commands.lock().unwrap().clone();
+        // Ordem canônica de locks (state -> tokens -> bot_players -> replay_commands) garante snapshot consistente sem deadlock.
+        let state_g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let tokens_g = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
+        let bots_g = self.bot_players.lock().unwrap_or_else(|e| e.into_inner());
+        let replay_g = self
+            .replay_commands
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         MatchRecord {
             schema_version: CURRENT_SCHEMA_VERSION,
             id: self.id.clone(),
             name: self.name.clone(),
             tick_ms: self.tick_ms,
             scenario: self.scenario.clone(),
-            bot_players,
-            state,
-            tokens,
-            replay_commands,
+            bot_players: bots_g.clone(),
+            state: state_g.clone(),
+            tokens: tokens_g.clone(),
+            replay_commands: replay_g.clone(),
         }
     }
 
@@ -678,6 +711,15 @@ impl MatchManager {
         fill_bots: bool,
         start_ticks: bool,
     ) -> Result<Arc<MatchRoom>, String> {
+        let max_matches: usize = std::env::var("MAX_ACTIVE_MATCHES")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(64);
+        if self.count() >= max_matches {
+            return Err(format!(
+                "Limite máximo de salas ativas atingido ({max_matches})"
+            ));
+        }
         let sc_key = scenario_id.unwrap_or(&self.default_scenario);
         let scenario = self
             .scenarios
@@ -692,7 +734,22 @@ impl MatchManager {
             BTreeSet::new()
         };
         let match_id = id.unwrap_or_else(|| format!("m-{}", &random_token()[..8]));
-        let match_name = name.unwrap_or_else(|| format!("Operação {}", match_id.to_uppercase()));
+        let match_name = match name {
+            Some(raw) => {
+                let clean: String = raw
+                    .trim()
+                    .chars()
+                    .filter(|c| !c.is_control() && *c != '\0')
+                    .take(64)
+                    .collect();
+                if clean.is_empty() {
+                    format!("Operação {}", match_id.to_uppercase())
+                } else {
+                    clean
+                }
+            }
+            None => format!("Operação {}", match_id.to_uppercase()),
+        };
         let record = MatchRecord {
             schema_version: CURRENT_SCHEMA_VERSION,
             id: match_id.clone(),
@@ -802,12 +859,14 @@ mod tests {
                     id: 1,
                     name: "Jogador 1".into(),
                     provinces: vec!["BRA".into()],
+                    capital: None,
                     starting_units: vec![],
                 },
                 game_core::ScenarioPlayer {
                     id: 2,
                     name: "Jogador 2".into(),
                     provinces: vec!["ARG".into()],
+                    capital: None,
                     starting_units: vec![],
                 },
             ],
@@ -1152,5 +1211,71 @@ mod tests {
             avg_ms < 150.0,
             "tick médio com 50 nações + bots excedeu orçamento: {avg_ms:.2} ms"
         );
+    }
+
+    #[test]
+    fn audit_double_option_json_roundtrip() {
+        let mut s = GameState::demo();
+        let v1 = s.visible_for(1);
+        game_core::apply(
+            &mut s,
+            1,
+            Command::StartResearch {
+                tech_id: "field_logistics".into(),
+            },
+        )
+        .unwrap();
+        let v2 = s.visible_for(1);
+        // Simula conclusão da pesquisa -> active_research muda de Some(...) para None.
+        let rticks = s.config.tech("field_logistics").unwrap().research_ticks;
+        for _ in 0..rticks {
+            game_core::tick(&mut s);
+        }
+        let v3 = s.visible_for(1);
+
+        let delta = game_core::StateDelta::diff(&v2, &v3);
+        assert_eq!(delta.my_active_research, Some(None));
+        let json = serde_json::to_string(&delta).unwrap();
+        let decoded: game_core::StateDelta = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            decoded.my_active_research,
+            Some(None),
+            "Option<Option<T>> deve preservar Some(None) no round-trip JSON"
+        );
+        // Delta sem mudança deve omitir o campo -> None após desserialização.
+        let delta_same = game_core::StateDelta::diff(&v1, &v1);
+        let json_same = serde_json::to_string(&delta_same).unwrap();
+        let decoded_same: game_core::StateDelta = serde_json::from_str(&json_same).unwrap();
+        assert_eq!(decoded_same.my_active_research, None);
+    }
+
+    #[test]
+    fn audit_world_50_real_capitals() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        let world: World =
+            serde_json::from_str(&std::fs::read_to_string(root.join("data/world.json")).unwrap())
+                .unwrap();
+        let scenario: Scenario = serde_json::from_str(
+            &std::fs::read_to_string(root.join("data/scenario_world.json")).unwrap(),
+        )
+        .unwrap();
+        let state = GameState::from_data(&world, &scenario).unwrap();
+        let by_iso: std::collections::HashMap<&str, u32> = world
+            .provinces
+            .iter()
+            .map(|p| (p.iso.as_str(), p.id))
+            .collect();
+        // Verifica capitais reais: Brasília (BR-DF), Washington (US-DC), Moscou (RU-MOS), Pequim (CN-BJ)
+        for iso in ["BR-DF", "US-DC", "RU-MOS", "CN-BJ", "IN-DL", "AR-C"] {
+            let pid = by_iso[iso];
+            let p = &state.provinces[&pid];
+            assert!(
+                p.is_key_province && p.victory_points >= 5,
+                "capital {iso} ({}) deve ser província-chave de 5 VP",
+                p.name
+            );
+        }
     }
 }
