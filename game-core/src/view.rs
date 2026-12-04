@@ -271,6 +271,16 @@ impl GameState {
     /// Gera a visão completa filtrada por Fog of War para o jogador `viewer`.
     pub fn visible_for(&self, viewer: PlayerId) -> PlayerView {
         let visible_set = self.visible_provinces_for(viewer);
+        let mut friendly_owners = self.allies_of(viewer);
+        friendly_owners.insert(viewer);
+        let force_is_visible = |owner: PlayerId, location: ProvinceId| {
+            self.are_allied(owner, viewer)
+                || self
+                    .provinces
+                    .get(&location)
+                    .and_then(|province| province.owner)
+                    .is_some_and(|province_owner| friendly_owners.contains(&province_owner))
+        };
 
         let players = self
             .players
@@ -327,7 +337,7 @@ impl GameState {
         let units = self
             .units
             .iter()
-            .filter(|(_, u)| visible_set.contains(&u.location))
+            .filter(|(_, u)| force_is_visible(u.owner, u.location))
             .map(|(&id, u)| {
                 let mut cloned = u.clone();
                 cloned.movement =
@@ -339,7 +349,7 @@ impl GameState {
         let armies = self
             .armies
             .iter()
-            .filter(|(_, a)| visible_set.contains(&a.location))
+            .filter(|(_, a)| force_is_visible(a.owner, a.location))
             .map(|(&id, a)| {
                 let mut cloned = a.clone();
                 cloned.movement =
@@ -644,7 +654,7 @@ mod tests {
         );
         let v1_recon = s.visible_for(1);
         assert!(v1_recon.provinces[&4].visible);
-        assert!(v1_recon.units.contains_key(&1));
+        assert!(!v1_recon.units.contains_key(&1));
     }
 
     #[test]
@@ -670,7 +680,7 @@ mod tests {
         )
         .unwrap();
 
-        // Unidade inimiga visível (província 2) marchando de volta para província 4 (fora de visão).
+        // Unidade inimiga numa província apenas visível, mas fora do território de J1.
         let border_army = s.spawn_army_for_unit(Unit {
             id: 11,
             owner: 2,
@@ -715,8 +725,8 @@ mod tests {
         assert!(!v1.units.contains_key(&10));
         assert!(!v1.armies.contains_key(&hidden_army));
 
-        // Unidade inimiga na fronteira visível não vaza waypoints nem movimento rumo à névoa (3, 4).
-        assert!(v1.armies[&border_army].movement.is_none());
+        // Visibilidade da província não revela a força inimiga fora do território de J1.
+        assert!(!v1.armies.contains_key(&border_army));
 
         // Exército próprio de J1 recebe rota completa [2, 3, 4] e ticks_total.
         let own_mv = v1.armies[&own_army].movement.as_ref().unwrap();
@@ -725,6 +735,28 @@ mod tests {
             vec![2, 3, 4]
         );
         assert!(own_mv.ticks_total >= 1);
+    }
+
+    #[test]
+    fn inimigo_so_aparece_ao_entrar_em_territorio_amigo() {
+        let mut s = GameState::demo();
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 20,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        assert!(!s.visible_for(1).armies.contains_key(&enemy));
+
+        s.armies.get_mut(&enemy).unwrap().location = 1;
+        s.units.get_mut(&20).unwrap().location = 1;
+
+        assert!(s.visible_for(1).armies.contains_key(&enemy));
+        assert!(s.visible_for(1).units.contains_key(&20));
     }
 
     #[test]
