@@ -18,7 +18,7 @@ use axum::{
     routing::{get, post, put},
     Json, Router,
 };
-use game_core::{Command, GameConfig, PlayerId, Scenario, StateDelta, World};
+use game_core::{Command, GameConfig, PlayerId, Scenario, StateDelta, TechTreeFile, World};
 use matches::{MatchEvent, MatchManager, MatchRoom, PlayerSession};
 use metrics::Metrics;
 use ratelimit::RateLimiter;
@@ -57,6 +57,24 @@ impl Drop for ConnectionGuard {
     }
 }
 
+struct WsPresenceGuard {
+    room: Arc<MatchRoom>,
+    player_id: PlayerId,
+}
+
+impl WsPresenceGuard {
+    fn new(room: Arc<MatchRoom>, player_id: PlayerId) -> Self {
+        room.on_ws_connect(player_id);
+        Self { room, player_id }
+    }
+}
+
+impl Drop for WsPresenceGuard {
+    fn drop(&mut self) {
+        self.room.on_ws_disconnect(self.player_id);
+    }
+}
+
 fn read_text(path: &str) -> String {
     std::fs::read_to_string(path)
         .unwrap_or_else(|_| panic!("não achei {path}. Rode primeiro: python3 tools/build_world.py"))
@@ -66,10 +84,20 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &str) -> T {
     serde_json::from_str(&read_text(path)).unwrap_or_else(|e| panic!("{path} inválido: {e}"))
 }
 
-fn load_config(path: &str) -> GameConfig {
-    match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path} inválido: {e}")),
+fn load_config(config_path: &str, techs_path: &str) -> GameConfig {
+    let cfg = match std::fs::read_to_string(config_path) {
+        Ok(text) => {
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{config_path} inválido: {e}"))
+        }
         Err(_) => GameConfig::default(),
+    };
+    match std::fs::read_to_string(techs_path) {
+        Ok(text) => {
+            let tree: TechTreeFile = serde_json::from_str(&text)
+                .unwrap_or_else(|e| panic!("{techs_path} inválido: {e}"));
+            cfg.with_tech_tree(tree)
+        }
+        Err(_) => cfg,
     }
 }
 
@@ -143,15 +171,30 @@ async fn main() {
     let world: World = read_json("data/world.json");
     let expected_provinces = world.provinces.len();
     let scenario: Scenario = read_json("data/scenario.json");
-    let config: GameConfig = load_config("data/config.json");
-    let manager = Arc::new(MatchManager::new(
+    let config: GameConfig = load_config("data/config.json", "data/techs.json");
+    let mut mgr_builder = MatchManager::new(
         world,
         scenario,
         config,
         Duration::from_secs(1),
         Some(Arc::clone(&accounts)),
         Some(Arc::clone(&metrics_collector)),
-    ));
+    );
+    if let Ok(raw_world_sc) = std::fs::read_to_string("data/scenario_world.json") {
+        match serde_json::from_str::<Scenario>(&raw_world_sc) {
+            Ok(sc50) => {
+                tracing::info!(
+                    nations = sc50.players.len(),
+                    "cenário mundial carregado (world_50)"
+                );
+                mgr_builder = mgr_builder.with_scenario("world_50", sc50);
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "falha ao interpretar data/scenario_world.json");
+            }
+        }
+    }
+    let manager = Arc::new(mgr_builder);
 
     match storage.load_matches().await {
         Ok(saved) => {
@@ -550,18 +593,22 @@ async fn list_matches(State(s): State<AppState>) -> impl IntoResponse {
 struct CreateMatchReq {
     name: Option<String>,
     speed: Option<u32>,
+    scenario: Option<String>,
+    fill_bots: Option<bool>,
 }
 
 async fn create_match(
     State(s): State<AppState>,
     Json(req): Json<CreateMatchReq>,
 ) -> impl IntoResponse {
-    let created = match req.speed {
-        Some(speed) => s
-            .matches
-            .create_match_with_speed(None, req.name, speed, true),
-        None => s.matches.create_match(None, req.name, true),
-    };
+    let created = s.matches.create_match_full(
+        None,
+        req.name,
+        req.speed,
+        req.scenario.as_deref(),
+        req.fill_bots.unwrap_or(false),
+        true,
+    );
     match created {
         Ok(room) => {
             if let Ok(bytes) = s.storage.save_match(&room.to_record()).await {
@@ -570,6 +617,7 @@ async fn create_match(
             tracing::info!(
                 match_id = %room.id,
                 name = %room.name,
+                scenario = %room.scenario,
                 tick_ms = room.tick_ms,
                 "partida criada"
             );
@@ -673,6 +721,7 @@ async fn handle_socket(
     metrics: Arc<Metrics>,
 ) {
     let _conn_guard = ConnectionGuard::new(Arc::clone(&metrics));
+    let _presence_guard = WsPresenceGuard::new(Arc::clone(&room), session.player_id);
     let mut rx = room.tx.subscribe();
     let mut limiter = RateLimiter::new(20.0, 10.0);
 

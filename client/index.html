@@ -36,14 +36,57 @@
 
   header {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
-    padding: 8px 14px;
+    padding: 6px 12px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     flex-wrap: wrap;
-    min-height: 52px;
+    min-height: 46px;
   }
+  #topResourceBar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 12px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    min-height: 36px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .top-res-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(8, 14, 22, 0.72);
+    border: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .res-rate {
+    font-size: 10.5px;
+    font-weight: 600;
+    margin-left: 2px;
+  }
+  .res-rate.pos { color: #4ade80; }
+  .res-rate.neg { color: #f87171; }
+  .res-rate.zero { color: var(--muted); }
+  #topResearchPill {
+    cursor: pointer;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    background: rgba(14, 116, 144, 0.18);
+    color: #bae6fd;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  #topResearchPill:hover { background: rgba(14, 116, 144, 0.34); }
   .brand {
     display: flex;
     align-items: center;
@@ -109,14 +152,263 @@
 
   main {
     display: grid;
-    grid-template-columns: 1fr 348px;
+    grid-template-columns: 1fr 376px;
     gap: 10px;
     padding: 10px;
-    height: calc(100vh - 52px);
+    height: calc(100vh - 84px);
   }
-  @media (max-width: 960px) {
-    main { grid-template-columns: 1fr; height: auto; }
-    #mapWrap { height: 58vh; }
+  aside {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .drawer-hdr {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    border-radius: 10px 10px 0 0;
+  }
+  .drawer-grab {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-hi);
+    margin: 0 auto;
+  }
+  .side-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px;
+    flex-shrink: 0;
+  }
+  .side-tab {
+    position: relative;
+    padding: 6px 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+    border-radius: 4px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .side-tab:hover { background: var(--surface-2); color: #f8fafc; }
+  .side-tab.active {
+    background: #0369a1;
+    border-color: #38bdf8;
+    color: #ffffff;
+  }
+  .tab-badge {
+    display: none;
+    position: absolute;
+    top: -4px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: var(--red);
+    color: #fff;
+    font-size: 9.5px;
+    font-family: var(--font-mono);
+    align-items: center;
+    justify-content: center;
+  }
+  .tab-badge.show { display: inline-flex; }
+  .side-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 2px;
+  }
+  .tab-pane { display: none; flex-direction: column; gap: 8px; }
+  .tab-pane.active { display: flex; }
+
+  .onboard-card {
+    background: rgba(14, 116, 144, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 6px;
+    padding: 8px 10px;
+    flex-shrink: 0;
+  }
+  .onboard-card.done {
+    background: rgba(20, 83, 45, 0.16);
+    border-color: rgba(34, 197, 94, 0.45);
+  }
+  .onboard-step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 0;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .onboard-step:hover { color: #f8fafc; }
+  .onboard-step.done { color: #86efac; text-decoration: line-through; opacity: 0.85; }
+
+  .event-filters { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+  .event-filter {
+    padding: 3px 7px;
+    font-size: 10.5px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 999px;
+  }
+  .event-filter.active { background: #0369a1; border-color: #38bdf8; color: #fff; }
+  #eventsFeed {
+    max-height: 360px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11.5px;
+  }
+  .ev-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 7px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border-left: 3px solid var(--border-hi);
+  }
+  .ev-item.attack { border-left-color: #ef4444; background: rgba(127, 29, 29, 0.22); }
+  .ev-item.progress { border-left-color: #22c55e; background: rgba(20, 83, 45, 0.18); }
+  .ev-item.intel { border-left-color: #38bdf8; }
+  .ev-item.err { border-left-color: #f59e0b; }
+  .ev-meta { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+
+  #btnLegendToggle {
+    display: none;
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 12;
+    padding: 5px 9px;
+    font-size: 11px;
+    background: rgba(12, 19, 29, 0.9);
+    border: 1px solid var(--border-hi);
+  }
+  #mobileNav {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 54px;
+    z-index: 50;
+    background: var(--surface);
+    border-top: 1px solid var(--border-hi);
+    grid-template-columns: repeat(6, 1fr);
+    gap: 2px;
+    padding: 4px;
+    touch-action: manipulation;
+  }
+  .mob-nav-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 2px;
+    min-height: 44px;
+    font-size: 10px;
+    font-weight: 700;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--muted);
+    touch-action: manipulation;
+  }
+  .mob-nav-btn.active {
+    background: rgba(3, 105, 161, 0.28);
+    border-color: var(--accent);
+    color: #f8fafc;
+  }
+  .mob-nav-btn svg { width: 16px; height: 16px; }
+
+  @media (max-width: 900px) {
+    body { overflow: hidden; }
+    header { padding: 5px 8px; gap: 5px; min-height: 42px; }
+    .brand { font-size: 12.5px; margin-right: 2px; }
+    #matchSelect { max-width: 148px; }
+    #slotSelect { max-width: 126px; }
+    #accountBadge { display: none; }
+    #topResourceBar {
+      padding: 4px 8px;
+      gap: 5px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      min-height: 34px;
+    }
+    #topResourceBar::-webkit-scrollbar { display: none; }
+    main {
+      display: block;
+      padding: 0;
+      height: calc(100dvh - 134px);
+    }
+    #mapWrap {
+      width: 100%;
+      height: 100%;
+      border: none;
+      border-radius: 0;
+    }
+    #btnLegendToggle { display: inline-flex; }
+    #mapWrap #terrainLegend { display: none; top: 46px; }
+    #mapWrap #terrainLegend.mob-open { display: grid; }
+    #mapHud { font-size: 11px; padding: 4px 8px; bottom: 8px; left: 8px; }
+    aside {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 54px;
+      height: 62dvh;
+      max-height: 520px;
+      z-index: 45;
+      background: var(--bg);
+      border-top: 1px solid var(--border-hi);
+      border-radius: 12px 12px 0 0;
+      box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.78);
+      padding: 0 8px 8px;
+      transform: translateY(115%);
+      transition: transform 0.2s ease-out;
+      pointer-events: none;
+    }
+    aside.mob-open {
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+    .drawer-hdr { display: flex; margin: 0 -8px 2px; }
+    .side-tabs { display: none; }
+    #mobileNav { display: grid; }
+    button, select, input { min-height: 34px; touch-action: manipulation; }
+    button.sm { min-height: 34px; padding: 5px 9px; }
   }
 
   #mapWrap {
@@ -218,13 +510,6 @@
   .leg-item { display: flex; align-items: center; gap: 6px; }
   .leg-swatch { width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.22); flex-shrink: 0; }
 
-  aside {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    overflow-y: auto;
-    padding-right: 2px;
-  }
   section.card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -428,6 +713,112 @@
   .army-state.move { background: #0369a1; border-color: #7dd3fc; }
   .army-state.retreat { background: #b45309; border-color: #fde68a; }
   .army-state.fight { background: #991b1b; border-color: #f87171; }
+  .army-state.fort { background: #047857; border-color: #6ee7b7; }
+  .army-state.pause { background: #334155; border-color: #cbd5e1; }
+  .army-state.assault { background: #c2410c; border-color: #fdba74; }
+  .army-state.air { background: #0284c7; border-color: #bae6fd; }
+  .army-state.bombard { background: #9a3412; border-color: #fdba74; }
+
+  #intelBox {
+    height: 76px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 5px 7px;
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 1.38;
+    font-family: var(--font-mono);
+  }
+  #diplomacy {
+    max-height: 185px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .vp-board {
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+  }
+  .vp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.45);
+  }
+  .vp-row.me {
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+  #attackToast {
+    display: none;
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 25;
+    max-width: min(360px, 82vw);
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: rgba(127, 29, 29, 0.94);
+    border: 1px solid #f87171;
+    color: #fef2f2;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+  }
+
+  .bldg-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+  .bldg-chip {
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-hi);
+    color: #cbd5e1;
+  }
+  .bldg-chip.damaged { border-color: var(--gold); color: #fde68a; }
+  .bldg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .bldg-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 5px 7px;
+    background: var(--surface-2);
+    text-align: left;
+  }
+  .bldg-btn .b-name { font-size: 11.5px; font-weight: 600; color: #f1f5f9; }
+  .bldg-btn .b-meta { font-size: 10px; color: var(--muted); font-family: var(--font-mono); }
+  .bldg-btn .b-req { font-size: 9.5px; color: #fbbf24; }
+
+  .modal.wide { width: min(640px, 96vw); max-height: 86vh; overflow-y: auto; }
+  .tech-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media (max-width: 640px) { .tech-list { grid-template-columns: 1fr; } }
+  .tech-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .tech-card.done { border-color: rgba(34, 197, 94, 0.55); background: rgba(20, 83, 45, 0.16); }
+  .tech-card.active { border-color: var(--accent); background: rgba(14, 116, 144, 0.16); }
+  .tech-card .t-title { font-size: 12.5px; font-weight: 700; color: #f8fafc; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+  .tech-card .t-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
+  .tech-card .t-meta { font-size: 10.5px; font-family: var(--font-mono); color: #cbd5e1; }
+  .tech-prog { height: 5px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+  .tech-prog-fill { height: 100%; background: var(--accent); }
   .army-hp {
     width: 32px;
     height: 4px;
@@ -508,105 +899,266 @@
         <line x1="3" y1="12" x2="21" y2="12"/>
       </svg>
     </span>
-    Guerra Mundial
+    <span data-i18n="brandTitle">Guerra Mundial</span>
   </span>
-  <select id="matchSelect" title="Partida"></select>
-  <button id="btnNewMatch" class="sm">+ Nova Sala</button>
-  <select id="slotSelect" title="Nação"></select>
-  <button id="btnJoin" class="primary sm">Entrar</button>
+  <select id="matchSelect" data-i18n-title="matchSelectTitle" title="Partida"></select>
+  <button id="btnNewMatch" class="sm" data-i18n="btnNewMatch">+ Nova Sala</button>
+  <select id="slotSelect" data-i18n-title="slotSelectTitle" title="Nação"></select>
+  <button id="btnJoin" class="primary sm" data-i18n="btnJoin">Entrar</button>
   <span style="margin-left:auto" class="row">
-    <span id="accountBadge" class="muted">Convidado</span>
-    <button id="btnAccount" class="sm">Conta</button>
-    <button id="btnRanking" class="sm">Ranking</button>
+    <select id="langSelect" title="Idioma / Language" aria-label="Language">
+      <option value="pt-BR">PT-BR</option>
+      <option value="en">EN</option>
+    </select>
+    <span id="accountBadge" class="muted" data-i18n="guest">Convidado</span>
+    <button id="btnAccount" class="sm" data-i18n="btnAccount">Conta</button>
+    <button id="btnRanking" class="sm" data-i18n="btnRanking">Ranking</button>
     <span class="mono" style="font-size:12px"><i id="led" class="status-dot"></i><span id="status" class="muted">Offline</span></span>
     <span id="speedBadge" class="pill speed" title="Velocidade da partida">1x</span>
     <span id="tick" class="mono" style="color:var(--accent);font-weight:600">T:0</span>
   </span>
 </header>
 
+<div id="topResourceBar" aria-label="Recursos e Produção">
+  <div class="top-res-pill" id="resMoneyPill" title="Dinheiro">
+    <span id="icoMoney" class="res-ico"></span>
+    <span id="rMoney">-</span>
+    <span id="rMoneyRate" class="res-rate zero">0/t</span>
+  </div>
+  <div class="top-res-pill" id="resMetalPill" title="Metal">
+    <span id="icoMetal" class="res-ico"></span>
+    <span id="rMetal">-</span>
+    <span id="rMetalRate" class="res-rate zero">0/t</span>
+  </div>
+  <div class="top-res-pill" id="resOilPill" title="Petróleo">
+    <span id="icoOil" class="res-ico"></span>
+    <span id="rOil">-</span>
+    <span id="rOilRate" class="res-rate zero">0/t</span>
+  </div>
+  <span id="myVpBadge" class="pill speed" title="Pontos de Vitória / Meta">VP 0/0</span>
+  <span id="myStability" class="pill ally" title="Estabilidade interna">Estab 100%</span>
+  <button id="topResearchPill" type="button" title="Abrir painel de pesquisa">Pesquisa (0)</button>
+  <span id="myFaction" style="margin-left:auto;color:#f8fafc;font-weight:700;white-space:nowrap">---</span>
+</div>
+
 <main>
   <div id="mapWrap">
     <div id="victoryBanner"></div>
+    <div id="attackToast"></div>
     <div id="map"></div>
     <div id="labelLayer"></div>
-    <div id="mapHud">Carregando mapa estratégico...</div>
+    <button id="btnLegendToggle" class="sm" type="button" data-i18n="btnLegend">Terrenos</button>
+    <div id="mapHud" data-i18n="mapLoading">Carregando mapa estratégico...</div>
     <div id="terrainLegend"></div>
   </div>
 
-  <aside>
-    <section class="card">
-      <h3>Recursos <span id="myFaction" style="color:#f8fafc">---</span></h3>
-      <div class="res-grid">
-        <div class="res-item" title="Dinheiro"><span id="icoMoney" class="res-ico"></span><span id="rMoney">-</span></div>
-        <div class="res-item" title="Metal"><span id="icoMetal" class="res-ico"></span><span id="rMetal">-</span></div>
-        <div class="res-item" title="Petróleo"><span id="icoOil" class="res-ico"></span><span id="rOil">-</span></div>
+  <aside id="sideDrawer">
+    <div class="drawer-hdr">
+      <span id="drawerTitle" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em">Painel</span>
+      <span class="drawer-grab"></span>
+      <button id="btnCloseDrawer" class="sm" type="button" aria-label="Fechar painel">✕</button>
+    </div>
+
+    <div class="side-tabs" id="sideTabs" role="tablist">
+      <button class="side-tab active" data-tab="province" role="tab" data-i18n="tabProvince">Província</button>
+      <button class="side-tab" data-tab="army" role="tab" data-i18n="tabArmy">Exército</button>
+      <button class="side-tab" data-tab="research" role="tab" data-i18n="tabResearch">Pesquisa</button>
+      <button class="side-tab" data-tab="diplomacy" role="tab" data-i18n="tabDiplomacy">Diplomacia</button>
+      <button class="side-tab" data-tab="events" role="tab"><span data-i18n="tabEvents">Eventos</span><span id="eventsBadge" class="tab-badge">0</span></button>
+    </div>
+
+    <div id="onboardingCard" class="onboard-card">
+      <h3 style="margin-bottom:5px;border-bottom:none;padding-bottom:0">
+        <span data-i18n="onboardTitle">Primeiros Passos</span>
+        <button id="btnDismissOnboard" class="sm" style="font-size:10px;padding:1px 6px" type="button">✕</button>
+      </h3>
+      <div class="onboard-step" id="obStepProduce">
+        <span data-i18n="obProduce">1. Produzir uma unidade na sua província</span>
+        <span class="mono" id="obProduceMark">○</span>
       </div>
-    </section>
-
-    <section class="card">
-      <h3>Comando &amp; Exércitos <button id="btnSelectAllProv" class="sm" style="font-size:10px;padding:1px 6px" title="Marcar todas as unidades suas nesta província">Marcar todas</button></h3>
-      <div id="sel" class="muted">Entre numa partida e selecione uma província ou exército.</div>
-      <div id="unitRoster" class="roster"></div>
-      <div class="row" style="margin-top:8px">
-        <button id="btnFormArmy" class="primary sm" disabled title="Agrupa as unidades marcadas na mesma província em um único exército">Formar Exército</button>
-        <button id="btnSplitArmy" class="sm" disabled title="Separa as unidades marcadas do exército selecionado em um novo exército">Dividir</button>
-        <button id="btnRetreat" class="danger sm" disabled>Recuar</button>
-        <button id="btnClearSel" class="sm">Limpar</button>
+      <div class="onboard-step" id="obStepMove">
+        <span data-i18n="obMove">2. Mover um exército para província vizinha</span>
+        <span class="mono" id="obMoveMark">○</span>
       </div>
-    </section>
+      <div class="onboard-step" id="obStepResearch">
+        <span data-i18n="obResearch">3. Iniciar uma pesquisa tecnológica</span>
+        <span class="mono" id="obResearchMark">○</span>
+      </div>
+    </div>
 
-    <section class="card">
-      <h3>Mobilização Militar</h3>
-      <div class="prod-grid" id="prodGrid"></div>
-    </section>
+    <div class="side-scroll">
+      <!-- ABA 1: PROVÍNCIA -->
+      <div class="tab-pane active" id="pane-province">
+        <section class="card">
+          <h3><span data-i18n="hdrProvince">Província Selecionada</span> <span id="provBldgTag" class="muted">---</span></h3>
+          <div id="selProvSummary" class="muted" data-i18n="selProvHint">Clique em uma província no mapa para inspecionar, construir ou mobilizar unidades.</div>
+        </section>
 
-    <section class="card">
-      <h3>Fila de Produção</h3>
-      <div id="queue" class="muted mono" style="white-space:pre-line;font-size:11.5px">vazia</div>
-    </section>
+        <section class="card">
+          <h3 data-i18n="hdrProduction">Mobilização Militar</h3>
+          <div class="prod-grid" id="prodGrid"></div>
+        </section>
 
-    <section class="card">
-      <h3>Diplomacia &amp; Alianças</h3>
-      <div id="diplomacy" class="muted">-</div>
-    </section>
+        <section class="card">
+          <h3 data-i18n="hdrBuildings">Construções da Província</h3>
+          <div id="provBuildings" class="bldg-chips"><span class="muted" data-i18n="selectProvinceShort">Selecione uma província.</span></div>
+          <div class="bldg-grid" id="bldgGrid"></div>
+        </section>
 
-    <section class="card">
-      <h3>Comunicações <span id="chatChanLabel" class="muted">Global</span></h3>
-      <div id="chatBox"></div>
-      <form class="chat-form" id="chatForm">
-        <select id="chatChan">
-          <option value="global">Global</option>
-          <option value="allies">Aliados</option>
-        </select>
-        <input id="chatInput" maxlength="240" placeholder="Enviar mensagem..." autocomplete="off">
-        <button type="submit" class="sm primary">Enviar</button>
-      </form>
-    </section>
+        <section class="card">
+          <h3 data-i18n="hdrQueues">Filas (Produção &amp; Obras)</h3>
+          <div id="queue" class="muted mono" style="white-space:pre-line;font-size:11.5px" data-i18n="queueEmpty">vazia</div>
+        </section>
 
-    <section class="card">
-      <h3>Registro Operacional</h3>
-      <div id="log"></div>
-    </section>
+        <section class="card">
+          <h3 data-i18n="hdrSpecOps">Operações Especiais</h3>
+          <div class="row">
+            <button id="btnSpyIntel" class="sm" disabled data-i18n="btnSpyIntel">Espião: Intel</button>
+            <button id="btnSpySabotage" class="sm" disabled data-i18n="btnSpySabotage">Sabotagem</button>
+            <button id="btnMissileMode" class="danger sm" disabled data-i18n="btnMissile">Lançar Míssil</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ABA 2: EXÉRCITO -->
+      <div class="tab-pane" id="pane-army">
+        <section class="card">
+          <h3><span data-i18n="hdrArmy">Comando &amp; Exércitos</span> <button id="btnSelectAllProv" class="sm" style="font-size:10px;padding:1px 6px" data-i18n="btnSelectAll">Marcar todas</button></h3>
+          <div id="sel" class="muted" data-i18n="selArmyHint">Entre numa partida e selecione uma província ou exército.</div>
+          <div id="unitRoster" class="roster"></div>
+          <div class="row" style="margin-top:8px">
+            <button id="btnFormArmy" class="primary sm" disabled data-i18n="btnFormArmy">Formar Exército</button>
+            <button id="btnSplitArmy" class="sm" disabled data-i18n="btnSplitArmy">Dividir</button>
+            <button id="btnClearSel" class="sm" data-i18n="btnClear">Limpar</button>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <button id="btnRouteMode" class="sm" disabled data-i18n="btnRoute">Rota</button>
+            <button id="btnSendRoute" class="primary sm" style="display:none" data-i18n="btnConfirmRoute">Confirmar Rota</button>
+            <button id="btnAttackMode" class="sm" disabled data-i18n="btnAttack">Atacar</button>
+            <button id="btnFortify" class="sm" disabled data-i18n="btnFortify">Fortificar</button>
+            <button id="btnPauseArmy" class="sm" disabled data-i18n="btnPause">Pausar</button>
+            <button id="btnCancelMove" class="sm" disabled data-i18n="btnStop">Parar</button>
+            <button id="btnRetreat" class="danger sm" disabled data-i18n="btnRetreat">Recuar</button>
+          </div>
+          <div class="row" style="margin-top:5px" id="airNavalRow">
+            <button id="btnAirStrike" class="sm" disabled data-i18n="btnAirStrike">Ataque Aéreo</button>
+            <button id="btnAirRecon" class="sm" disabled data-i18n="btnAirRecon">Recon Aéreo</button>
+            <button id="btnNavalBombard" class="sm" disabled data-i18n="btnNavalBombard">Bombardeio Naval</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ABA 3: PESQUISA -->
+      <div class="tab-pane" id="pane-research">
+        <section class="card">
+          <h3 data-i18n="hdrResearch">Árvore de Pesquisa Tecnológica</h3>
+          <div id="researchStatus" class="muted mono" style="margin-bottom:8px;font-size:11.5px" data-i18n="noResearch">Nenhuma pesquisa em andamento.</div>
+          <div id="techList" class="tech-list" style="grid-template-columns:1fr"></div>
+        </section>
+      </div>
+
+      <!-- ABA 4: DIPLOMACIA & CHAT -->
+      <div class="tab-pane" id="pane-diplomacy">
+        <section class="card">
+          <h3 data-i18n="hdrVpBoard">Placar de Vitória (Top 5)</h3>
+          <div id="vpBoard" class="vp-board" style="margin-top:0;padding-top:0;border-top:none"></div>
+        </section>
+
+        <section class="card">
+          <h3 data-i18n="hdrDiplomacy">Diplomacia &amp; Alianças</h3>
+          <input id="dipSearch" style="width:100%;margin-bottom:6px" data-i18n-placeholder="dipSearchPh" placeholder="Filtrar nação..." autocomplete="off">
+          <div id="diplomacy" class="muted">-</div>
+        </section>
+
+        <section class="card">
+          <h3><span data-i18n="hdrChat">Comunicações</span> <span id="chatChanLabel" class="muted" data-i18n="chanGlobal">Global</span></h3>
+          <div id="chatBox"></div>
+          <form class="chat-form" id="chatForm">
+            <select id="chatChan">
+              <option value="global" data-i18n="chanGlobal">Global</option>
+              <option value="allies" data-i18n="chanAllies">Aliados</option>
+            </select>
+            <input id="chatInput" maxlength="240" data-i18n-placeholder="chatPh" placeholder="Enviar mensagem..." autocomplete="off">
+            <button type="submit" class="sm primary" data-i18n="btnSend">Enviar</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- ABA 5: EVENTOS -->
+      <div class="tab-pane" id="pane-events">
+        <section class="card">
+          <h3>
+            <span data-i18n="hdrEvents">Central de Eventos</span>
+            <button id="btnNotifyToggle" class="sm" style="font-size:10px;padding:1px 6px" type="button">Alertas: Off</button>
+          </h3>
+          <div class="event-filters" id="eventFilters">
+            <button class="event-filter active" data-filter="all" type="button" data-i18n="evAll">Todos</button>
+            <button class="event-filter" data-filter="attack" type="button" data-i18n="evAttacks">Ataques</button>
+            <button class="event-filter" data-filter="progress" type="button" data-i18n="evProgress">Pesquisa &amp; Obras</button>
+            <button class="event-filter" data-filter="system" type="button" data-i18n="evSystem">Sistema</button>
+          </div>
+          <div id="eventsFeed"><div class="muted" data-i18n="noEvents">Sem eventos registrados ainda.</div></div>
+        </section>
+      </div>
+    </div>
   </aside>
 </main>
+
+<!-- Barra de Navegação Tátil Mobile (<= 900px) -->
+<nav id="mobileNav" aria-label="Navegação Mobile">
+  <button class="mob-nav-btn active" data-mob-tab="map" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="3,6 9,3 15,6 21,3 21,18 15,21 9,18 3,21"/></svg>
+    <span data-i18n="tabMap">Mapa</span>
+  </button>
+  <button class="mob-nav-btn" data-mob-tab="province" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="9" width="16" height="11"/><path d="M9 9V4h6v5"/></svg>
+    <span data-i18n="tabProvince">Província</span>
+  </button>
+  <button class="mob-nav-btn" data-mob-tab="army" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="2"/><line x1="3" y1="6" x2="21" y2="18"/><line x1="21" y1="6" x2="3" y2="18"/></svg>
+    <span data-i18n="tabArmy">Exército</span>
+  </button>
+  <button class="mob-nav-btn" data-mob-tab="research" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></svg>
+    <span data-i18n="tabResearch">Pesquisa</span>
+  </button>
+  <button class="mob-nav-btn" data-mob-tab="diplomacy" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>
+    <span data-i18n="tabDiplomacy">Diplomacia</span>
+  </button>
+  <button class="mob-nav-btn" data-mob-tab="events" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>
+    <span data-i18n="tabEvents">Eventos</span>
+    <span id="mobEventsBadge" class="tab-badge">0</span>
+  </button>
+</nav>
 
 <!-- Modal Nova Sala -->
 <div class="modal-bg" id="modalNewMatch">
   <div class="modal">
-    <h3>Nova Operação <button class="sm" onclick="closeModal('modalNewMatch')">✕</button></h3>
+    <h3><span data-i18n="modalNewMatchTitle">Nova Operação</span> <button class="sm" onclick="closeModal('modalNewMatch')">✕</button></h3>
     <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
-      <label class="muted" style="font-size:11.5px">Nome da sala</label>
-      <input id="newMatchName" value="Campanha Global" maxlength="48" placeholder="Nome da operação">
-      <label class="muted" style="font-size:11.5px">Velocidade da partida</label>
-      <select id="newMatchSpeed">
-        <option value="1">1x — Padrão (1 tick/s)</option>
-        <option value="2">2x — Acelerada (2 ticks/s)</option>
-        <option value="5">5x — Rápida (5 ticks/s)</option>
-        <option value="10">10x — Relâmpago (10 ticks/s)</option>
+      <label class="muted" style="font-size:11.5px" data-i18n="lblMatchName">Nome da sala</label>
+      <input id="newMatchName" value="Campanha Global" maxlength="48" data-i18n-placeholder="phMatchName" placeholder="Nome da operação">
+      <label class="muted" style="font-size:11.5px" data-i18n="lblScenario">Cenário</label>
+      <select id="newMatchScenario">
+        <option value="world_50" data-i18n="scWorld50">Mundo Completo (50 Nações · Meta 220 VP)</option>
+        <option value="south_america" data-i18n="scSouthAmerica">Teatro Sul-Americano (2 Nações)</option>
       </select>
+      <label class="muted" style="font-size:11.5px" data-i18n="lblSpeed">Velocidade da partida</label>
+      <select id="newMatchSpeed">
+        <option value="1" data-i18n="spd1">1x — Padrão (1 tick/s)</option>
+        <option value="2" data-i18n="spd2">2x — Acelerada (2 ticks/s)</option>
+        <option value="5" data-i18n="spd5">5x — Rápida (5 ticks/s)</option>
+        <option value="10" data-i18n="spd10">10x — Relâmpago (10 ticks/s)</option>
+      </select>
+      <label class="row" style="font-size:12px;color:#cbd5e1;cursor:pointer;margin-top:2px">
+        <input type="checkbox" id="newMatchFillBots" checked style="width:14px;height:14px;margin:0;accent-color:var(--accent)">
+        <span data-i18n="lblFillBots">Preencher nações livres com Bots (IA completa)</span>
+      </label>
       <div class="row" style="margin-top:4px;justify-content:flex-end">
-        <button onclick="closeModal('modalNewMatch')">Cancelar</button>
-        <button id="btnCreateMatchConfirm" class="primary">Criar Sala</button>
+        <button onclick="closeModal('modalNewMatch')" data-i18n="btnCancel">Cancelar</button>
+        <button id="btnCreateMatchConfirm" class="primary" data-i18n="btnCreateRoom">Criar Sala</button>
       </div>
       <div id="newMatchMsg" class="muted"></div>
     </div>
@@ -616,14 +1168,14 @@
 <!-- Modal Conta -->
 <div class="modal-bg" id="modalAccount">
   <div class="modal">
-    <h3>Conta de Comandante <button class="sm" onclick="closeModal('modalAccount')">✕</button></h3>
+    <h3><span data-i18n="modalAccountTitle">Conta de Comandante</span> <button class="sm" onclick="closeModal('modalAccount')">✕</button></h3>
     <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
-      <input id="accUser" placeholder="Usuário (3-24 caracteres)">
-      <input id="accPass" type="password" placeholder="Senha (mín. 6 caracteres)">
+      <input id="accUser" data-i18n-placeholder="phUser" placeholder="Usuário (3-24 caracteres)">
+      <input id="accPass" type="password" data-i18n-placeholder="phPass" placeholder="Senha (mín. 6 caracteres)">
       <div class="row">
-        <button id="btnLogin" class="primary">Entrar</button>
-        <button id="btnRegister">Criar Conta</button>
-        <button id="btnLogout" class="danger" style="margin-left:auto">Sair</button>
+        <button id="btnLogin" class="primary" data-i18n="btnLogin">Entrar</button>
+        <button id="btnRegister" data-i18n="btnRegister">Criar Conta</button>
+        <button id="btnLogout" class="danger" style="margin-left:auto" data-i18n="btnLogout">Sair</button>
       </div>
       <div id="accMsg" class="muted"></div>
     </div>
@@ -633,20 +1185,457 @@
 <!-- Modal Ranking -->
 <div class="modal-bg" id="modalRanking">
   <div class="modal">
-    <h3>Ranking Global <button class="sm" onclick="closeModal('modalRanking')">✕</button></h3>
+    <h3><span data-i18n="modalRankingTitle">Ranking Global</span> <button class="sm" onclick="closeModal('modalRanking')">✕</button></h3>
     <table class="rank">
-      <thead><tr><th>#</th><th>Comandante</th><th>Pontos</th><th>V / D</th></tr></thead>
-      <tbody id="rankBody"><tr><td colspan="4" class="muted">Carregando...</td></tr></tbody>
+      <thead><tr><th>#</th><th data-i18n="thCommander">Comandante</th><th data-i18n="thPoints">Pontos</th><th data-i18n="thWL">V / D</th></tr></thead>
+      <tbody id="rankBody"><tr><td colspan="4" class="muted" data-i18n="loading">Carregando...</td></tr></tbody>
     </table>
   </div>
 </div>
 
 <script>
+// ---------- Internacionalização pt-BR / en (Fase U) ----------
+let currentLang = localStorage.getItem('gw_lang') || ((navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'pt-BR');
+if (currentLang !== 'pt-BR' && currentLang !== 'en') currentLang = 'pt-BR';
+
+const I18N = {
+  'pt-BR': {
+    pageTitle: 'Guerra Mundial — Comando Estratégico',
+    brandTitle: 'Guerra Mundial',
+    matchSelectTitle: 'Partida',
+    slotSelectTitle: 'Nação',
+    btnNewMatch: '+ Nova Sala',
+    btnJoin: 'Entrar',
+    guest: 'Convidado',
+    btnAccount: 'Conta',
+    btnRanking: 'Ranking',
+    online: 'Online',
+    offline: 'Offline',
+    btnLegend: 'Terrenos',
+    mapLoading: 'Carregando mapa estratégico...',
+    mapIdleHint: 'Selecione uma província ou zona marítima, ou um exército para ordenar movimento.',
+    mapStartHint: 'Selecione uma província ou entre em uma partida para iniciar.',
+    tabMap: 'Mapa',
+    tabProvince: 'Província',
+    tabArmy: 'Exército',
+    tabResearch: 'Pesquisa',
+    tabDiplomacy: 'Diplomacia',
+    tabEvents: 'Eventos',
+    onboardTitle: 'Primeiros Passos',
+    onboardComplete: 'Primeiros Passos — Concluído!',
+    obProduce: '1. Produzir uma unidade na sua província',
+    obMove: '2. Mover um exército para província vizinha',
+    obResearch: '3. Iniciar uma pesquisa tecnológica',
+    hdrProvince: 'Província Selecionada',
+    selProvHint: 'Clique em uma província no mapa para inspecionar, construir ou mobilizar unidades.',
+    hdrProduction: 'Mobilização Militar',
+    hdrBuildings: 'Construções da Província',
+    selectProvinceShort: 'Selecione uma província.',
+    noBuildings: 'Nenhuma construção instalada.',
+    hdrQueues: 'Filas (Produção & Obras)',
+    queueEmpty: 'vazia',
+    hdrSpecOps: 'Operações Especiais',
+    btnSpyIntel: 'Espião: Intel',
+    btnSpySabotage: 'Sabotagem',
+    btnMissile: 'Lançar Míssil',
+    hdrArmy: 'Comando & Exércitos',
+    btnSelectAll: 'Marcar todas',
+    selArmyHint: 'Entre numa partida e selecione uma província ou exército.',
+    btnFormArmy: 'Formar Exército',
+    btnSplitArmy: 'Dividir',
+    btnClear: 'Limpar',
+    btnRoute: 'Rota',
+    btnConfirmRoute: 'Confirmar Rota',
+    btnAttack: 'Atacar',
+    btnFortify: 'Fortificar',
+    btnPause: 'Pausar',
+    btnResume: 'Retomar',
+    btnStop: 'Parar',
+    btnRetreat: 'Recuar',
+    btnAirStrike: 'Ataque Aéreo',
+    btnAirRecon: 'Recon Aéreo',
+    btnNavalBombard: 'Bombardeio Naval',
+    hdrResearch: 'Árvore de Pesquisa Tecnológica',
+    noResearch: 'Nenhuma pesquisa em andamento.',
+    hdrVpBoard: 'Placar de Vitória (Top 5)',
+    hdrDiplomacy: 'Diplomacia & Alianças',
+    dipSearchPh: 'Filtrar nação...',
+    hdrChat: 'Comunicações',
+    chanGlobal: 'Global',
+    chanAllies: 'Aliados',
+    chatPh: 'Enviar mensagem...',
+    btnSend: 'Enviar',
+    hdrEvents: 'Central de Eventos',
+    evAll: 'Todos',
+    evAttacks: 'Ataques',
+    evProgress: 'Pesquisa & Obras',
+    evSystem: 'Sistema',
+    noEvents: 'Sem eventos registrados ainda.',
+    alertsOn: 'Alertas: On',
+    alertsOff: 'Alertas: Off',
+    modalNewMatchTitle: 'Nova Operação',
+    lblMatchName: 'Nome da sala',
+    phMatchName: 'Nome da operação',
+    lblScenario: 'Cenário',
+    scWorld50: 'Mundo Completo (50 Nações · Meta 220 VP)',
+    scSouthAmerica: 'Teatro Sul-Americano (2 Nações)',
+    lblSpeed: 'Velocidade da partida',
+    spd1: '1x — Padrão (1 tick/s)',
+    spd2: '2x — Acelerada (2 ticks/s)',
+    spd5: '5x — Rápida (5 ticks/s)',
+    spd10: '10x — Relâmpago (10 ticks/s)',
+    lblFillBots: 'Preencher nações livres com Bots (IA completa)',
+    btnCancel: 'Cancelar',
+    btnCreateRoom: 'Criar Sala',
+    modalAccountTitle: 'Conta de Comandante',
+    phUser: 'Usuário (3-24 caracteres)',
+    phPass: 'Senha (mín. 6 caracteres)',
+    btnLogin: 'Entrar',
+    btnRegister: 'Criar Conta',
+    btnLogout: 'Sair',
+    modalRankingTitle: 'Ranking Global',
+    thCommander: 'Comandante',
+    thPoints: 'Pontos',
+    thWL: 'V / D',
+    loading: 'Carregando...',
+    noCommanders: 'Nenhum comandante registrado ainda.',
+    stabShort: 'Estab',
+    money: 'Dinheiro',
+    metal: 'Metal',
+    oil: 'Petróleo',
+    neutral: 'Neutro',
+    visible: 'Visível',
+    fog: 'Névoa de Guerra',
+    coastal: 'Costeira',
+    seaZone: 'Zona Marítima',
+    seaHint: 'Zona Marítima (Navegação Naval / Bombardeio Costeiro)',
+    keyProv: 'Província-Chave',
+    keyShort: 'Chave',
+    morale: 'Moral',
+    occupation: 'Ocupação',
+    supplied: 'Suprido',
+    unsupplied: 'Sem suprimento',
+    armyWord: 'Exército',
+    unitsShort: 'unid.',
+    fortified: 'Fortificado',
+    paused: 'Pausado',
+    assault: 'Assalto',
+    marching: 'Em marcha',
+    retreating: 'Recuando',
+    toWord: 'para',
+    clickMoveHint: 'Clique em uma província ou zona marítima de destino para mover.',
+    clickRetreatHint: 'Clique em uma província vizinha segura para recuar.',
+    clickAttackHint: 'Clique na província alvo para ordenar assalto.',
+    clickAirStrikeHint: 'Clique na província alvo dentro do alcance aéreo para Ataque Aéreo.',
+    clickAirReconHint: 'Clique na província alvo dentro do alcance aéreo para Reconhecimento.',
+    clickBombardHint: 'Clique em uma província costeira adjacente para Bombardeio Naval.',
+    clickRouteHint: 'Clique em 1 ou mais províncias para montar a rota.',
+    routeConfirmHint: 'Waypoints: {w} (clique em "Confirmar Rota").',
+    clickMissileHint: 'Lançamento de Míssil a partir de {p}: clique na província alvo.',
+    victoryBanner: 'Vitória Estratégica: {w}',
+    draw: 'Empate',
+    slotFree: '[Livre]',
+    slotClaimed: '[Ocupado]',
+    slotBot: '[BOT — Assumir]',
+    slotAutoBot: '[Auto-Bot]',
+    ally: 'Aliado',
+    proposal: 'Proposta',
+    war: 'Guerra',
+    btnBreak: 'Romper',
+    btnAccept: 'Aceitar',
+    btnPropose: 'Propor Aliança',
+    noOtherPlayers: 'Sem outros jogadores.',
+    noMatchingNation: 'Nenhuma nação encontrada.',
+    done: 'Concluída',
+    locked: 'Bloqueada',
+    researching: 'Pesquisando',
+    btnResearch: 'Pesquisar',
+    prereq: 'Pré-req',
+    noPrereq: 'Sem pré-requisito',
+    researchInProgress: 'Em andamento: {name} — {t}t ({eta}) restantes',
+    researchSummary: 'Concluídas: {done} / {total}. Selecione uma tecnologia disponível.',
+    installed: 'Instalado',
+    buildingInProgress: 'Em construção...',
+    repairBldg: 'Reparar estrutura',
+    reqCoast: 'Req: Província Costeira',
+    reqLabel: 'Req',
+    qUnit: 'Unidade',
+    qBuilding: 'Obra',
+    qMissile: 'Míssil',
+    btnGo: 'Ir',
+    attackAlertTitle: 'ALERTA DE ATAQUE',
+    evResearchDone: 'Pesquisa concluída: {name}',
+    evUnitReady: 'Nova unidade pronta: {unit} em {prov}',
+    evBldgDone: 'Construção concluída: {bldg} em {prov}',
+    evOrderOk: 'Ordem confirmada.',
+    evConnected: 'Conectado como {name} ({id}).',
+    evRoomCreated: 'Sala criada: {name} ({spd}x · {n} nações · {bots} bots)',
+    evJoinFirst: 'Entre em uma partida primeiro.',
+    evSelectOwnProv: 'Selecione uma província sua primeiro.',
+    evPick2Units: 'Marque pelo menos 2 unidades na mesma província.',
+    evSplitNeedSubset: 'Marque um subconjunto das unidades do exército para dividir.',
+    evAlertsEnabled: 'Notificações locais de ataque ativadas.',
+    evAlertsDenied: 'Permissão de notificação recusada pelo navegador.',
+    evAlertsUnsupported: 'Este navegador não suporta notificações locais.',
+    rateTip: '{name}: +{prod} produção / -{upkeep} manutenção a cada {iv}t (líquido {net}/tick)',
+    airStrikeLbl: 'Ataque Aéreo',
+    airReconLbl: 'Recon Aéreo',
+    returningBase: 'Retornando à base',
+    headingTo: 'Rumo a {p}',
+    bombarding: 'Bombardeando {p}',
+    defShort: 'Def',
+    movShort: 'Mov',
+    inCombat: 'EM COMBATE',
+    noSupplyCap: 'SEM SUPRIMENTO',
+  },
+  'en': {
+    pageTitle: 'World War — Strategic Command',
+    brandTitle: 'World War',
+    matchSelectTitle: 'Match',
+    slotSelectTitle: 'Nation',
+    btnNewMatch: '+ New Room',
+    btnJoin: 'Join',
+    guest: 'Guest',
+    btnAccount: 'Account',
+    btnRanking: 'Ranking',
+    online: 'Online',
+    offline: 'Offline',
+    btnLegend: 'Terrain',
+    mapLoading: 'Loading strategic map...',
+    mapIdleHint: 'Select a province or sea zone, or select an army to issue movement orders.',
+    mapStartHint: 'Select a province or join a match to begin.',
+    tabMap: 'Map',
+    tabProvince: 'Province',
+    tabArmy: 'Army',
+    tabResearch: 'Research',
+    tabDiplomacy: 'Diplomacy',
+    tabEvents: 'Events',
+    onboardTitle: 'Quick Start',
+    onboardComplete: 'Quick Start — Complete!',
+    obProduce: '1. Produce a unit in your province',
+    obMove: '2. Move an army to a neighboring province',
+    obResearch: '3. Start a tech research',
+    hdrProvince: 'Selected Province',
+    selProvHint: 'Click a province on the map to inspect, build structures, or mobilize units.',
+    hdrProduction: 'Military Mobilization',
+    hdrBuildings: 'Province Buildings',
+    selectProvinceShort: 'Select a province.',
+    noBuildings: 'No buildings constructed.',
+    hdrQueues: 'Queues (Production & Construction)',
+    queueEmpty: 'empty',
+    hdrSpecOps: 'Special Operations',
+    btnSpyIntel: 'Spy: Intel',
+    btnSpySabotage: 'Sabotage',
+    btnMissile: 'Launch Missile',
+    hdrArmy: 'Command & Armies',
+    btnSelectAll: 'Select all',
+    selArmyHint: 'Join a match and select a province or army.',
+    btnFormArmy: 'Form Army',
+    btnSplitArmy: 'Split',
+    btnClear: 'Clear',
+    btnRoute: 'Route',
+    btnConfirmRoute: 'Confirm Route',
+    btnAttack: 'Attack',
+    btnFortify: 'Fortify',
+    btnPause: 'Pause',
+    btnResume: 'Resume',
+    btnStop: 'Stop',
+    btnRetreat: 'Retreat',
+    btnAirStrike: 'Air Strike',
+    btnAirRecon: 'Air Recon',
+    btnNavalBombard: 'Naval Bombard',
+    hdrResearch: 'Technology Research Tree',
+    noResearch: 'No research in progress.',
+    hdrVpBoard: 'Victory Leaderboard (Top 5)',
+    hdrDiplomacy: 'Diplomacy & Alliances',
+    dipSearchPh: 'Filter nation...',
+    hdrChat: 'Communications',
+    chanGlobal: 'Global',
+    chanAllies: 'Allies',
+    chatPh: 'Send message...',
+    btnSend: 'Send',
+    hdrEvents: 'Event Center',
+    evAll: 'All',
+    evAttacks: 'Attacks',
+    evProgress: 'Research & Builds',
+    evSystem: 'System',
+    noEvents: 'No events recorded yet.',
+    alertsOn: 'Alerts: On',
+    alertsOff: 'Alerts: Off',
+    modalNewMatchTitle: 'New Operation',
+    lblMatchName: 'Room name',
+    phMatchName: 'Operation name',
+    lblScenario: 'Scenario',
+    scWorld50: 'Full World (50 Nations · 220 VP Goal)',
+    scSouthAmerica: 'South America Theater (2 Nations)',
+    lblSpeed: 'Match speed',
+    spd1: '1x — Standard (1 tick/s)',
+    spd2: '2x — Fast (2 ticks/s)',
+    spd5: '5x — Rapid (5 ticks/s)',
+    spd10: '10x — Blitz (10 ticks/s)',
+    lblFillBots: 'Fill open nations with Bots (full AI)',
+    btnCancel: 'Cancel',
+    btnCreateRoom: 'Create Room',
+    modalAccountTitle: 'Commander Account',
+    phUser: 'Username (3-24 chars)',
+    phPass: 'Password (min 6 chars)',
+    btnLogin: 'Sign In',
+    btnRegister: 'Register',
+    btnLogout: 'Sign Out',
+    modalRankingTitle: 'Global Ranking',
+    thCommander: 'Commander',
+    thPoints: 'Rating',
+    thWL: 'W / L',
+    loading: 'Loading...',
+    noCommanders: 'No commanders registered yet.',
+    stabShort: 'Stab',
+    money: 'Money',
+    metal: 'Metal',
+    oil: 'Oil',
+    neutral: 'Neutral',
+    visible: 'Visible',
+    fog: 'Fog of War',
+    coastal: 'Coastal',
+    seaZone: 'Sea Zone',
+    seaHint: 'Sea Zone (Naval Navigation / Coastal Bombardment)',
+    keyProv: 'Key Province',
+    keyShort: 'Key',
+    morale: 'Morale',
+    occupation: 'Occupation',
+    supplied: 'Supplied',
+    unsupplied: 'Out of supply',
+    armyWord: 'Army',
+    unitsShort: 'units',
+    fortified: 'Fortified',
+    paused: 'Paused',
+    assault: 'Assault',
+    marching: 'Marching',
+    retreating: 'Retreating',
+    toWord: 'to',
+    clickMoveHint: 'Click a destination province or sea zone to move.',
+    clickRetreatHint: 'Click a safe neighboring province to retreat.',
+    clickAttackHint: 'Click the target province to launch an assault.',
+    clickAirStrikeHint: 'Click a target province within air range for an Air Strike.',
+    clickAirReconHint: 'Click a target province within air range for Air Recon.',
+    clickBombardHint: 'Click an adjacent coastal province for Naval Bombardment.',
+    clickRouteHint: 'Click 1 or more provinces to build a multi-waypoint route.',
+    routeConfirmHint: 'Waypoints: {w} (click "Confirm Route").',
+    clickMissileHint: 'Missile launch from {p}: click target province.',
+    victoryBanner: 'Strategic Victory: {w}',
+    draw: 'Draw',
+    slotFree: '[Open]',
+    slotClaimed: '[Occupied]',
+    slotBot: '[BOT — Take Over]',
+    slotAutoBot: '[Auto-Bot]',
+    ally: 'Ally',
+    proposal: 'Proposal',
+    war: 'War',
+    btnBreak: 'Break',
+    btnAccept: 'Accept',
+    btnPropose: 'Propose Ally',
+    noOtherPlayers: 'No other players.',
+    noMatchingNation: 'No matching nation.',
+    done: 'Completed',
+    locked: 'Locked',
+    researching: 'Researching',
+    btnResearch: 'Research',
+    prereq: 'Prereq',
+    noPrereq: 'No prerequisite',
+    researchInProgress: 'In progress: {name} — {t}t ({eta}) left',
+    researchSummary: 'Completed: {done} / {total}. Select an available technology.',
+    installed: 'Installed',
+    buildingInProgress: 'Under construction...',
+    repairBldg: 'Repair structure',
+    reqCoast: 'Req: Coastal Province',
+    reqLabel: 'Req',
+    qUnit: 'Unit',
+    qBuilding: 'Build',
+    qMissile: 'Missile',
+    btnGo: 'Go',
+    attackAlertTitle: 'ATTACK ALERT',
+    evResearchDone: 'Research completed: {name}',
+    evUnitReady: 'New unit ready: {unit} in {prov}',
+    evBldgDone: 'Construction completed: {bldg} in {prov}',
+    evOrderOk: 'Order confirmed.',
+    evConnected: 'Connected as {name} ({id}).',
+    evRoomCreated: 'Room created: {name} ({spd}x · {n} nations · {bots} bots)',
+    evJoinFirst: 'Join a match first.',
+    evSelectOwnProv: 'Select one of your provinces first.',
+    evPick2Units: 'Check at least 2 units in the same province.',
+    evSplitNeedSubset: 'Check a subset of units in the army to split.',
+    evAlertsEnabled: 'Browser attack notifications enabled.',
+    evAlertsDenied: 'Notification permission denied by browser.',
+    evAlertsUnsupported: 'This browser does not support desktop notifications.',
+    rateTip: '{name}: +{prod} income / -{upkeep} upkeep every {iv}t (net {net}/tick)',
+    airStrikeLbl: 'Air Strike',
+    airReconLbl: 'Air Recon',
+    returningBase: 'Returning to base',
+    headingTo: 'Heading to {p}',
+    bombarding: 'Bombarding {p}',
+    defShort: 'Def',
+    movShort: 'Mov',
+    inCombat: 'IN COMBAT',
+    noSupplyCap: 'NO SUPPLY',
+  },
+};
+
+const UNIT_LABELS_I18N = {
+  'pt-BR': { Infantry: 'Infantaria', Mechanized: 'Mecanizada', Tank: 'Blindado', Artillery: 'Artilharia', AntiAir: 'Antiaérea', Aircraft: 'Aviação', Navy: 'Marinha' },
+  'en':    { Infantry: 'Infantry', Mechanized: 'Mechanized', Tank: 'Tank', Artillery: 'Artillery', AntiAir: 'Anti-Air', Aircraft: 'Aircraft', Navy: 'Navy' },
+};
+
+const BUILDING_LABELS_I18N = {
+  'pt-BR': { Barracks: 'Quartel', Factory: 'Fábrica', Airbase: 'Base Aérea', Port: 'Porto Naval', SupplyDepot: 'Depósito', Fortification: 'Fortificação', RadarStation: 'Estação Radar' },
+  'en':    { Barracks: 'Barracks', Factory: 'Factory', Airbase: 'Airbase', Port: 'Naval Port', SupplyDepot: 'Supply Depot', Fortification: 'Fortification', RadarStation: 'Radar Station' },
+};
+
+const TERRAIN_LABELS_I18N = {
+  'pt-BR': { Plains: 'Planície', Forest: 'Floresta', Jungle: 'Selva', Desert: 'Deserto', Mountain: 'Montanha', Tundra: 'Tundra' },
+  'en':    { Plains: 'Plains', Forest: 'Forest', Jungle: 'Jungle', Desert: 'Desert', Mountain: 'Mountain', Tundra: 'Tundra' },
+};
+
+const TECH_I18N_EN = {
+  field_logistics:     { name: 'Field Logistics', description: 'Optimizes convoys and supply routes, increasing Infantry and Artillery speed by 15%.' },
+  mechanized_doctrine: { name: 'Mechanized Doctrine', description: 'Unlocks Mechanized Brigades and boosts Tank movement speed by 10%.' },
+  composite_armor:     { name: 'Composite Armor', description: 'Reinforces structural armor for Tanks and Mechanized units (+3 defense).' },
+  radar_network:       { name: 'Radar Network', description: 'Unlocks the Radar Station building and extends Aircraft vision range (+1).' },
+  air_defense_grid:    { name: 'Mobile Air Defense', description: 'Unlocks Anti-Air Batteries specialized in shooting down hostile aircraft.' },
+  precision_ballistics:{ name: 'Precision Ballistics', description: 'Guided fire control increases Artillery (+25%) and Navy (+15%) attack.' },
+  tactical_missiles:   { name: 'Guided Tactical Missiles', description: 'Enables long-range conventional missile launches from Factories or Airbases (interceptable by Anti-Air).' },
+};
+
+function t(key, vars) {
+  const dict = I18N[currentLang] || I18N['pt-BR'];
+  let s = dict[key] ?? I18N['pt-BR'][key] ?? key;
+  if (vars) {
+    Object.entries(vars).forEach(([k, v]) => { s = s.replaceAll(`{${k}}`, String(v)); });
+  }
+  return s;
+}
+function unitLabel(kind) { return UNIT_LABELS_I18N[currentLang]?.[kind] || kind; }
+function bldgLabel(kind) { return BUILDING_LABELS_I18N[currentLang]?.[kind] || kind; }
+function terrainLabel(k) { return TERRAIN_LABELS_I18N[currentLang]?.[k] || k; }
+function techName(tech) {
+  if (!tech) return '';
+  if (currentLang === 'en' && TECH_I18N_EN[tech.id]) return TECH_I18N_EN[tech.id].name;
+  return tech.name || tech.id;
+}
+function techDesc(tech) {
+  if (!tech) return '';
+  if (currentLang === 'en' && TECH_I18N_EN[tech.id]) return TECH_I18N_EN[tech.id].description;
+  return tech.description || '';
+}
+
 // ---------- Simbologia militar vetorial original (grade 24x18, traço uniforme 1.8px) ----------
 const UNIT_SYMBOLS = {
   // Infantaria: diagonais cruzadas clássicas
   Infantry: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square">
     <line x1="3" y1="3" x2="21" y2="15"/><line x1="21" y1="3" x2="3" y2="15"/>
+  </svg>`,
+  // Brigada Mecanizada: infantaria combinada com oval blindada
+  Mechanized: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square">
+    <line x1="3" y1="3" x2="21" y2="15"/><line x1="21" y1="3" x2="3" y2="15"/>
+    <rect x="6" y="5" width="12" height="8" rx="4"/>
   </svg>`,
   // Blindado: oval de lagarta blindada
   Tank: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -657,6 +1646,12 @@ const UNIT_SYMBOLS = {
   Artillery: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8">
     <circle cx="12" cy="9" r="3.4" fill="currentColor"/>
     <line x1="4" y1="9" x2="7" y2="9"/><line x1="17" y1="9" x2="20" y2="9"/>
+  </svg>`,
+  // Defesa Antiaérea Móvel: arco de cobertura aérea + mira vertical
+  AntiAir: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <path d="M4.5 14 A7.5 7.5 0 0 1 19.5 14"/>
+    <line x1="12" y1="14" x2="12" y2="3.5"/>
+    <polyline points="9.5,6 12,3.5 14.5,6"/>
   </svg>`,
   // Aviação: asa enflechada tática
   Aircraft: `<svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
@@ -676,15 +1671,29 @@ const RESOURCE_ICONS = {
   Oil: `<svg viewBox="0 0 20 20" fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round"><path d="M10 3.2 C10 3.2 15 9.2 15 12.2 A5 5 0 0 1 5 12.2 C5 9.2 10 3.2 10 3.2 Z"/></svg>`,
 };
 
+const UNIT_ORDER = ['Infantry', 'Mechanized', 'Tank', 'Artillery', 'AntiAir', 'Aircraft', 'Navy'];
 const UNIT_LABELS = {
   Infantry: 'Infantaria',
+  Mechanized: 'Mecanizada',
   Tank: 'Blindado',
   Artillery: 'Artilharia',
+  AntiAir: 'Antiaérea',
   Aircraft: 'Aviação',
   Navy: 'Marinha',
 };
 
-const UNIT_POWER_RANK = { Navy: 5, Aircraft: 4, Tank: 3, Artillery: 2, Infantry: 1 };
+const UNIT_POWER_RANK = { Navy: 7, Aircraft: 6, Tank: 5, Artillery: 4, Mechanized: 3, AntiAir: 2, Infantry: 1 };
+
+const BUILDING_ORDER = ['Barracks', 'Factory', 'Airbase', 'Port', 'SupplyDepot', 'Fortification', 'RadarStation'];
+const BUILDING_LABELS = {
+  Barracks: 'Quartel',
+  Factory: 'Fábrica',
+  Airbase: 'Base Aérea',
+  Port: 'Porto Naval',
+  SupplyDepot: 'Depósito',
+  Fortification: 'Fortificação',
+  RadarStation: 'Estação Radar',
+};
 
 const TERRAIN_INFO = {
   Plains:   { label: 'Planície', color: '#2d3b30', def: '+0', mov: '100%' },
@@ -695,7 +1704,7 @@ const TERRAIN_INFO = {
   Tundra:   { label: 'Tundra',   color: '#44525c', def: '+1', mov: '135%' },
 };
 
-// Paleta de facções com formas distintas (acessibilidade para daltonismo) e emblemas originais
+// Paleta de facções com 16 cores distintas + 4 formas (suporte a 50 nações e daltonismo) e emblemas originais
 const FACTIONS = [
   { color: '#2563eb', light: '#60a5fa', shape: 'shape-rect',   emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="1.5" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1.2"/><polygon points="8,4.2 12.2,8 8,11.8 3.8,8" fill="#22c55e"/><circle cx="8" cy="8" r="1.8" fill="#f8fafc"/></svg>` },
   { color: '#dc2626', light: '#f87171', shape: 'shape-oct',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><polygon points="4,1.5 12,1.5 14.5,4 14.5,12 12,14.5 4,14.5 1.5,12 1.5,4" fill="#b91c1c" stroke="#fca5a5" stroke-width="1.2"/><rect x="3" y="6.5" width="10" height="3" fill="#f8fafc"/><circle cx="8" cy="8" r="1.6" fill="#f59e0b"/></svg>` },
@@ -703,6 +1712,16 @@ const FACTIONS = [
   { color: '#d97706', light: '#fbbf24', shape: 'shape-hex',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><polygon points="4,2 12,2 15,8 12,14 4,14 1,8" fill="#b45309" stroke="#fde68a" stroke-width="1.2"/><circle cx="8" cy="8" r="2.6" fill="none" stroke="#fef3c7" stroke-width="1.4"/></svg>` },
   { color: '#7c3aed', light: '#a78bfa', shape: 'shape-rect',   emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><rect x="1.5" y="2" width="13" height="12" rx="2" fill="#6d28d9" stroke="#c4b5fd" stroke-width="1.2"/><line x1="4" y1="8" x2="12" y2="8" stroke="#f8fafc" stroke-width="2"/></svg>` },
   { color: '#0891b2', light: '#22d3ee', shape: 'shape-shield', emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#0e7490" stroke="#67e8f9" stroke-width="1.2"/><circle cx="8" cy="8" r="2.2" fill="#f8fafc"/></svg>` },
+  { color: '#db2777', light: '#f472b6', shape: 'shape-oct',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><rect x="1.5" y="2" width="13" height="12" rx="2" fill="#be185d" stroke="#f9a8d4" stroke-width="1.2"/><circle cx="8" cy="8" r="2.5" fill="#fdf2f8"/></svg>` },
+  { color: '#65a30d', light: '#a3e635', shape: 'shape-hex',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><polygon points="8,2 14,13 2,13" fill="#4d7c0f" stroke="#bef264" stroke-width="1.2"/><circle cx="8" cy="9.5" r="1.6" fill="#f8fafc"/></svg>` },
+  { color: '#ea580c', light: '#fb923c', shape: 'shape-rect',   emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><rect x="1.5" y="2" width="13" height="12" rx="1.5" fill="#c2410c" stroke="#fdba74" stroke-width="1.2"/><path d="M4 11L8 4L12 11Z" fill="#fff7ed"/></svg>` },
+  { color: '#4f46e5', light: '#818cf8', shape: 'shape-shield', emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><path d="M2 2h12v7c0 3.2-6 5.5-6 5.5S2 12.2 2 9V2z" fill="#4338ca" stroke="#a5b4fc" stroke-width="1.2"/><rect x="6" y="5" width="4" height="4" fill="#f8fafc"/></svg>` },
+  { color: '#0d9488', light: '#2dd4bf', shape: 'shape-oct',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="#0f766e" stroke="#5eead4" stroke-width="1.2"/><line x1="4" y1="8" x2="12" y2="8" stroke="#f8fafc" stroke-width="1.8"/></svg>` },
+  { color: '#b91c1c', light: '#fca5a5', shape: 'shape-hex',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><polygon points="4,2 12,2 15,8 12,14 4,14 1,8" fill="#991b1b" stroke="#fecaca" stroke-width="1.2"/><line x1="8" y1="4" x2="8" y2="12" stroke="#fef2f2" stroke-width="2"/></svg>` },
+  { color: '#ca8a04', light: '#fde047', shape: 'shape-rect',   emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><rect x="1.5" y="2" width="13" height="12" rx="1.5" fill="#a16207" stroke="#fef08a" stroke-width="1.2"/><polygon points="8,4 11,8 8,12 5,8" fill="#fefce8"/></svg>` },
+  { color: '#9333ea', light: '#d8b4fe', shape: 'shape-shield', emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><path d="M2 2h12v7c0 3.2-6 5.5-6 5.5S2 12.2 2 9V2z" fill="#7e22ce" stroke="#e9d5ff" stroke-width="1.2"/><circle cx="8" cy="7.5" r="2" fill="#faf5ff"/></svg>` },
+  { color: '#0284c7', light: '#38bdf8', shape: 'shape-oct',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><rect x="1.5" y="2" width="13" height="12" rx="2" fill="#0369a1" stroke="#7dd3fc" stroke-width="1.2"/><path d="M4 6h8M4 10h8" stroke="#f0f9ff" stroke-width="1.5"/></svg>` },
+  { color: '#16a34a', light: '#4ade80', shape: 'shape-hex',    emblem: `<svg class="nation-emblem" viewBox="0 0 16 16"><polygon points="4,2 12,2 15,8 12,14 4,14 1,8" fill="#15803d" stroke="#86efac" stroke-width="1.2"/><circle cx="8" cy="8" r="2.2" fill="#f0fdf4"/></svg>` },
 ];
 
 function factionOf(ownerId) {
@@ -780,12 +1799,35 @@ let currentMatchId = sessionStorage.getItem('gw_match') || 'default';
 let matchToken = sessionStorage.getItem('gw_token') || '';
 let accountToken = localStorage.getItem('gw_acc_token') || '';
 let accountProfile = null;
-let selArmy = null, selProv = null, selCountryIso = null, retreatMode = false;
+let selArmy = null, selProv = null, selCountryIso = null;
+let orderMode = 'move'; // 'move' | 'retreat' | 'attack' | 'route' | 'air_strike' | 'air_recon' | 'naval_bombard' | 'missile'
+let missileFromProv = null;
+let routeWaypoints = [];
 let checkedUnits = new Set();
 let matchTickMs = 1000;
 let lastTickAt = performance.now();
 let moveRafId = null;
 let lastRosterSig = '';
+let lastBldgSig = '';
+let lastProdSig = '';
+let lastTechSig = '';
+let lastIntelSig = '';
+let lastVpSig = '';
+let lastAttackAlertTick = 0;
+let attackToastTimer = null;
+let browserAlertsEnabled = false;
+let hasCenteredOnMatch = false;
+let activeTab = 'province';
+let mobileDrawerOpen = false;
+let eventFilter = 'all';
+let unifiedEvents = [];
+let unreadEvents = 0;
+let seenIntelKeys = new Set();
+let prevResearchedSet = null;
+let prevProductionKeys = null;
+let prevConstructionKeys = null;
+let onboardState = { produced: false, moved: false, researched: false };
+let onboardDismissed = localStorage.getItem('gw_onboard_dismissed') === '1';
 
 const centroids = {};        // province id -> [lon, lat]
 const provMeta = {};         // province id -> { name, country, terrain }
@@ -795,17 +1837,137 @@ const appliedVisual = new Map();
 
 const $ = id => document.getElementById(id);
 const me = () => (state ? state.viewer : null);
+const isMobileViewport = () => window.matchMedia('(max-width: 900px)').matches;
+
+function setActiveTab(tab, openMobile = true) {
+  if (!['province', 'army', 'research', 'diplomacy', 'events'].includes(tab)) return;
+  activeTab = tab;
+  document.querySelectorAll('#sideTabs .side-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+  });
+  document.querySelectorAll('.tab-pane').forEach(p => {
+    p.classList.toggle('active', p.id === `pane-${tab}`);
+  });
+  if (tab === 'events') {
+    unreadEvents = 0;
+    updateEventBadges();
+  }
+  const titleKey = {
+    province: 'tabProvince',
+    army: 'tabArmy',
+    research: 'tabResearch',
+    diplomacy: 'tabDiplomacy',
+    events: 'tabEvents',
+  }[tab];
+  if ($('drawerTitle')) $('drawerTitle').textContent = t(titleKey);
+  if (isMobileViewport() && openMobile) {
+    mobileDrawerOpen = true;
+    $('sideDrawer').classList.add('mob-open');
+  }
+  syncMobileNavActive();
+  if (tab === 'research' && state) { lastTechSig = ''; renderResearch(); }
+  if (tab === 'events') renderEventsFeed();
+}
+
+function closeMobileDrawer() {
+  mobileDrawerOpen = false;
+  $('sideDrawer')?.classList.remove('mob-open');
+  syncMobileNavActive();
+}
+
+function syncMobileNavActive() {
+  document.querySelectorAll('#mobileNav .mob-nav-btn').forEach(b => {
+    const target = b.dataset.mobTab;
+    const isActive = (!mobileDrawerOpen && target === 'map') || (mobileDrawerOpen && target === activeTab);
+    b.classList.toggle('active', isActive);
+  });
+}
+
+function updateEventBadges() {
+  for (const id of ['eventsBadge', 'mobEventsBadge']) {
+    const el = $(id);
+    if (!el) continue;
+    el.textContent = unreadEvents > 99 ? '99+' : String(unreadEvents);
+    el.classList.toggle('show', unreadEvents > 0);
+  }
+}
+
+function pushEvent(ev) {
+  const item = {
+    kind: ev.kind || 'system', // 'attack' | 'progress' | 'intel' | 'system' | 'err'
+    tick: ev.tick ?? (state ? state.tick : 0),
+    category: ev.category || '',
+    text: ev.text || '',
+    province: ev.province ?? null,
+  };
+  unifiedEvents.unshift(item);
+  if (unifiedEvents.length > 150) unifiedEvents.length = 150;
+  if (activeTab !== 'events' && (item.kind === 'attack' || item.kind === 'progress')) {
+    unreadEvents++;
+    updateEventBadges();
+  }
+  renderEventsFeed();
+}
+
+function renderEventsFeed() {
+  const box = $('eventsFeed');
+  if (!box) return;
+  const filtered = unifiedEvents.filter(ev => {
+    if (eventFilter === 'all') return true;
+    if (eventFilter === 'attack') return ev.kind === 'attack' || ev.kind === 'intel';
+    if (eventFilter === 'progress') return ev.kind === 'progress';
+    return ev.kind === 'system' || ev.kind === 'err';
+  });
+  box.replaceChildren();
+  if (!filtered.length) {
+    const empty = document.createElement('div');
+    empty.className = 'muted';
+    empty.textContent = t('noEvents');
+    box.appendChild(empty);
+    return;
+  }
+  filtered.slice(0, 80).forEach(ev => {
+    const row = document.createElement('div');
+    row.className = 'ev-item ' + ev.kind;
+    const left = document.createElement('div');
+    left.style.minWidth = '0';
+    const meta = document.createElement('div');
+    meta.className = 'ev-meta';
+    meta.textContent = `T:${ev.tick}${ev.category ? ' · ' + ev.category : ''}`;
+    const txt = document.createElement('div');
+    txt.textContent = ev.text;
+    left.appendChild(meta);
+    left.appendChild(txt);
+    row.appendChild(left);
+    if (ev.province != null && centroids[ev.province]) {
+      const goBtn = document.createElement('button');
+      goBtn.className = 'sm';
+      goBtn.type = 'button';
+      goBtn.textContent = t('btnGo');
+      goBtn.onclick = () => {
+        selProv = ev.province;
+        selCountryIso = provMeta[ev.province]?.country || null;
+        if (mapReady) map.easeTo({ center: centroids[ev.province], zoom: Math.max(map.getZoom(), 3.6), duration: 400 });
+        if (isMobileViewport()) closeMobileDrawer();
+        render();
+      };
+      row.appendChild(goBtn);
+    }
+    box.appendChild(row);
+  });
+}
 
 function logMsg(text, isErr = false) {
-  const d = document.createElement('div');
-  d.textContent = text;
-  if (isErr) d.style.color = '#f87171';
-  $('log').prepend(d);
+  pushEvent({
+    kind: isErr ? 'err' : 'system',
+    category: isErr ? '!' : t('evSystem'),
+    text,
+  });
 }
 
 function addChat(m) {
   const d = document.createElement('div');
-  const tag = m.channel === 'allies' ? '[ALIADOS]' : '[GLOBAL]';
+  const tag = m.channel === 'allies' ? `[${t('chanAllies').toUpperCase()}]` : `[${t('chanGlobal').toUpperCase()}]`;
   d.style.color = m.channel === 'allies' ? '#4ade80' : '#e2e8f0';
   d.textContent = `${tag} ${m.from_name}: ${m.text}`;
   $('chatBox').appendChild(d);
@@ -814,6 +1976,217 @@ function addChat(m) {
 
 function openModal(id) { $(id).classList.add('open'); }
 function closeModal(id) { $(id).classList.remove('open'); }
+
+function computeEconomyRates() {
+  const zero = {
+    prod: { money: 0, metal: 0, oil: 0 },
+    upkeep: { money: 0, metal: 0, oil: 0 },
+    netPerCycle: { money: 0, metal: 0, oil: 0 },
+    netPerTick: { money: 0, metal: 0, oil: 0 },
+    interval: 10,
+  };
+  if (!state) return zero;
+  const myId = me();
+  const cfg = state.config || {};
+  const interval = Math.max(1, cfg.income_interval || 10);
+  const prod = { money: 0, metal: 0, oil: 0 };
+  const upkeep = { money: 0, metal: 0, oil: 0 };
+
+  Object.values(state.provinces || {}).forEach(p => {
+    if (p.is_sea || p.owner !== myId || !p.income) return;
+    let m = p.income.money || 0, meVal = p.income.metal || 0, o = p.income.oil || 0;
+    Object.values(p.buildings || {}).forEach(b => {
+      if (b.hp > 0 && cfg.buildings?.[b.kind]?.income_bonus) {
+        const ib = cfg.buildings[b.kind].income_bonus;
+        m += ib.money || 0;
+        meVal += ib.metal || 0;
+        o += ib.oil || 0;
+      }
+    });
+    const moralePct = Math.max(10, p.morale ?? 100);
+    const div = (p.occupation_ticks || 0) > 0 ? 200 : 100;
+    prod.money += Math.trunc((m * moralePct) / div);
+    prod.metal += Math.trunc((meVal * moralePct) / div);
+    prod.oil += Math.trunc((o * moralePct) / div);
+  });
+
+  Object.values(state.units || {}).forEach(u => {
+    if (u.owner !== myId) return;
+    const up = cfg.units?.[u.kind]?.upkeep;
+    if (!up) return;
+    upkeep.money += up.money || 0;
+    upkeep.metal += up.metal || 0;
+    upkeep.oil += up.oil || 0;
+  });
+
+  const netPerCycle = {
+    money: prod.money - upkeep.money,
+    metal: prod.metal - upkeep.metal,
+    oil: prod.oil - upkeep.oil,
+  };
+  const netPerTick = {
+    money: netPerCycle.money / interval,
+    metal: netPerCycle.metal / interval,
+    oil: netPerCycle.oil / interval,
+  };
+  return { prod, upkeep, netPerCycle, netPerTick, interval };
+}
+
+function formatRate(val) {
+  const rounded = Math.round(val * 10) / 10;
+  const txt = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  if (rounded > 0) return { text: `+${txt}/t`, cls: 'res-rate pos' };
+  if (rounded < 0) return { text: `${txt}/t`, cls: 'res-rate neg' };
+  return { text: '0/t', cls: 'res-rate zero' };
+}
+
+function renderTopResourceBar() {
+  if (!state) return;
+  const myPlayer = state.players[me()];
+  $('myFaction').textContent = myPlayer ? myPlayer.name : '---';
+  if (myPlayer && myPlayer.resources) {
+    $('rMoney').textContent = myPlayer.resources.money;
+    $('rMetal').textContent = myPlayer.resources.metal;
+    $('rOil').textContent = myPlayer.resources.oil;
+  }
+  const econ = computeEconomyRates();
+  const pairs = [
+    ['Money', 'money', $('rMoneyRate'), $('resMoneyPill')],
+    ['Metal', 'metal', $('rMetalRate'), $('resMetalPill')],
+    ['Oil', 'oil', $('rOilRate'), $('resOilPill')],
+  ];
+  pairs.forEach(([labelKey, field, rateEl, pillEl]) => {
+    const f = formatRate(econ.netPerTick[field]);
+    if (rateEl) { rateEl.textContent = f.text; rateEl.className = f.cls; }
+    if (pillEl) {
+      pillEl.title = t('rateTip', {
+        name: t(field),
+        prod: econ.prod[field],
+        upkeep: econ.upkeep[field],
+        iv: econ.interval,
+        net: f.text.replace('/t', ''),
+      });
+    }
+  });
+}
+
+function updateOnboarding() {
+  const card = $('onboardingCard');
+  if (!card) return;
+  if (!state || onboardDismissed) {
+    card.style.display = 'none';
+    return;
+  }
+  const myId = me();
+  const myPlayer = state.players?.[myId];
+  if ((state.production || []).length > 0) onboardState.produced = true;
+  if (Object.values(state.armies || {}).some(a => a.owner === myId && a.movement && a.movement.path && a.movement.path.length)) {
+    onboardState.moved = true;
+  }
+  if (myPlayer && (myPlayer.active_research || (myPlayer.researched_techs && myPlayer.researched_techs.length > 0))) {
+    onboardState.researched = true;
+  }
+
+  const allDone = onboardState.produced && onboardState.moved && onboardState.researched;
+  card.style.display = 'block';
+  card.classList.toggle('done', allDone);
+  const titleSpan = card.querySelector('h3 span');
+  if (titleSpan) titleSpan.textContent = allDone ? t('onboardComplete') : t('onboardTitle');
+
+  $('obStepProduce').classList.toggle('done', onboardState.produced);
+  $('obProduceMark').textContent = onboardState.produced ? '✓' : '○';
+  $('obStepMove').classList.toggle('done', onboardState.moved);
+  $('obMoveMark').textContent = onboardState.moved ? '✓' : '○';
+  $('obStepResearch').classList.toggle('done', onboardState.researched);
+  $('obResearchMark').textContent = onboardState.researched ? '✓' : '○';
+}
+
+function detectProgressEvents() {
+  if (!state) return;
+  const myPlayer = state.players?.[me()];
+  const curRes = new Set(myPlayer?.researched_techs || []);
+  if (prevResearchedSet !== null) {
+    for (const tid of curRes) {
+      if (!prevResearchedSet.has(tid)) {
+        const td = state.config?.techs?.[tid];
+        pushEvent({
+          kind: 'progress',
+          tick: state.tick,
+          category: t('tabResearch'),
+          text: t('evResearchDone', { name: techName(td || { id: tid, name: tid }) }),
+        });
+      }
+    }
+  }
+  prevResearchedSet = curRes;
+
+  const curProd = new Map();
+  (state.production || []).forEach(o => curProd.set(`${o.province}:${o.kind}:${o.ticks_left > 0}`, o));
+  if (prevProductionKeys !== null) {
+    for (const [k, prev] of prevProductionKeys) {
+      if (!curProd.has(k) && prev.ticks_left <= 2) {
+        pushEvent({
+          kind: 'progress',
+          tick: state.tick,
+          category: t('qUnit'),
+          province: prev.province,
+          text: t('evUnitReady', { unit: unitLabel(prev.kind), prov: state.provinces[prev.province]?.name || prev.province }),
+        });
+      }
+    }
+  }
+  prevProductionKeys = curProd;
+
+  const curConst = new Map();
+  (state.constructions || []).forEach(c => curConst.set(`${c.province}:${c.kind}`, c));
+  if (prevConstructionKeys !== null) {
+    for (const [k, prev] of prevConstructionKeys) {
+      if (!curConst.has(k) && prev.ticks_left <= 2) {
+        pushEvent({
+          kind: 'progress',
+          tick: state.tick,
+          category: t('qBuilding'),
+          province: prev.province,
+          text: t('evBldgDone', { bldg: bldgLabel(prev.kind), prov: state.provinces[prev.province]?.name || prev.province }),
+        });
+      }
+    }
+  }
+  prevConstructionKeys = curConst;
+}
+
+function applyStaticI18n() {
+  document.documentElement.lang = currentLang;
+  document.title = t('pageTitle');
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+  if ($('langSelect')) $('langSelect').value = currentLang;
+  if ($('btnNotifyToggle')) $('btnNotifyToggle').textContent = browserAlertsEnabled ? t('alertsOn') : t('alertsOff');
+  if ($('chatChanLabel')) $('chatChanLabel').textContent = $('chatChan').value === 'allies' ? t('chanAllies') : t('chanGlobal');
+  if ($('status')) {
+    const isOn = $('led')?.classList.contains('on');
+    $('status').textContent = isOn ? t('online') : t('offline');
+  }
+  if (!accountProfile && $('accountBadge')) $('accountBadge').textContent = t('guest');
+  buildTerrainLegend();
+  fillSlotSelect();
+  lastRosterSig = '';
+  lastBldgSig = '';
+  lastProdSig = '';
+  lastTechSig = '';
+  lastIntelSig = '';
+  lastVpSig = '';
+  setActiveTab(activeTab, false);
+  renderEventsFeed();
+  if (state) render();
+}
 
 async function api(url, opts = {}) {
   const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
@@ -827,15 +2200,16 @@ async function api(url, opts = {}) {
 function buildTerrainLegend() {
   const el = $('terrainLegend');
   el.replaceChildren();
-  Object.entries(TERRAIN_INFO).forEach(([, info]) => {
+  Object.entries(TERRAIN_INFO).forEach(([key, info]) => {
+    const lblText = terrainLabel(key);
     const item = document.createElement('div');
     item.className = 'leg-item';
-    item.title = `${info.label}: Defesa ${info.def}, Movimento ${info.mov}`;
+    item.title = `${lblText}: ${t('defShort')} ${info.def}, ${t('movShort')} ${info.mov}`;
     const sw = document.createElement('span');
     sw.className = 'leg-swatch';
     sw.style.background = info.color;
     const lbl = document.createElement('span');
-    lbl.textContent = `${info.label} (${info.def})`;
+    lbl.textContent = `${lblText} (${info.def})`;
     item.appendChild(sw);
     item.appendChild(lbl);
     el.appendChild(item);
@@ -846,17 +2220,22 @@ async function init() {
   $('icoMoney').innerHTML = RESOURCE_ICONS.Money;
   $('icoMetal').innerHTML = RESOURCE_ICONS.Metal;
   $('icoOil').innerHTML = RESOURCE_ICONS.Oil;
-  buildTerrainLegend();
+  applyStaticI18n();
 
   const [geo, countriesGeo] = await Promise.all([
     fetch('/world.geojson').then(r => r.json()),
     fetch('/countries.geojson').then(r => r.json()).catch(() => ({ type: 'FeatureCollection', features: [] })),
   ]);
 
+  const landGeo = { type: 'FeatureCollection', features: [] };
+  const seaGeo = { type: 'FeatureCollection', features: [] };
   geo.features.forEach(f => {
     const p = f.properties;
     centroids[p.id] = [p.cx, p.cy];
-    provMeta[p.id] = { name: p.name, country: p.country || p.iso, terrain: p.terrain || 'Plains' };
+    const isSea = Boolean(p.is_sea || p.terrain === 'Sea');
+    provMeta[p.id] = { name: p.name, country: p.country || p.iso, terrain: p.terrain || 'Plains', isSea };
+    if (isSea) seaGeo.features.push(f);
+    else landGeo.features.push(f);
   });
   countryMeta = (countriesGeo.features || []).map(f => ({
     iso: f.properties.iso,
@@ -889,8 +2268,37 @@ async function init() {
     const relief = makeSmoothReliefImage();
     map.addImage('land-relief', relief, { pixelRatio: 2 });
 
-    map.addSource('prov', { type: 'geojson', data: geo, promoteId: 'id' });
+    map.addSource('sea', { type: 'geojson', data: seaGeo, promoteId: 'id' });
+    map.addSource('prov', { type: 'geojson', data: landGeo, promoteId: 'id' });
     map.addSource('countries', { type: 'geojson', data: countriesGeo });
+
+    // 0) Zonas marítimas (J7) desenhadas sob os continentes para recorte costeiro natural
+    map.addLayer({
+      id: 'sea-fill',
+      type: 'fill',
+      source: 'sea',
+      paint: {
+        'fill-color': ['case', ['boolean', ['feature-state', 'visible'], false], '#0d2238', '#081523'],
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'visible'], false], 0.52, 0.25],
+      },
+    });
+    map.addLayer({
+      id: 'sea-line',
+      type: 'line',
+      source: 'sea',
+      paint: {
+        'line-color': 'rgba(56, 189, 248, 0.14)',
+        'line-width': 0.7,
+        'line-dasharray': [3, 3],
+      },
+    });
+    map.addLayer({
+      id: 'sea-sel',
+      type: 'line',
+      source: 'sea',
+      paint: { 'line-color': '#38bdf8', 'line-width': 2.0 },
+      filter: ['==', ['get', 'id'], -1],
+    });
 
     // 1) Cor base suave por terreno (dessaturada)
     map.addLayer({
@@ -1010,19 +2418,39 @@ async function init() {
     });
 
     map.on('click', 'prov-fill', e => onProvince(Number(e.features[0].properties.id)));
+    map.on('click', 'sea-fill', e => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
+      onProvince(Number(e.features[0].properties.id));
+    });
     map.on('mousemove', 'prov-fill', e => {
       const props = e.features[0].properties;
       const id = Number(props.id);
       const pv = state && state.provinces[id];
       const terrainKey = (pv && pv.terrain) || props.terrain || 'Plains';
       const ti = TERRAIN_INFO[terrainKey] || TERRAIN_INFO.Plains;
-      const vis = pv ? (pv.visible ? 'Visível' : 'Névoa de Guerra') : '---';
-      const owner = pv && pv.owner && state.players[pv.owner] ? state.players[pv.owner].name : 'Neutro';
-      $('mapHud').textContent = `${props.name} (${props.country || props.iso}) · ${owner} · ${ti.label} (Def ${ti.def}, Mov ${ti.mov}) · ${vis}`;
+      const vis = pv ? (pv.visible ? t('visible') : t('fog')) : '---';
+      const owner = pv && pv.owner && state.players[pv.owner] ? state.players[pv.owner].name : t('neutral');
+      const moraleTxt = pv && pv.morale != null ? ` · ${t('morale')} ${pv.morale}%` : '';
+      const coastTxt = pv && pv.coastal ? ` · ${t('coastal')}` : '';
+      const vpTxt = pv && pv.victory_points ? (pv.is_key_province ? ` · ★ ${t('keyShort')} ${pv.victory_points} VP` : ` · ${pv.victory_points} VP`) : '';
+      $('mapHud').textContent = `${props.name} (${props.country || props.iso}) · ${owner} · ${terrainLabel(terrainKey)} (${t('defShort')} ${ti.def}, ${t('movShort')} ${ti.mov})${coastTxt}${moraleTxt}${vpTxt} · ${vis}`;
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mousemove', 'sea-fill', e => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
+      const props = e.features[0].properties;
+      const id = Number(props.id);
+      const pv = state && state.provinces[id];
+      const vis = pv ? (pv.visible ? t('visible') : t('fog')) : '---';
+      $('mapHud').textContent = `${props.name} · ${t('seaHint')} · ${vis}`;
       map.getCanvas().style.cursor = 'pointer';
     });
     map.on('mouseleave', 'prov-fill', () => {
-      $('mapHud').textContent = 'Selecione uma província para mobilizar tropas, ou um exército para ordenar movimento.';
+      $('mapHud').textContent = t('mapIdleHint');
+      map.getCanvas().style.cursor = '';
+    });
+    map.on('mouseleave', 'sea-fill', () => {
+      $('mapHud').textContent = t('mapIdleHint');
       map.getCanvas().style.cursor = '';
     });
 
@@ -1030,7 +2458,7 @@ async function init() {
     map.on('move', renderLabels);
 
     mapReady = true;
-    $('mapHud').textContent = 'Selecione uma província ou entre em uma partida para iniciar.';
+    $('mapHud').textContent = t('mapStartHint');
     updateUnitZoom();
     renderLabels();
     render();
@@ -1124,7 +2552,7 @@ function renderLabels() {
 async function refreshAccount() {
   if (!accountToken) {
     accountProfile = null;
-    $('accountBadge').textContent = 'Convidado';
+    $('accountBadge').textContent = t('guest');
     return;
   }
   try {
@@ -1134,7 +2562,7 @@ async function refreshAccount() {
     accountToken = '';
     localStorage.removeItem('gw_acc_token');
     accountProfile = null;
-    $('accountBadge').textContent = 'Convidado';
+    $('accountBadge').textContent = t('guest');
   }
 }
 
@@ -1151,7 +2579,10 @@ async function refreshMatches() {
     const o = document.createElement('option');
     o.value = m.id;
     const spd = m.speed || Math.max(1, Math.round(1000 / (m.tick_ms || 1000)));
-    o.textContent = `${m.name} (${spd}x · T:${m.tick})${m.finished ? ' [FIM]' : ''}`;
+    const nPlayers = (m.players || []).length;
+    const botTag = m.bots_count ? ` · ${m.bots_count} bots` : '';
+    const scTag = nPlayers > 2 ? ` · ${nPlayers}N` : '';
+    o.textContent = `${m.name} (${spd}x${scTag}${botTag} · T:${m.tick})${m.finished ? ' [FIM]' : ''}`;
     ms.appendChild(o);
   });
   if (matchesList.some(m => m.id === currentMatchId)) ms.value = currentMatchId;
@@ -1167,8 +2598,16 @@ function fillSlotSelect() {
   m.players.forEach(p => {
     const o = document.createElement('option');
     o.value = p.id;
-    const tag = p.claimed ? (p.account ? ` [${p.account}]` : ' [Ocupado]') : ' [Livre]';
-    o.textContent = p.name + tag;
+    let tag = ' ' + t('slotFree');
+    if (p.claimed) {
+      tag = p.auto_bot
+        ? (p.account ? ` [${p.account} · Auto-Bot]` : ' ' + t('slotAutoBot'))
+        : (p.account ? ` [${p.account}]` : ' ' + t('slotClaimed'));
+    } else if (p.is_bot) {
+      tag = ' ' + t('slotBot');
+    }
+    const vpTxt = p.victory_points != null ? ` (${p.victory_points} VP)` : '';
+    o.textContent = p.name + vpTxt + tag;
     ss.appendChild(o);
   });
 }
@@ -1188,11 +2627,17 @@ async function joinSelectedMatch() {
     matchToken = res.token;
     sessionStorage.setItem('gw_match', currentMatchId);
     sessionStorage.setItem('gw_token', matchToken);
-    logMsg(`Conectado como ${res.player_name} (${res.match_id}).`);
+    logMsg(t('evConnected', { name: res.player_name, id: res.match_id }));
+    hasCenteredOnMatch = false;
+    lastAttackAlertTick = 0;
+    seenIntelKeys.clear();
+    prevResearchedSet = null;
+    prevProductionKeys = null;
+    prevConstructionKeys = null;
     connectWs();
     await refreshMatches();
   } catch (e) {
-    logMsg('Falha ao entrar: ' + e.message, true);
+    logMsg(e.message, true);
   }
 }
 
@@ -1202,30 +2647,59 @@ function connectWs() {
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
   const url = `${proto}${location.host}/ws?match=${encodeURIComponent(currentMatchId)}&token=${encodeURIComponent(matchToken)}`;
   ws = new WebSocket(url);
-  ws.onopen = () => { $('status').textContent = 'Online'; $('led').classList.add('on'); };
-  ws.onclose = () => { $('status').textContent = 'Offline'; $('led').classList.remove('on'); };
+  ws.onopen = () => { $('status').textContent = t('online'); $('led').classList.add('on'); };
+  ws.onclose = () => { $('status').textContent = t('offline'); $('led').classList.remove('on'); };
   ws.onmessage = e => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'Snapshot') {
       state = m.state;
       state.armies ||= {};
+      state.constructions ||= [];
+      state.missiles ||= [];
       if (m.tick_ms) matchTickMs = Math.max(10, Number(m.tick_ms));
       lastTickAt = performance.now();
       appliedVisual.clear();
-      buildProductionButtons();
+      lastRosterSig = '';
+      lastBldgSig = '';
+      lastProdSig = '';
+      lastTechSig = '';
+      lastIntelSig = '';
+      lastVpSig = '';
+      const initReports = state?.players?.[state.viewer]?.intel_reports || [];
+      initReports.forEach(r => {
+        seenIntelKeys.add(`${r.tick}|${r.category}|${r.province}|${r.detail}`);
+        if (r.category === 'Alerta de Ataque' && r.tick > lastAttackAlertTick) lastAttackAlertTick = r.tick;
+      });
+      if (!hasCenteredOnMatch && mapReady) {
+        hasCenteredOnMatch = true;
+        const myKeyProv = Object.values(state.provinces || {}).find(p => p.owner === state.viewer && p.is_key_province)
+          || Object.values(state.provinces || {}).find(p => p.owner === state.viewer);
+        if (myKeyProv) {
+          if (selProv == null) {
+            selProv = myKeyProv.id;
+            selCountryIso = provMeta[myKeyProv.id]?.country || null;
+          }
+          if (centroids[myKeyProv.id]) {
+            const isWorld = Object.keys(state.players || {}).length > 10;
+            map.easeTo({ center: centroids[myKeyProv.id], zoom: isWorld ? 2.4 : 3.0, duration: 500 });
+          }
+        }
+      }
+      detectProgressEvents();
       render();
       renderLabels();
     } else if (m.type === 'Delta' && state) {
       applyDelta(m.delta);
       lastTickAt = performance.now();
+      detectProgressEvents();
       render();
     } else if (m.type === 'Chat') {
       addChat(m.message);
     } else if (m.error) {
-      logMsg('Erro: ' + m.error, true);
+      logMsg(m.error, true);
     } else if (m.ok) {
-      logMsg('Ordem confirmada.');
+      logMsg(t('evOrderOk'));
     }
   };
 }
@@ -1234,37 +2708,315 @@ function applyDelta(d) {
   state.tick = d.tick;
   if (d.finished !== undefined) state.finished = d.finished;
   if (d.winner !== undefined) state.winner = d.winner;
-  if (d.my_resources && state.players[state.viewer]) state.players[state.viewer].resources = d.my_resources;
+  const mePlayer = state.players[state.viewer];
+  if (mePlayer) {
+    if (d.my_resources) mePlayer.resources = d.my_resources;
+    if (d.my_researched_techs !== undefined) mePlayer.researched_techs = d.my_researched_techs;
+    if (d.my_active_research !== undefined) mePlayer.active_research = d.my_active_research;
+    if (d.my_stability !== undefined) mePlayer.stability = d.my_stability;
+    if (d.my_intel_reports !== undefined) mePlayer.intel_reports = d.my_intel_reports;
+  }
   if (d.provinces_changed) d.provinces_changed.forEach(p => { state.provinces[p.id] = p; });
   if (d.units_removed) d.units_removed.forEach(uid => { delete state.units[uid]; checkedUnits.delete(uid); });
   if (d.units_upsert) d.units_upsert.forEach(u => { state.units[u.id] = u; });
   state.armies ||= {};
-  if (d.armies_removed) d.armies_removed.forEach(aid => { delete state.armies[aid]; if (selArmy === aid) selArmy = null; });
+  if (d.armies_removed) d.armies_removed.forEach(aid => { delete state.armies[aid]; if (selArmy === aid) { selArmy = null; orderMode = 'move'; routeWaypoints = []; } });
   if (d.armies_upsert) d.armies_upsert.forEach(a => { state.armies[a.id] = a; });
   if (d.production !== undefined) state.production = d.production;
+  if (d.constructions !== undefined) state.constructions = d.constructions;
+  if (d.missiles !== undefined) state.missiles = d.missiles;
   if (d.alliances !== undefined) state.alliances = d.alliances;
   if (d.alliance_proposals !== undefined) state.alliance_proposals = d.alliance_proposals;
+  if (d.player_vps) {
+    Object.entries(d.player_vps).forEach(([pid, vp]) => {
+      if (state.players[pid]) state.players[pid].victory_points = vp;
+    });
+  }
 }
 
 function send(cmd) {
-  if (!ws || ws.readyState !== 1) { logMsg('Entre em uma partida primeiro.', true); return; }
+  if (!ws || ws.readyState !== 1) { logMsg(t('evJoinFirst'), true); return; }
   ws.send(JSON.stringify(cmd));
 }
 
-function buildProductionButtons() {
+function myResearchedSet() {
+  const arr = state?.players?.[me()]?.researched_techs || [];
+  return new Set(arr);
+}
+
+function renderProductionButtons() {
   const grid = $('prodGrid');
+  const prov = selProv != null ? state?.provinces?.[selProv] : null;
+  const isOwnProv = Boolean(prov && prov.owner === me());
+  const techs = myResearchedSet();
+  const provBldgs = prov?.buildings || {};
+  const sig = JSON.stringify([
+    currentLang,
+    selProv,
+    isOwnProv,
+    Array.from(techs).sort(),
+    Object.keys(provBldgs).filter(k => provBldgs[k]?.hp > 0).sort(),
+  ]);
+  if (sig === lastProdSig) return;
+  lastProdSig = sig;
   grid.replaceChildren();
-  ['Infantry', 'Tank', 'Artillery', 'Aircraft', 'Navy'].forEach(kind => {
-    const st = state && state.config && state.config.units ? state.config.units[kind] : null;
-    const costTxt = st ? `$${st.cost.money} M${st.cost.metal} P${st.cost.oil}` : '';
+
+  UNIT_ORDER.forEach(kind => {
+    const st = state?.config?.units?.[kind];
+    if (!st) return;
+    const costTxt = `$${st.cost.money} M${st.cost.metal} P${st.cost.oil}`;
+    const missingTech = st.required_tech && !techs.has(st.required_tech);
+    const missingBldg = st.required_building && !(provBldgs[st.required_building]?.hp > 0);
+    let reqNote = '';
+    if (missingTech) {
+      const td = state?.config?.techs?.[st.required_tech];
+      reqNote = `${t('reqLabel')}: ${techName(td || { id: st.required_tech, name: st.required_tech })}`;
+    } else if (isOwnProv && missingBldg) {
+      reqNote = `${t('reqLabel')}: ${bldgLabel(st.required_building)}`;
+    }
+    const uLbl = unitLabel(kind);
     const btn = document.createElement('button');
     btn.className = 'prod-btn';
-    btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${UNIT_LABELS[kind]}</span><span class="cost">${costTxt}</span></span>`;
+    btn.disabled = Boolean(!isOwnProv || missingTech || missingBldg);
+    btn.title = reqNote || `${uLbl} (${st.build_ticks}t)`;
+    btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${uLbl}</span><span class="cost">${costTxt}</span>${reqNote ? `<span class="b-req">${reqNote}</span>` : ''}</span>`;
     btn.onclick = () => {
-      if (selProv == null) { logMsg('Selecione uma província sua primeiro.', true); return; }
+      if (selProv == null) { logMsg(t('evSelectOwnProv'), true); return; }
       send({ type: 'Produce', province: selProv, kind });
     };
     grid.appendChild(btn);
+  });
+}
+
+function renderBuildings() {
+  const chipsEl = $('provBuildings');
+  const grid = $('bldgGrid');
+  const prov = selProv != null ? state?.provinces?.[selProv] : null;
+  const isOwnProv = Boolean(prov && prov.owner === me());
+  const techs = myResearchedSet();
+  const queued = new Set(
+    (state?.constructions || [])
+      .filter(c => c.province === selProv)
+      .map(c => c.kind)
+  );
+  const provBldgs = prov?.buildings || {};
+  const sig = JSON.stringify([
+    currentLang,
+    selProv,
+    isOwnProv,
+    Array.from(techs).sort(),
+    Array.from(queued).sort(),
+    provBldgs,
+  ]);
+  if (sig === lastBldgSig) return;
+  lastBldgSig = sig;
+
+  $('provBldgTag').textContent = prov ? prov.name : '---';
+  chipsEl.replaceChildren();
+  const bKeys = Object.keys(provBldgs);
+  if (!prov) {
+    chipsEl.innerHTML = `<span class="muted">${t('selectProvinceShort')}</span>`;
+  } else if (!bKeys.length) {
+    chipsEl.innerHTML = `<span class="muted">${t('noBuildings')}</span>`;
+  } else {
+    bKeys.sort().forEach(k => {
+      const b = provBldgs[k];
+      const chip = document.createElement('span');
+      chip.className = 'bldg-chip' + (b.hp < b.max_hp ? ' damaged' : '');
+      chip.textContent = `${bldgLabel(k)} ${b.hp}/${b.max_hp}`;
+      chipsEl.appendChild(chip);
+    });
+  }
+
+  grid.replaceChildren();
+  if (!isOwnProv) return;
+  BUILDING_ORDER.forEach(kind => {
+    const st = state?.config?.buildings?.[kind];
+    if (!st) return;
+    const existing = provBldgs[kind];
+    const atFull = existing && existing.hp >= existing.max_hp;
+    const inQueue = queued.has(kind);
+    const missingTech = st.required_tech && !techs.has(st.required_tech);
+    const missingCoast = kind === 'Port' && !prov.coastal;
+    const btn = document.createElement('button');
+    btn.className = 'bldg-btn';
+    btn.disabled = Boolean(atFull || inQueue || missingTech || missingCoast);
+    let sub = `$${st.cost.money} M${st.cost.metal} P${st.cost.oil} · ${st.build_ticks}t`;
+    let req = '';
+    if (missingTech) req = `${t('reqLabel')}: ${techName(state?.config?.techs?.[st.required_tech] || { id: st.required_tech, name: st.required_tech })}`;
+    else if (missingCoast) req = t('reqCoast');
+    else if (inQueue) req = t('buildingInProgress');
+    else if (atFull) req = t('installed');
+    else if (existing && existing.hp < existing.max_hp) req = t('repairBldg');
+    btn.innerHTML = `<span class="b-name">${bldgLabel(kind)}</span><span class="b-meta">${sub}</span>${req ? `<span class="b-req">${req}</span>` : ''}`;
+    btn.onclick = () => send({ type: 'Construct', province: selProv, kind });
+    grid.appendChild(btn);
+  });
+}
+
+function renderIntel() {
+  const mePl = state?.players?.[me()];
+  const stab = mePl?.stability ?? 100;
+  const stEl = $('myStability');
+  stEl.textContent = `${t('stabShort')} ${stab}%`;
+  stEl.className = 'pill ' + (stab >= 70 ? 'ally' : stab >= 40 ? 'prop' : 'war');
+
+  const prov = selProv != null ? state?.provinces?.[selProv] : null;
+  const foreignLand = Boolean(prov && !prov.is_sea && prov.owner !== me());
+  const spyCost = state?.config?.spy_cost;
+  const spyTip = spyCost ? ` ($${spyCost.money} P${spyCost.oil})` : '';
+  $('btnSpyIntel').disabled = !foreignLand;
+  $('btnSpyIntel').title = `${t('btnSpyIntel')}${spyTip}`;
+  $('btnSpySabotage').disabled = !foreignLand;
+  $('btnSpySabotage').title = `${t('btnSpySabotage')}${spyTip}`;
+
+  const techs = myResearchedSet();
+  const canLaunchMissile = Boolean(
+    prov && !prov.is_sea && prov.owner === me() && techs.has('tactical_missiles') &&
+    ((prov.buildings?.Factory?.hp > 0) || (prov.buildings?.Airbase?.hp > 0))
+  );
+  $('btnMissileMode').disabled = !canLaunchMissile && orderMode !== 'missile';
+  $('btnMissileMode').classList.toggle('active-mode', orderMode === 'missile');
+  $('btnMissileMode').title = techs.has('tactical_missiles')
+    ? t('btnMissile')
+    : `${t('reqLabel')}: ${techName(state?.config?.techs?.tactical_missiles || { id: 'tactical_missiles', name: 'Mísseis Táticos Guiados' })}`;
+
+  const reports = mePl?.intel_reports || [];
+  // E3/U1: Alerta visual imediato + envia novos relatórios para a Central de Eventos unificada
+  reports.forEach(r => {
+    const key = `${r.tick}|${r.category}|${r.province}|${r.detail}`;
+    if (!seenIntelKeys.has(key)) {
+      seenIntelKeys.add(key);
+      const isAtk = r.category === 'Alerta de Ataque';
+      pushEvent({
+        kind: isAtk ? 'attack' : 'intel',
+        tick: r.tick,
+        category: isAtk ? t('attackAlertTitle') : r.category,
+        text: r.detail,
+        province: r.province,
+      });
+    }
+  });
+
+  const latestAlert = reports.slice().reverse().find(r => r.category === 'Alerta de Ataque');
+  if (latestAlert && latestAlert.tick > lastAttackAlertTick) {
+    lastAttackAlertTick = latestAlert.tick;
+    const toast = $('attackToast');
+    toast.textContent = `⚠ ${t('attackAlertTitle')} (T:${latestAlert.tick}): ${latestAlert.detail}`;
+    toast.style.display = 'block';
+    if (attackToastTimer) clearTimeout(attackToastTimer);
+    attackToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 6500);
+    if (browserAlertsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try { new Notification(`${t('brandTitle')} — ${t('attackAlertTitle')}`, { body: latestAlert.detail }); } catch {}
+    }
+  }
+}
+
+function renderVpBoard() {
+  if (!state) return;
+  const myId = me();
+  const goal = state.victory_points_goal || 1;
+  const myVp = state.players?.[myId]?.victory_points ?? 0;
+  const vpEl = $('myVpBadge');
+  vpEl.textContent = `VP ${myVp}/${goal}`;
+  vpEl.title = `VP: ${myVp} / ${goal}`;
+
+  const ranked = Object.values(state.players || {})
+    .slice()
+    .sort((a, b) => (b.victory_points || 0) - (a.victory_points || 0) || a.id - b.id);
+  const top = ranked.slice(0, 5);
+  if (myId != null && !top.some(p => p.id === myId) && state.players[myId]) {
+    top.push(state.players[myId]);
+  }
+  const sig = JSON.stringify([goal, myId, top.map(p => [p.id, p.victory_points || 0])]);
+  if (sig === lastVpSig) return;
+  lastVpSig = sig;
+
+  const board = $('vpBoard');
+  board.replaceChildren();
+  top.forEach(p => {
+    const rankPos = ranked.findIndex(x => x.id === p.id) + 1;
+    const row = document.createElement('div');
+    row.className = 'vp-row' + (p.id === myId ? ' me' : '');
+    const fac = factionOf(p.id);
+    const vp = p.victory_points || 0;
+    const pct = Math.min(100, Math.round((vp / Math.max(1, goal)) * 100));
+    row.innerHTML = `<span class="row"><span class="mono muted" style="min-width:16px">#${rankPos}</span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:${fac ? fac.color : '#64748b'}"></span><span>${p.name}</span></span><span class="mono" style="color:#e2e8f0">${vp}/${goal} <span class="muted">(${pct}%)</span></span>`;
+    board.appendChild(row);
+  });
+}
+
+function renderResearch() {
+  const mePl = state?.players?.[me()];
+  const researched = new Set(mePl?.researched_techs || []);
+  const active = mePl?.active_research || null;
+  const pill = $('topResearchPill');
+  if (pill) {
+    if (active) {
+      const td = state?.config?.techs?.[active.tech_id];
+      const tn = techName(td || { id: active.tech_id, name: active.tech_id });
+      pill.textContent = `${t('tabResearch')}: ${active.ticks_left}t`;
+      pill.classList.add('active-mode');
+      pill.title = `${t('researching')}: ${tn} (${active.ticks_left}t)`;
+    } else {
+      pill.textContent = `${t('tabResearch')} (${researched.size})`;
+      pill.classList.remove('active-mode');
+      pill.title = t('hdrResearch');
+    }
+  }
+
+  const sig = JSON.stringify([currentLang, Array.from(researched).sort(), active, matchTickMs]);
+  if (sig === lastTechSig) return;
+  lastTechSig = sig;
+
+  const statusEl = $('researchStatus');
+  if (active) {
+    const td = state?.config?.techs?.[active.tech_id];
+    const tn = techName(td || { id: active.tech_id, name: active.tech_id });
+    statusEl.textContent = t('researchInProgress', { name: tn, t: active.ticks_left, eta: formatEta(active.ticks_left) });
+  } else {
+    statusEl.textContent = t('researchSummary', { done: researched.size, total: Object.keys(state?.config?.techs || {}).length });
+  }
+
+  const listEl = $('techList');
+  listEl.replaceChildren();
+  const techs = Object.values(state?.config?.techs || {}).sort((a, b) => (a.prerequisites.length - b.prerequisites.length) || a.id.localeCompare(b.id));
+  techs.forEach(tech => {
+    const isDone = researched.has(tech.id);
+    const isActive = active && active.tech_id === tech.id;
+    const missingPre = (tech.prerequisites || []).filter(p => !researched.has(p));
+    const card = document.createElement('div');
+    card.className = 'tech-card' + (isDone ? ' done' : isActive ? ' active' : '');
+
+    let badge = '';
+    if (isDone) badge = `<span class="pill ally">${t('done')}</span>`;
+    else if (isActive) badge = `<span class="pill speed">${active.ticks_left}t</span>`;
+    else if (missingPre.length) badge = `<span class="pill prop">${t('locked')}</span>`;
+
+    const preTxt = (tech.prerequisites || []).length
+      ? `${t('prereq')}: ${tech.prerequisites.map(p => techName(state?.config?.techs?.[p] || { id: p, name: p })).join(', ')}`
+      : t('noPrereq');
+
+    card.innerHTML = `<div class="t-title"><span>${techName(tech)}</span>${badge}</div>` +
+      `<div class="t-desc">${techDesc(tech)}</div>` +
+      `<div class="t-meta">$${tech.cost.money} M${tech.cost.metal} P${tech.cost.oil} · ${tech.research_ticks}t (${formatEta(tech.research_ticks)})</div>` +
+      `<div class="t-desc">${preTxt}</div>`;
+
+    if (isActive) {
+      const pct = Math.max(0, Math.min(100, Math.round(((active.ticks_total - active.ticks_left) / Math.max(1, active.ticks_total)) * 100)));
+      const bar = document.createElement('div');
+      bar.className = 'tech-prog';
+      bar.innerHTML = `<div class="tech-prog-fill" style="width:${pct}%"></div>`;
+      card.appendChild(bar);
+    } else if (!isDone) {
+      const b = document.createElement('button');
+      b.className = 'primary sm';
+      b.textContent = t('btnResearch');
+      b.disabled = Boolean(active || missingPre.length);
+      b.onclick = () => send({ type: 'StartResearch', tech_id: tech.id });
+      card.appendChild(b);
+    }
+    listEl.appendChild(card);
   });
 }
 
@@ -1345,7 +3097,7 @@ function getArmyPosition(army, now) {
   const total = Math.max(1, mv.ticks_total || mv.ticks_left || 1);
   const left = Math.max(0, mv.ticks_left || 0);
   const elapsedTicks = Math.max(0, total - left);
-  const subTick = Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
+  const subTick = army.paused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
   const frac = Math.max(0, Math.min(1, (elapsedTicks + subTick) / total));
   return [from[0] + (to[0] - from[0]) * frac, from[1] + (to[1] - from[1]) * frac];
 }
@@ -1367,7 +3119,7 @@ function updateRoutesAndPositions(now) {
     if (!mv || !mv.path || !mv.path.length) continue;
     const pos = getArmyPosition(army, now);
     if (!pos) continue;
-    anyMoving = true;
+    if (!army.paused) anyMoving = true;
 
     const m = armyMarkers.get(army.id);
     if (m) m.marker.setLngLat(pos);
@@ -1380,7 +3132,9 @@ function updateRoutesAndPositions(now) {
     if (coords.length >= 2) {
       const isSelected = army.id === selArmy;
       let color = '#38bdf8';
-      if (mv.retreating) color = '#f59e0b';
+      if (army.paused) color = '#94a3b8';
+      else if (mv.retreating) color = '#f59e0b';
+      else if (army.attack_target != null) color = '#f97316';
       else if (isSelected) color = '#fbbf24';
       else if (army.owner === me()) color = '#38bdf8';
       else if (isAlliedOrSelf(army.owner)) color = '#4ade80';
@@ -1396,6 +3150,73 @@ function updateRoutesAndPositions(now) {
         properties: { armyId: army.id, color, selected: isSelected },
         geometry: { type: 'Point', coordinates: coords[coords.length - 1] },
       });
+    }
+  }
+
+  // Linhas de bombardeio naval ativo (J7)
+  for (const army of armies) {
+    if (army.bombard_target == null) continue;
+    const fromC = centroids[army.location];
+    const toC = centroids[army.bombard_target];
+    if (!fromC || !toC) continue;
+    features.push({
+      type: 'Feature',
+      properties: { armyId: army.id, color: '#fb923c', selected: army.id === selArmy },
+      geometry: { type: 'LineString', coordinates: [fromC, toC] },
+    });
+    features.push({
+      type: 'Feature',
+      properties: { armyId: army.id, color: '#fb923c', selected: true },
+      geometry: { type: 'Point', coordinates: toC },
+    });
+  }
+
+  // Trajetórias de mísseis táticos em voo (J8)
+  for (const ms of (state.missiles || [])) {
+    const fromC = centroids[ms.from];
+    const toC = centroids[ms.target];
+    if (!fromC || !toC) continue;
+    anyMoving = true;
+    const total = Math.max(1, ms.ticks_total || ms.ticks_left || 1);
+    const elapsed = Math.max(0, total - (ms.ticks_left || 0));
+    const subTick = Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
+    const frac = Math.max(0, Math.min(1, (elapsed + subTick) / total));
+    const curPos = [fromC[0] + (toC[0] - fromC[0]) * frac, fromC[1] + (toC[1] - fromC[1]) * frac];
+    features.push({
+      type: 'Feature',
+      properties: { color: '#ef4444', selected: true },
+      geometry: { type: 'LineString', coordinates: [curPos, toC] },
+    });
+    features.push({
+      type: 'Feature',
+      properties: { color: '#fca5a5', selected: true },
+      geometry: { type: 'Point', coordinates: curPos },
+    });
+  }
+
+  // Pré-visualização de rota multi-waypoints sendo planejada (J4)
+  if (orderMode === 'route' && selArmy != null && routeWaypoints.length > 0 && state.armies?.[selArmy]) {
+    const startPos = getArmyPosition(state.armies[selArmy], now);
+    if (startPos) {
+      const coords = [startPos];
+      for (const wp of routeWaypoints) {
+        const c = centroids[wp];
+        if (c) {
+          coords.push(c);
+          features.push({
+            type: 'Feature',
+            properties: { armyId: selArmy, color: '#c084fc', selected: true },
+            geometry: { type: 'Point', coordinates: c },
+          });
+        }
+      }
+      if (coords.length >= 2) {
+        features.push({
+          type: 'Feature',
+          properties: { armyId: selArmy, color: '#c084fc', selected: true },
+          geometry: { type: 'LineString', coordinates: coords },
+        });
+      }
     }
   }
 
@@ -1540,10 +3361,30 @@ function renderArmies() {
       m.stateEl.style.display = 'flex';
       m.stateEl.className = 'army-state warn';
       m.stateEl.textContent = '!';
+    } else if (army.paused) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state pause';
+      m.stateEl.textContent = '⏸';
+    } else if (army.air_mission) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state air';
+      m.stateEl.textContent = '✈';
+    } else if (army.bombard_target != null) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state bombard';
+      m.stateEl.textContent = '⚓';
+    } else if (army.stance === 'Fortified' && !moving) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state fort';
+      m.stateEl.textContent = '🛡';
     } else if (retreating) {
       m.stateEl.style.display = 'flex';
       m.stateEl.className = 'army-state retreat';
       m.stateEl.textContent = '↩';
+    } else if (moving && army.attack_target != null) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state assault';
+      m.stateEl.textContent = '⚡';
     } else if (moving) {
       m.stateEl.style.display = 'flex';
       m.stateEl.className = 'army-state move';
@@ -1555,7 +3396,7 @@ function renderArmies() {
     const etaTicks = moving ? estimateArmyEtaTicks(army) : 0;
     if (moving) {
       m.etaEl.style.display = 'block';
-      m.etaEl.textContent = `${etaTicks}t · ${formatEta(etaTicks)}`;
+      m.etaEl.textContent = army.paused ? `PAUSA (${etaTicks}t)` : `${etaTicks}t · ${formatEta(etaTicks)}`;
     } else {
       m.etaEl.style.display = 'none';
     }
@@ -1565,10 +3406,10 @@ function renderArmies() {
     m.hpFill.style.background = pct > 55 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444';
     const ownerName = state.players[army.owner]?.name || `J${army.owner}`;
     const destName = moving ? (state.provinces[army.movement.path[army.movement.path.length - 1]]?.name || '') : '';
-    m.wrap.title = `Exército #${army.id} (${ownerName}) · ${units.length} unid. (${UNIT_LABELS[primary.kind]}) · HP ${pct}%` +
-      (moving ? ` · Destino: ${destName} (ETA ${etaTicks}t / ${formatEta(etaTicks)})` : '') +
-      (inCombat ? ' · EM COMBATE' : '') +
-      (unsupplied ? ' · SEM SUPRIMENTO' : '');
+    m.wrap.title = `${t('armyWord')} #${army.id} (${ownerName}) · ${units.length} ${t('unitsShort')} (${unitLabel(primary.kind)}) · HP ${pct}%` +
+      (moving ? ` · → ${destName} (ETA ${etaTicks}t / ${formatEta(etaTicks)})` : '') +
+      (inCombat ? ` · ${t('inCombat')}` : '') +
+      (unsupplied ? ` · ${t('noSupplyCap')}` : '');
   }
 
   for (const [aid, m] of armyMarkers) {
@@ -1589,14 +3430,17 @@ function onArmyClick(armyId) {
     if (selArmy != null) { onProvince(army.location); return; }
     selProv = army.location;
     selCountryIso = provMeta[army.location]?.country || null;
+    if (!isMobileViewport()) setActiveTab('province', false);
     render();
     return;
   }
   selArmy = army.id;
   selProv = army.location;
   selCountryIso = provMeta[army.location]?.country || null;
-  retreatMode = false;
+  orderMode = 'move';
+  routeWaypoints = [];
   checkedUnits.clear();
+  if (!isMobileViewport()) setActiveTab('army', false);
   render();
 }
 
@@ -1604,12 +3448,17 @@ function renderDiplomacy() {
   const box = $('diplomacy');
   box.replaceChildren();
   const myId = me();
-  const others = Object.values(state.players).filter(p => p.id !== myId);
-  if (!others.length) { box.textContent = 'Sem outros jogadores.'; return; }
+  const query = ($('dipSearch')?.value || '').trim().toLowerCase();
+  const others = Object.values(state.players).filter(p => p.id !== myId && (!query || p.name.toLowerCase().includes(query)));
+  if (!others.length) { box.textContent = query ? t('noMatchingNation') : t('noOtherPlayers'); return; }
 
   const isAllied = id => state.alliances.some(([a, b]) => (a === myId && b === id) || (b === myId && a === id));
   const incoming = id => state.alliance_proposals.some(([a, b]) => a === id && b === myId);
   const outgoing = id => state.alliance_proposals.some(([a, b]) => a === myId && b === id);
+
+  // Ordena aliados e propostas no topo, seguidos pelas maiores potências em Pontos de Vitória.
+  const rankDip = p => (isAllied(p.id) ? 0 : (incoming(p.id) || outgoing(p.id)) ? 1 : 2);
+  others.sort((a, b) => rankDip(a) - rankDip(b) || (b.victory_points || 0) - (a.victory_points || 0) || a.id - b.id);
 
   others.forEach(p => {
     const row = document.createElement('div');
@@ -1621,9 +3470,9 @@ function renderDiplomacy() {
     const nameEl = document.createElement('span');
     nameEl.textContent = p.name;
     const pill = document.createElement('span');
-    if (isAllied(p.id)) { pill.className = 'pill ally'; pill.textContent = 'Aliado'; }
-    else if (incoming(p.id) || outgoing(p.id)) { pill.className = 'pill prop'; pill.textContent = 'Proposta'; }
-    else { pill.className = 'pill war'; pill.textContent = 'Guerra'; }
+    if (isAllied(p.id)) { pill.className = 'pill ally'; pill.textContent = t('ally'); }
+    else if (incoming(p.id) || outgoing(p.id)) { pill.className = 'pill prop'; pill.textContent = t('proposal'); }
+    else { pill.className = 'pill war'; pill.textContent = t('war'); }
     left.appendChild(nameEl);
     left.appendChild(pill);
     row.appendChild(left);
@@ -1632,22 +3481,22 @@ function renderDiplomacy() {
     actions.className = 'row';
     if (isAllied(p.id)) {
       const b = document.createElement('button');
-      b.className = 'danger sm'; b.textContent = 'Romper';
+      b.className = 'danger sm'; b.textContent = t('btnBreak');
       b.onclick = () => send({ type: 'BreakAlliance', target: p.id });
       actions.appendChild(b);
     } else if (incoming(p.id)) {
       const b = document.createElement('button');
-      b.className = 'primary sm'; b.textContent = 'Aceitar';
+      b.className = 'primary sm'; b.textContent = t('btnAccept');
       b.onclick = () => send({ type: 'AcceptAlliance', from: p.id });
       actions.appendChild(b);
     } else if (outgoing(p.id)) {
       const b = document.createElement('button');
-      b.className = 'sm'; b.textContent = 'Cancelar';
+      b.className = 'sm'; b.textContent = t('btnCancel');
       b.onclick = () => send({ type: 'BreakAlliance', target: p.id });
       actions.appendChild(b);
     } else {
       const b = document.createElement('button');
-      b.className = 'sm'; b.textContent = 'Propor Aliança';
+      b.className = 'sm'; b.textContent = t('btnPropose');
       b.onclick = () => send({ type: 'ProposeAlliance', target: p.id });
       actions.appendChild(b);
     }
@@ -1667,15 +3516,51 @@ function updateArmyActionButtons() {
 
   // Dividir Exército: exército selecionado próprio, com 0 < marcadas nele < total do exército
   const curArmy = selArmy != null ? state?.armies?.[selArmy] : null;
+  const isOwnArmy = Boolean(curArmy && curArmy.owner === me());
+  const isMoving = Boolean(isOwnArmy && curArmy.movement && curArmy.movement.path && curArmy.movement.path.length);
   let canSplit = false;
-  if (curArmy && curArmy.owner === me() && curArmy.units.length >= 2) {
+  if (isOwnArmy && curArmy.units.length >= 2) {
     const inArmy = curArmy.units.filter(uid => checkedUnits.has(uid));
     canSplit = inArmy.length > 0 && inArmy.length < curArmy.units.length;
   }
   $('btnSplitArmy').disabled = !canSplit;
 
-  $('btnRetreat').disabled = !(curArmy && curArmy.owner === me());
-  $('btnRetreat').classList.toggle('active-mode', retreatMode);
+  $('btnRouteMode').disabled = !isOwnArmy;
+  $('btnRouteMode').classList.toggle('active-mode', orderMode === 'route');
+  $('btnRouteMode').textContent = orderMode === 'route' ? `${t('btnRoute')} (${routeWaypoints.length})` : t('btnRoute');
+  $('btnSendRoute').style.display = orderMode === 'route' && routeWaypoints.length > 0 ? 'inline-block' : 'none';
+
+  $('btnAttackMode').disabled = !isOwnArmy;
+  $('btnAttackMode').classList.toggle('active-mode', orderMode === 'attack');
+
+  $('btnFortify').disabled = !isOwnArmy;
+  $('btnFortify').classList.toggle('active-mode', Boolean(isOwnArmy && curArmy.stance === 'Fortified' && !isMoving));
+
+  $('btnPauseArmy').disabled = !isMoving;
+  $('btnPauseArmy').textContent = curArmy?.paused ? t('btnResume') : t('btnPause');
+  $('btnPauseArmy').classList.toggle('active-mode', Boolean(curArmy?.paused));
+
+  $('btnCancelMove').disabled = !isMoving;
+
+  $('btnRetreat').disabled = !isOwnArmy;
+  $('btnRetreat').classList.toggle('active-mode', orderMode === 'retreat');
+
+  // J7: Missões Aéreas (exército puramente de Aviação em Base Aérea) e Bombardeio Naval (Marinha em zona marítima)
+  const armyUnits = isOwnArmy ? (curArmy.units || []).map(uid => state.units[uid]).filter(Boolean) : [];
+  const armyLocProv = isOwnArmy ? state?.provinces?.[curArmy.location] : null;
+  const canAirMission = Boolean(
+    isOwnArmy && armyUnits.length > 0 && armyUnits.every(u => u.kind === 'Aircraft') &&
+    armyLocProv?.buildings?.Airbase?.hp > 0
+  );
+  const canNavalBombard = Boolean(
+    isOwnArmy && armyUnits.some(u => u.kind === 'Navy') && armyLocProv?.is_sea
+  );
+  $('btnAirStrike').disabled = !canAirMission;
+  $('btnAirStrike').classList.toggle('active-mode', orderMode === 'air_strike');
+  $('btnAirRecon').disabled = !canAirMission;
+  $('btnAirRecon').classList.toggle('active-mode', orderMode === 'air_recon');
+  $('btnNavalBombard').disabled = !canNavalBombard;
+  $('btnNavalBombard').classList.toggle('active-mode', orderMode === 'naval_bombard');
 }
 
 function renderRoster() {
@@ -1685,6 +3570,7 @@ function renderRoster() {
     .filter(a => a.location === selProv || a.id === selArmy)
     .sort((a, b) => a.id - b.id);
   const sig = JSON.stringify([
+    currentLang,
     selProv,
     selArmy,
     Array.from(checkedUnits).sort((a, b) => a - b),
@@ -1692,6 +3578,9 @@ function renderRoster() {
       a.id,
       a.location,
       a.supplied,
+      a.stance,
+      a.paused,
+      a.attack_target,
       a.movement ? [a.movement.ticks_left, a.movement.path[a.movement.path.length - 1], a.movement.retreating] : null,
       (a.units || []).map(uid => [uid, state.units[uid]?.hp]),
     ]),
@@ -1724,16 +3613,21 @@ function renderRoster() {
     const destName = moving
       ? (state.provinces[army.movement.path[army.movement.path.length - 1]]?.name || '?')
       : '';
-    const statusTxt = moving
-      ? `${army.movement.retreating ? 'Recuando' : '→ ' + destName} (${etaTicks}t · ${formatEta(etaTicks)})`
-      : `${units.length} unid.`;
-    hdr.innerHTML = `<span class="row"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${fac.color}"></span><span>Exército #${army.id}</span></span><span class="mono muted">${statusTxt}</span>`;
+    let statusTxt = `${units.length} ${t('unitsShort')}`;
+    if (moving) {
+      const verb = army.paused ? `${t('paused')} → ` : army.movement.retreating ? `${t('retreating')} → ` : army.attack_target != null ? `${t('assault')} → ` : '→ ';
+      statusTxt = `${verb}${destName} (${etaTicks}t · ${formatEta(etaTicks)})`;
+    } else if (army.stance === 'Fortified') {
+      statusTxt = `${t('fortified')} · ${units.length} ${t('unitsShort')}`;
+    }
+    hdr.innerHTML = `<span class="row"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${fac.color}"></span><span>${t('armyWord')} #${army.id}</span></span><span class="mono muted">${statusTxt}</span>`;
     hdr.onclick = () => {
       if (isOwn) {
         selArmy = army.id;
         selProv = army.location;
         selCountryIso = provMeta[army.location]?.country || null;
-        retreatMode = false;
+        orderMode = 'move';
+        routeWaypoints = [];
         render();
       }
     };
@@ -1763,7 +3657,7 @@ function renderRoster() {
       sym.style.color = fac.light;
       sym.innerHTML = UNIT_SYMBOLS[u.kind] || '';
       const lbl = document.createElement('span');
-      lbl.textContent = `#${u.id} ${UNIT_LABELS[u.kind]}`;
+      lbl.textContent = `#${u.id} ${unitLabel(u.kind)}`;
       left.appendChild(sym);
       left.appendChild(lbl);
 
@@ -1795,20 +3689,15 @@ function render() {
   $('tick').textContent = 'T:' + state.tick;
   const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
   $('speedBadge').textContent = `${spd}x`;
-  $('speedBadge').title = `Velocidade da partida (${matchTickMs} ms/tick)`;
+  $('speedBadge').title = `${spd}x (${matchTickMs} ms/tick)`;
 
-  const myPlayer = state.players[me()];
-  $('myFaction').textContent = myPlayer ? myPlayer.name : '---';
-  if (myPlayer && myPlayer.resources) {
-    $('rMoney').textContent = myPlayer.resources.money;
-    $('rMetal').textContent = myPlayer.resources.metal;
-    $('rOil').textContent = myPlayer.resources.oil;
-  }
+  renderTopResourceBar();
+  updateOnboarding();
 
   const banner = $('victoryBanner');
   if (state.finished) {
-    const wName = state.winner && state.players[state.winner] ? state.players[state.winner].name : 'Empate';
-    banner.textContent = `Vitória Estratégica: ${wName}`;
+    const wName = state.winner && state.players[state.winner] ? state.players[state.winner].name : t('draw');
+    banner.textContent = t('victoryBanner', { w: wName });
     banner.style.display = 'block';
   } else {
     banner.style.display = 'none';
@@ -1816,11 +3705,20 @@ function render() {
 
   if (selArmy != null && !state.armies?.[selArmy]) {
     selArmy = null;
-    retreatMode = false;
+    orderMode = 'move';
+    routeWaypoints = [];
   }
 
   if (mapReady) {
     Object.values(state.provinces).forEach(pr => {
+      if (pr.is_sea) {
+        const skey = `sea|${pr.visible}`;
+        if (appliedVisual.get(pr.id) !== skey) {
+          map.setFeatureState({ source: 'sea', id: pr.id }, { visible: pr.visible });
+          appliedVisual.set(pr.id, skey);
+        }
+        return;
+      }
       const fac = factionOf(pr.owner);
       const c = fac ? fac.color : '#000000';
       const ownerOpacity = fac ? (pr.visible ? 0.34 : 0.22) : 0.0;
@@ -1831,48 +3729,130 @@ function render() {
         appliedVisual.set(pr.id, key);
       }
     });
-    map.setFilter('prov-sel', ['==', ['get', 'id'], selProv == null ? -1 : selProv]);
-    map.setFilter('country-sel', ['==', ['get', 'iso'], selCountryIso || '']);
+    const selIsSea = selProv != null && Boolean(state.provinces[selProv]?.is_sea);
+    map.setFilter('prov-sel', ['==', ['get', 'id'], !selIsSea && selProv != null ? selProv : -1]);
+    map.setFilter('sea-sel', ['==', ['get', 'id'], selIsSea ? selProv : -1]);
+    map.setFilter('country-sel', ['==', ['get', 'iso'], selIsSea ? '' : (selCountryIso || '')]);
     renderArmies();
   }
 
+  let provSummary = t('selProvHint');
   const parts = [];
   if (selProv != null && state.provinces[selProv]) {
     const p = state.provinces[selProv];
-    const own = p.owner && state.players[p.owner] ? state.players[p.owner].name : 'Neutro';
-    const ti = TERRAIN_INFO[p.terrain || 'Plains'] || TERRAIN_INFO.Plains;
-    parts.push(`${p.name} (${own}) · ${ti.label} (Def ${ti.def}, Mov ${ti.mov})`);
+    if (p.is_sea) {
+      provSummary = `${p.name} (${t('seaZone')})`;
+    } else {
+      const own = p.owner && state.players[p.owner] ? state.players[p.owner].name : t('neutral');
+      const ti = TERRAIN_INFO[p.terrain || 'Plains'] || TERRAIN_INFO.Plains;
+      const mStr = p.morale != null ? ` · ${t('morale')} ${p.morale}%` : '';
+      const occStr = p.occupation_ticks > 0 ? ` · ${t('occupation')} ${p.occupation_ticks}t` : '';
+      const vpStr = p.victory_points ? (p.is_key_province ? ` · ★ ${t('keyProv')} (${p.victory_points} VP)` : ` · ${p.victory_points} VP`) : '';
+      const incStr = p.income ? ` · +$${p.income.money} M${p.income.metal} P${p.income.oil}` : '';
+      provSummary = `${p.name} (${own}) · ${terrainLabel(p.terrain || 'Plains')} (${t('defShort')} ${ti.def}, ${t('movShort')} ${ti.mov})${mStr}${occStr}${vpStr}${incStr}`;
+    }
+    parts.push(provSummary);
   }
+  if ($('selProvSummary')) $('selProvSummary').textContent = provSummary;
+
   if (selArmy != null && state.armies?.[selArmy]) {
     const a = state.armies[selArmy];
-    const sup = a.supplied ? 'Suprido' : 'Sem suprimento';
+    const sup = a.supplied ? t('supplied') : t('unsupplied');
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
-    if (moving) {
+    if (a.air_mission) {
+      const mKind = a.air_mission.kind === 'Strike' ? t('airStrikeLbl') : t('airReconLbl');
+      const phase = a.air_mission.returning ? t('returningBase') : t('headingTo', { p: state.provinces[a.air_mission.target]?.name || '?' });
+      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${mKind}: ${phase}`);
+    } else if (a.bombard_target != null) {
+      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${t('bombarding', { p: state.provinces[a.bombard_target]?.name || '?' })}`);
+    } else if (moving) {
       const eta = estimateArmyEtaTicks(a);
       const dest = state.provinces[a.movement.path[a.movement.path.length - 1]]?.name || '?';
-      parts.push(`Exército #${a.id} (${a.units.length} unid.) · ${sup} · Em marcha para ${dest} — ETA ${eta}t (${formatEta(eta)})`);
+      const tag = a.paused ? t('paused') : a.attack_target != null ? t('assault') : t('marching');
+      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${sup} · ${tag} ${t('toWord')} ${dest} — ETA ${eta}t (${formatEta(eta)})`);
+    } else if (a.stance === 'Fortified') {
+      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${sup} · ${t('fortified')} (+${state.config?.fortify_defense_bonus ?? 3} ${t('defShort')})`);
     } else {
-      parts.push(`Exército #${a.id} (${a.units.length} unid.) · ${sup}`);
+      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${sup}`);
     }
-    parts.push(retreatMode ? 'Clique em uma província vizinha segura para recuar.' : 'Clique em uma província de destino para mover.');
+    if (orderMode === 'retreat') parts.push(t('clickRetreatHint'));
+    else if (orderMode === 'attack') parts.push(t('clickAttackHint'));
+    else if (orderMode === 'air_strike') parts.push(t('clickAirStrikeHint'));
+    else if (orderMode === 'air_recon') parts.push(t('clickAirReconHint'));
+    else if (orderMode === 'naval_bombard') parts.push(t('clickBombardHint'));
+    else if (orderMode === 'route') {
+      const wNames = routeWaypoints.map(pid => state.provinces[pid]?.name || pid).join(' → ');
+      parts.push(routeWaypoints.length ? t('routeConfirmHint', { w: wNames }) : t('clickRouteHint'));
+    } else {
+      parts.push(t('clickMoveHint'));
+    }
+  } else if (orderMode === 'missile' && missileFromProv != null) {
+    parts.push(t('clickMissileHint', { p: state.provinces[missileFromProv]?.name || missileFromProv }));
   }
-  $('sel').textContent = parts.length ? parts.join(' — ') : 'Selecione uma província ou um exército seu.';
+  $('sel').textContent = parts.length ? parts.join(' — ') : t('selArmyHint');
   renderRoster();
+  renderBuildings();
+  renderProductionButtons();
+  renderResearch();
+  renderIntel();
+  renderVpBoard();
 
-  $('queue').textContent = state.production.length
-    ? state.production.map(o => `${UNIT_LABELS[o.kind] || o.kind} em ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`).join('\n')
-    : 'vazia';
+  const qLines = [];
+  (state.production || []).forEach(o => {
+    qLines.push(`[${t('qUnit')}] ${unitLabel(o.kind)} · ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`);
+  });
+  (state.constructions || []).forEach(c => {
+    qLines.push(`[${t('qBuilding')}] ${bldgLabel(c.kind)} · ${state.provinces[c.province]?.name || c.province} (${c.ticks_left}t · ${formatEta(c.ticks_left)})`);
+  });
+  (state.missiles || []).forEach(ms => {
+    qLines.push(`[${t('qMissile')} #${ms.id}] → ${state.provinces[ms.target]?.name || ms.target} (${ms.ticks_left}t)`);
+  });
+  $('queue').textContent = qLines.length ? qLines.join('\n') : t('queueEmpty');
 
   renderDiplomacy();
 }
 
 function onProvince(id) {
+  if (orderMode === 'missile' && missileFromProv != null) {
+    send({ type: 'LaunchTacticalMissile', from_province: missileFromProv, target_province: id });
+    orderMode = 'move';
+    missileFromProv = null;
+    render();
+    return;
+  }
   if (selArmy != null && state?.armies?.[selArmy]) {
     const cur = state.armies[selArmy];
+    if (orderMode === 'route') {
+      if (routeWaypoints[routeWaypoints.length - 1] !== id) {
+        routeWaypoints.push(id);
+      }
+      render();
+      return;
+    }
+    if (orderMode === 'air_strike' || orderMode === 'air_recon') {
+      send({
+        type: 'LaunchAirMission',
+        army: selArmy,
+        target: id,
+        mission: orderMode === 'air_strike' ? 'Strike' : 'Recon',
+      });
+      orderMode = 'move';
+      render();
+      return;
+    }
+    if (orderMode === 'naval_bombard') {
+      send({ type: 'NavalBombard', army: selArmy, target: id });
+      orderMode = 'move';
+      render();
+      return;
+    }
     if (id !== cur.location) {
-      if (retreatMode) {
+      if (orderMode === 'retreat') {
         send({ type: 'RetreatArmy', army: selArmy, to: id });
-        retreatMode = false;
+        orderMode = 'move';
+      } else if (orderMode === 'attack') {
+        send({ type: 'AttackProvince', army: selArmy, target: id });
+        orderMode = 'move';
       } else {
         send({ type: 'MoveArmy', army: selArmy, to: id });
       }
@@ -1883,9 +3863,71 @@ function onProvince(id) {
     }
   }
   selProv = id;
-  selCountryIso = provMeta[id]?.country || null;
+  selCountryIso = provMeta[id]?.isSea ? null : (provMeta[id]?.country || null);
+  if (!isMobileViewport() && activeTab !== 'province' && activeTab !== 'army') setActiveTab('province', false);
   render();
 }
+
+// ---------- Abas, Drawer Mobile, Idioma, Onboarding e Filtros ----------
+document.querySelectorAll('#sideTabs .side-tab').forEach(btn => {
+  btn.onclick = () => setActiveTab(btn.dataset.tab, true);
+});
+document.querySelectorAll('#mobileNav .mob-nav-btn').forEach(btn => {
+  btn.onclick = () => {
+    const target = btn.dataset.mobTab;
+    if (target === 'map') closeMobileDrawer();
+    else setActiveTab(target, true);
+  };
+});
+$('btnCloseDrawer').onclick = closeMobileDrawer;
+$('topResearchPill').onclick = () => setActiveTab('research', true);
+$('btnLegendToggle').onclick = () => $('terrainLegend').classList.toggle('mob-open');
+$('langSelect').onchange = () => {
+  currentLang = $('langSelect').value === 'en' ? 'en' : 'pt-BR';
+  localStorage.setItem('gw_lang', currentLang);
+  applyStaticI18n();
+};
+$('dipSearch').oninput = () => { if (state) renderDiplomacy(); };
+document.querySelectorAll('#eventFilters .event-filter').forEach(btn => {
+  btn.onclick = () => {
+    eventFilter = btn.dataset.filter;
+    document.querySelectorAll('#eventFilters .event-filter').forEach(b => b.classList.toggle('active', b === btn));
+    renderEventsFeed();
+  };
+});
+$('btnDismissOnboard').onclick = () => {
+  onboardDismissed = true;
+  localStorage.setItem('gw_onboard_dismissed', '1');
+  updateOnboarding();
+};
+$('obStepProduce').onclick = () => {
+  if (!state) return;
+  const ownProv = Object.values(state.provinces || {}).find(p => p.owner === me() && p.buildings?.Barracks?.hp > 0)
+    || Object.values(state.provinces || {}).find(p => p.owner === me());
+  if (ownProv) {
+    selProv = ownProv.id;
+    selCountryIso = provMeta[ownProv.id]?.country || null;
+    if (mapReady && centroids[ownProv.id]) map.easeTo({ center: centroids[ownProv.id], zoom: Math.max(map.getZoom(), 3.2), duration: 400 });
+  }
+  setActiveTab('province', true);
+  render();
+};
+$('obStepMove').onclick = () => {
+  if (!state) return;
+  const ownArmy = Object.values(state.armies || {}).find(a => a.owner === me());
+  if (ownArmy) {
+    selArmy = ownArmy.id;
+    selProv = ownArmy.location;
+    selCountryIso = provMeta[ownArmy.location]?.country || null;
+    orderMode = 'move';
+    if (mapReady && centroids[ownArmy.location]) map.easeTo({ center: centroids[ownArmy.location], zoom: Math.max(map.getZoom(), 3.4), duration: 400 });
+  }
+  setActiveTab('army', true);
+  render();
+};
+$('obStepResearch').onclick = () => {
+  setActiveTab('research', true);
+};
 
 $('matchSelect').onchange = fillSlotSelect;
 $('btnJoin').onclick = joinSelectedMatch;
@@ -1896,17 +3938,41 @@ $('btnNewMatch').onclick = () => {
 $('btnCreateMatchConfirm').onclick = async () => {
   const name = $('newMatchName').value.trim();
   const speed = Number($('newMatchSpeed').value) || 1;
+  const scenario = $('newMatchScenario').value || 'south_america';
+  const fill_bots = $('newMatchFillBots').checked;
   try {
     const m = await api('/api/matches', {
       method: 'POST',
-      body: JSON.stringify({ name: name || null, speed }),
+      body: JSON.stringify({ name: name || null, speed, scenario, fill_bots }),
     });
     currentMatchId = m.id;
     closeModal('modalNewMatch');
     await refreshMatches();
-    logMsg(`Sala criada: ${m.name} (${m.speed}x)`);
+    logMsg(t('evRoomCreated', { name: m.name, spd: m.speed, n: m.players.length, bots: m.bots_count }));
   } catch (e) {
     $('newMatchMsg').textContent = e.message;
+  }
+};
+
+$('btnNotifyToggle').onclick = async () => {
+  if (typeof Notification === 'undefined') {
+    logMsg(t('evAlertsUnsupported'), true);
+    return;
+  }
+  if (!browserAlertsEnabled) {
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm === 'granted') {
+      browserAlertsEnabled = true;
+      $('btnNotifyToggle').textContent = t('alertsOn');
+      $('btnNotifyToggle').classList.add('active-mode');
+      logMsg(t('evAlertsEnabled'));
+    } else {
+      logMsg(t('evAlertsDenied'), true);
+    }
+  } else {
+    browserAlertsEnabled = false;
+    $('btnNotifyToggle').textContent = t('alertsOff');
+    $('btnNotifyToggle').classList.remove('active-mode');
   }
 };
 
@@ -1923,7 +3989,7 @@ $('btnFormArmy').onclick = () => {
   const ids = Array.from(checkedUnits)
     .filter(uid => state?.units?.[uid]?.owner === me())
     .sort((a, b) => a - b);
-  if (ids.length < 2) { logMsg('Marque pelo menos 2 unidades na mesma província.', true); return; }
+  if (ids.length < 2) { logMsg(t('evPick2Units'), true); return; }
   send({ type: 'FormArmy', units: ids });
   checkedUnits.clear();
   updateArmyActionButtons();
@@ -1934,7 +4000,7 @@ $('btnSplitArmy').onclick = () => {
   const army = state.armies[selArmy];
   const ids = army.units.filter(uid => checkedUnits.has(uid));
   if (!ids.length || ids.length >= army.units.length) {
-    logMsg('Marque um subconjunto das unidades do exército para dividir.', true);
+    logMsg(t('evSplitNeedSubset'), true);
     return;
   }
   send({ type: 'SplitArmy', army: selArmy, units: ids });
@@ -1942,17 +4008,97 @@ $('btnSplitArmy').onclick = () => {
   updateArmyActionButtons();
 };
 
-$('btnRetreat').onclick = () => { if (selArmy != null) { retreatMode = !retreatMode; render(); } };
+$('btnRouteMode').onclick = () => {
+  if (selArmy == null) return;
+  if (orderMode === 'route') { orderMode = 'move'; routeWaypoints = []; }
+  else { orderMode = 'route'; routeWaypoints = []; }
+  render();
+};
+$('btnSendRoute').onclick = () => {
+  if (selArmy == null || !routeWaypoints.length) return;
+  send({ type: 'MoveArmyRoute', army: selArmy, waypoints: routeWaypoints.slice() });
+  orderMode = 'move';
+  routeWaypoints = [];
+  render();
+};
+$('btnAttackMode').onclick = () => {
+  if (selArmy == null) return;
+  orderMode = orderMode === 'attack' ? 'move' : 'attack';
+  routeWaypoints = [];
+  render();
+};
+$('btnFortify').onclick = () => {
+  if (selArmy == null) return;
+  orderMode = 'move';
+  routeWaypoints = [];
+  send({ type: 'FortifyArmy', army: selArmy });
+};
+$('btnPauseArmy').onclick = () => {
+  if (selArmy == null || !state?.armies?.[selArmy]) return;
+  const paused = !state.armies[selArmy].paused;
+  send({ type: 'SetArmyPaused', army: selArmy, paused });
+};
+$('btnCancelMove').onclick = () => {
+  if (selArmy == null) return;
+  orderMode = 'move';
+  routeWaypoints = [];
+  send({ type: 'CancelArmyMove', army: selArmy });
+};
+$('btnRetreat').onclick = () => {
+  if (selArmy == null) return;
+  orderMode = orderMode === 'retreat' ? 'move' : 'retreat';
+  routeWaypoints = [];
+  render();
+};
+$('btnAirStrike').onclick = () => {
+  if (selArmy == null) return;
+  orderMode = orderMode === 'air_strike' ? 'move' : 'air_strike';
+  routeWaypoints = [];
+  render();
+};
+$('btnAirRecon').onclick = () => {
+  if (selArmy == null) return;
+  orderMode = orderMode === 'air_recon' ? 'move' : 'air_recon';
+  routeWaypoints = [];
+  render();
+};
+$('btnNavalBombard').onclick = () => {
+  if (selArmy == null) return;
+  orderMode = orderMode === 'naval_bombard' ? 'move' : 'naval_bombard';
+  routeWaypoints = [];
+  render();
+};
+$('btnSpyIntel').onclick = () => {
+  if (selProv == null) return;
+  send({ type: 'DeploySpy', target_province: selProv, mission: 'Intel' });
+};
+$('btnSpySabotage').onclick = () => {
+  if (selProv == null) return;
+  send({ type: 'DeploySpy', target_province: selProv, mission: 'Sabotage' });
+};
+$('btnMissileMode').onclick = () => {
+  if (orderMode === 'missile') {
+    orderMode = 'move';
+    missileFromProv = null;
+  } else if (selProv != null) {
+    selArmy = null;
+    orderMode = 'missile';
+    missileFromProv = selProv;
+  }
+  render();
+};
 $('btnClearSel').onclick = () => {
   selArmy = null;
   selProv = null;
   selCountryIso = null;
-  retreatMode = false;
+  orderMode = 'move';
+  missileFromProv = null;
+  routeWaypoints = [];
   checkedUnits.clear();
   render();
 };
 
-$('chatChan').onchange = () => { $('chatChanLabel').textContent = $('chatChan').value === 'allies' ? 'Aliados' : 'Global'; };
+$('chatChan').onchange = () => { $('chatChanLabel').textContent = $('chatChan').value === 'allies' ? t('chanAllies') : t('chanGlobal'); };
 $('chatForm').onsubmit = ev => {
   ev.preventDefault();
   const txt = $('chatInput').value.trim();
@@ -1998,12 +4144,12 @@ $('btnLogout').onclick = () => {
 $('btnRanking').onclick = async () => {
   openModal('modalRanking');
   const tbody = $('rankBody');
-  tbody.innerHTML = '<tr><td colspan="4" class="muted">Carregando...</td></tr>';
+  tbody.innerHTML = `<tr><td colspan="4" class="muted">${t('loading')}</td></tr>`;
   try {
     const list = await api('/api/ranking');
     tbody.replaceChildren();
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="4" class="muted">Nenhum comandante registrado ainda.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="4" class="muted">${t('noCommanders')}</td></tr>`;
       return;
     }
     list.forEach((p, idx) => {
@@ -2011,13 +4157,14 @@ $('btnRanking').onclick = async () => {
       tr.innerHTML = `<td>${idx + 1}</td><td>${p.username}</td><td class="mono">${p.rating}</td><td class="mono">${p.wins} / ${p.losses}</td>`;
       tbody.appendChild(tr);
     });
-  } catch (e) { tbody.innerHTML = `<tr><td colspan="4" class="muted">Erro: ${e.message}</td></tr>`; }
+  } catch (e) { tbody.innerHTML = `<tr><td colspan="4" class="muted">${e.message}</td></tr>`; }
 };
 
 window.addEventListener('keydown', ev => {
-  if (ev.key === 'Escape' && (selArmy != null || retreatMode)) {
+  if (ev.key === 'Escape' && (selArmy != null || orderMode !== 'move')) {
     selArmy = null;
-    retreatMode = false;
+    orderMode = 'move';
+    routeWaypoints = [];
     render();
   }
 });

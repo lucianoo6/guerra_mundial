@@ -1,4 +1,4 @@
-use crate::model::{Resources, Terrain, UnitKind};
+use crate::model::{BuildingKind, Resources, Terrain, UnitKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -55,7 +55,384 @@ fn default_terrains() -> BTreeMap<Terrain, TerrainStats> {
                 defense_bonus: 1,
             },
         ),
+        (
+            Terrain::Sea,
+            TerrainStats {
+                move_cost_percent: 100,
+                defense_bonus: 0,
+            },
+        ),
     ])
+}
+
+/// Estatísticas e balanceamento de uma construção de província (J5, orientado por dados).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildingStats {
+    pub cost: Resources,
+    pub build_ticks: u32,
+    pub max_hp: i32,
+    #[serde(default)]
+    pub defense_bonus: i32,
+    #[serde(default)]
+    pub income_bonus: Resources,
+    #[serde(default)]
+    pub vision_bonus: u8,
+    #[serde(default)]
+    pub is_supply_hub: bool,
+    #[serde(default)]
+    pub required_tech: Option<String>,
+}
+
+/// Efeito aplicado ao concluir uma tecnologia (J6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum TechEffect {
+    UnlockUnit { kind: UnitKind },
+    UnlockBuilding { kind: BuildingKind },
+    UnitAttackBonus { kind: UnitKind, percent: u32 },
+    UnitDefenseBonus { kind: UnitKind, bonus: i32 },
+    UnitSpeedBonus { kind: UnitKind, percent: u32 },
+    UnitVisionBonus { kind: UnitKind, bonus: u8 },
+}
+
+/// Definição de tecnologia na árvore de pesquisa (J6, orientada por dados em `data/techs.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TechDef {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub cost: Resources,
+    pub research_ticks: u32,
+    #[serde(default)]
+    pub prerequisites: Vec<String>,
+    #[serde(default)]
+    pub effects: Vec<TechEffect>,
+}
+
+/// Estrutura raiz do arquivo `data/techs.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TechTreeFile {
+    pub techs: Vec<TechDef>,
+}
+
+fn default_fortify_defense_bonus() -> i32 {
+    3
+}
+
+fn default_assault_attack_percent() -> u32 {
+    110
+}
+
+fn default_building_combat_damage() -> i32 {
+    15
+}
+
+fn default_air_mission_max_km() -> u32 {
+    2500
+}
+
+fn default_air_recon_duration_ticks() -> u32 {
+    15
+}
+
+fn default_naval_bombard_building_damage() -> i32 {
+    10
+}
+
+fn default_conquest_initial_morale() -> u8 {
+    45
+}
+
+fn default_occupation_duration_ticks() -> u32 {
+    20
+}
+
+fn default_morale_recovery_per_interval() -> u8 {
+    5
+}
+
+fn default_morale_combat_penalty() -> u8 {
+    8
+}
+
+fn default_low_morale_uprising_threshold() -> u8 {
+    20
+}
+
+fn default_spy_cost() -> Resources {
+    Resources {
+        money: 220,
+        metal: 0,
+        oil: 10,
+    }
+}
+
+fn default_spy_success_percent() -> u32 {
+    75
+}
+
+fn default_spy_intel_duration_ticks() -> u32 {
+    25
+}
+
+fn default_spy_sabotage_damage() -> i32 {
+    45
+}
+
+fn default_spy_morale_drop() -> u8 {
+    12
+}
+
+fn default_missile_cost() -> Resources {
+    Resources {
+        money: 350,
+        metal: 60,
+        oil: 40,
+    }
+}
+
+fn default_missile_max_km() -> u32 {
+    2200
+}
+
+fn default_missile_speed_km_per_tick() -> u32 {
+    700
+}
+
+fn default_missile_unit_damage() -> i32 {
+    45
+}
+
+fn default_missile_building_damage() -> i32 {
+    60
+}
+
+fn default_missile_morale_drop() -> u8 {
+    15
+}
+
+fn default_antiair_intercept_chance_percent() -> u32 {
+    45
+}
+
+fn default_key_province_vp() -> u32 {
+    5
+}
+
+pub fn default_buildings() -> BTreeMap<BuildingKind, BuildingStats> {
+    BTreeMap::from([
+        (
+            BuildingKind::Barracks,
+            BuildingStats {
+                cost: Resources {
+                    money: 180,
+                    metal: 20,
+                    oil: 0,
+                },
+                build_ticks: 6,
+                max_hp: 120,
+                defense_bonus: 0,
+                income_bonus: Resources::default(),
+                vision_bonus: 0,
+                is_supply_hub: false,
+                required_tech: None,
+            },
+        ),
+        (
+            BuildingKind::Factory,
+            BuildingStats {
+                cost: Resources {
+                    money: 320,
+                    metal: 50,
+                    oil: 15,
+                },
+                build_ticks: 10,
+                max_hp: 160,
+                defense_bonus: 0,
+                income_bonus: Resources::default(),
+                vision_bonus: 0,
+                is_supply_hub: false,
+                required_tech: None,
+            },
+        ),
+        (
+            BuildingKind::Airbase,
+            BuildingStats {
+                cost: Resources {
+                    money: 380,
+                    metal: 60,
+                    oil: 35,
+                },
+                build_ticks: 12,
+                max_hp: 140,
+                defense_bonus: 0,
+                income_bonus: Resources::default(),
+                vision_bonus: 1,
+                is_supply_hub: false,
+                required_tech: None,
+            },
+        ),
+        (
+            BuildingKind::Port,
+            BuildingStats {
+                cost: Resources {
+                    money: 360,
+                    metal: 65,
+                    oil: 25,
+                },
+                build_ticks: 12,
+                max_hp: 150,
+                defense_bonus: 0,
+                income_bonus: Resources {
+                    money: 20,
+                    metal: 0,
+                    oil: 0,
+                },
+                vision_bonus: 1,
+                is_supply_hub: false,
+                required_tech: None,
+            },
+        ),
+        (
+            BuildingKind::SupplyDepot,
+            BuildingStats {
+                cost: Resources {
+                    money: 260,
+                    metal: 35,
+                    oil: 20,
+                },
+                build_ticks: 8,
+                max_hp: 110,
+                defense_bonus: 0,
+                income_bonus: Resources {
+                    money: 25,
+                    metal: 3,
+                    oil: 2,
+                },
+                vision_bonus: 0,
+                is_supply_hub: true,
+                required_tech: None,
+            },
+        ),
+        (
+            BuildingKind::Fortification,
+            BuildingStats {
+                cost: Resources {
+                    money: 240,
+                    metal: 45,
+                    oil: 5,
+                },
+                build_ticks: 8,
+                max_hp: 200,
+                defense_bonus: 5,
+                income_bonus: Resources::default(),
+                vision_bonus: 0,
+                is_supply_hub: false,
+                required_tech: None,
+            },
+        ),
+        (
+            BuildingKind::RadarStation,
+            BuildingStats {
+                cost: Resources {
+                    money: 280,
+                    metal: 40,
+                    oil: 20,
+                },
+                build_ticks: 9,
+                max_hp: 100,
+                defense_bonus: 0,
+                income_bonus: Resources::default(),
+                vision_bonus: 2,
+                is_supply_hub: false,
+                required_tech: Some("radar_network".to_string()),
+            },
+        ),
+    ])
+}
+
+pub fn default_techs() -> BTreeMap<String, TechDef> {
+    let list = vec![
+        TechDef {
+            id: "field_logistics".into(),
+            name: "Logística de Campanha".into(),
+            description: "Otimiza comboios e rotas de suprimento, aumentando a velocidade de Infantaria e Artilharia em 15%.".into(),
+            cost: Resources { money: 200, metal: 20, oil: 15 },
+            research_ticks: 15,
+            prerequisites: vec![],
+            effects: vec![
+                TechEffect::UnitSpeedBonus { kind: UnitKind::Infantry, percent: 15 },
+                TechEffect::UnitSpeedBonus { kind: UnitKind::Artillery, percent: 15 },
+            ],
+        },
+        TechDef {
+            id: "mechanized_doctrine".into(),
+            name: "Doutrina Mecanizada".into(),
+            description: "Libera a unidade Brigada Mecanizada e aumenta a velocidade dos Blindados em 10%.".into(),
+            cost: Resources { money: 320, metal: 45, oil: 30 },
+            research_ticks: 20,
+            prerequisites: vec!["field_logistics".into()],
+            effects: vec![
+                TechEffect::UnlockUnit { kind: UnitKind::Mechanized },
+                TechEffect::UnitSpeedBonus { kind: UnitKind::Tank, percent: 10 },
+            ],
+        },
+        TechDef {
+            id: "composite_armor".into(),
+            name: "Blindagem Composta".into(),
+            description: "Reforça a proteção estrutural de Blindados e Brigadas Mecanizadas (+3 de defesa).".into(),
+            cost: Resources { money: 300, metal: 55, oil: 20 },
+            research_ticks: 18,
+            prerequisites: vec![],
+            effects: vec![
+                TechEffect::UnitDefenseBonus { kind: UnitKind::Tank, bonus: 3 },
+                TechEffect::UnitDefenseBonus { kind: UnitKind::Mechanized, bonus: 3 },
+            ],
+        },
+        TechDef {
+            id: "radar_network".into(),
+            name: "Rede de Radar".into(),
+            description: "Desbloqueia a construção Estação de Radar e amplia o alcance de visão da Aviação (+1).".into(),
+            cost: Resources { money: 260, metal: 40, oil: 20 },
+            research_ticks: 16,
+            prerequisites: vec![],
+            effects: vec![
+                TechEffect::UnlockBuilding { kind: BuildingKind::RadarStation },
+                TechEffect::UnitVisionBonus { kind: UnitKind::Aircraft, bonus: 1 },
+            ],
+        },
+        TechDef {
+            id: "air_defense_grid".into(),
+            name: "Defesa Antiaérea Móvel".into(),
+            description: "Libera a unidade Bateria Antiaérea, especializada em abater aviação inimiga.".into(),
+            cost: Resources { money: 340, metal: 50, oil: 25 },
+            research_ticks: 20,
+            prerequisites: vec!["radar_network".into()],
+            effects: vec![TechEffect::UnlockUnit { kind: UnitKind::AntiAir }],
+        },
+        TechDef {
+            id: "precision_ballistics".into(),
+            name: "Balística de Precisão".into(),
+            description: "Sistemas de tiro guiado aumentam o ataque da Artilharia (+25%) e da Marinha (+15%).".into(),
+            cost: Resources { money: 380, metal: 60, oil: 30 },
+            research_ticks: 22,
+            prerequisites: vec!["composite_armor".into()],
+            effects: vec![
+                TechEffect::UnitAttackBonus { kind: UnitKind::Artillery, percent: 25 },
+                TechEffect::UnitAttackBonus { kind: UnitKind::Navy, percent: 15 },
+            ],
+        },
+        TechDef {
+            id: "tactical_missiles".into(),
+            name: "Mísseis Táticos Guiados".into(),
+            description: "Habilita o lançamento de mísseis convencionais de longo alcance a partir de Fábricas ou Bases Aéreas (interceptáveis por Antiaérea).".into(),
+            cost: Resources { money: 420, metal: 80, oil: 40 },
+            research_ticks: 24,
+            prerequisites: vec!["precision_ballistics".into()],
+            effects: vec![],
+        },
+    ];
+    list.into_iter().map(|t| (t.id.clone(), t)).collect()
 }
 
 /// Estatísticas e balanceamento de um tipo de unidade (orientado por dados).
@@ -74,6 +451,12 @@ pub struct UnitStats {
     /// Alcance de visão em saltos de província (para Fog of War).
     #[serde(default = "default_vision")]
     pub vision_range: u8,
+    /// Construção exigida na província para produzir esta unidade (J5).
+    #[serde(default)]
+    pub required_building: Option<BuildingKind>,
+    /// Tecnologia exigida para produzir esta unidade (J6).
+    #[serde(default)]
+    pub required_tech: Option<String>,
     /// Bônus de ataque contra cada tipo de unidade alvo (em %, padrão 100).
     #[serde(default)]
     pub bonus_vs: BTreeMap<UnitKind, u32>,
@@ -90,7 +473,12 @@ fn default_vision() -> u8 {
 impl UnitStats {
     /// Ticks para percorrer `km` quilômetros considerando se a aresta é marítima.
     pub fn travel_ticks(&self, km: u32, sea: bool) -> u32 {
-        let base_speed = self.speed_km_per_tick.max(1);
+        self.travel_ticks_with_speed_bonus(km, sea, 0)
+    }
+
+    /// Ticks para percorrer `km` aplicando bônus percentual de velocidade de pesquisa.
+    pub fn travel_ticks_with_speed_bonus(&self, km: u32, sea: bool, speed_bonus_pct: u32) -> u32 {
+        let base_speed = (self.speed_km_per_tick.max(1) * (100 + speed_bonus_pct) / 100).max(1);
         let eff_speed = if sea {
             (base_speed * self.sea_speed_percent.max(10) / 100).max(1)
         } else {
@@ -108,15 +496,91 @@ impl UnitStats {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameConfig {
     pub income_interval: u64,
-    /// Porcentagem de províncias do mapa necessária para vitória por dominação.
+    /// Porcentagem de pontos de vitória (ou território) necessária quando não há meta fixa de VP.
     pub victory_control_percent: u32,
+    /// Pontos de vitória atribuídos a províncias-chave / capitais (E3).
+    #[serde(default = "default_key_province_vp")]
+    pub key_province_vp: u32,
     /// Ataque efetivo (%) quando a unidade está sem suprimento.
     pub unsupplied_attack_percent: u32,
     /// Dano de atrito por intervalo de renda quando a unidade está sem suprimento.
     pub unsupplied_attrition: i32,
+    /// Bônus de defesa quando um exército está fortificado/defendendo (J4).
+    #[serde(default = "default_fortify_defense_bonus")]
+    pub fortify_defense_bonus: i32,
+    /// Multiplicador de ataque (%) quando um exército executa ordem explícita de assalto (J4).
+    #[serde(default = "default_assault_attack_percent")]
+    pub assault_attack_percent: u32,
+    /// Dano sofrido pelas construções de uma província a cada tick de combate (J5).
+    #[serde(default = "default_building_combat_damage")]
+    pub building_combat_damage: i32,
+    /// Alcance operacional máximo (km) de missões aéreas a partir da base (J7).
+    #[serde(default = "default_air_mission_max_km")]
+    pub air_mission_max_km: u32,
+    /// Duração (ticks) da revelação de reconhecimento aéreo sobre a província alvo (J7).
+    #[serde(default = "default_air_recon_duration_ticks")]
+    pub air_recon_duration_ticks: u32,
+    /// Dano por tick às construções costeiras sob bombardeio naval (J7).
+    #[serde(default = "default_naval_bombard_building_damage")]
+    pub naval_bombard_building_damage: i32,
+    /// Moral inicial de uma província recém-conquistada (J8).
+    #[serde(default = "default_conquest_initial_morale")]
+    pub conquest_initial_morale: u8,
+    /// Duração da ocupação em ticks após conquista (J8).
+    #[serde(default = "default_occupation_duration_ticks")]
+    pub occupation_duration_ticks: u32,
+    /// Recuperação de moral por intervalo de renda em províncias pacíficas (J8).
+    #[serde(default = "default_morale_recovery_per_interval")]
+    pub morale_recovery_per_interval: u8,
+    /// Queda de moral sofrida em província sob combate/bombardeio (J8).
+    #[serde(default = "default_morale_combat_penalty")]
+    pub morale_combat_penalty: u8,
+    /// Abaixo deste limite de moral, províncias ocupadas sem guarnição podem se rebelar (J8).
+    #[serde(default = "default_low_morale_uprising_threshold")]
+    pub low_morale_uprising_threshold: u8,
+    /// Custo de uma missão de espionagem (J8).
+    #[serde(default = "default_spy_cost")]
+    pub spy_cost: Resources,
+    /// Chance base (%) de sucesso de espionagem (J8).
+    #[serde(default = "default_spy_success_percent")]
+    pub spy_success_percent: u32,
+    /// Duração (ticks) da revelação de inteligência por espionagem (J8).
+    #[serde(default = "default_spy_intel_duration_ticks")]
+    pub spy_intel_duration_ticks: u32,
+    /// Dano de sabotagem a uma construção inimiga (J8).
+    #[serde(default = "default_spy_sabotage_damage")]
+    pub spy_sabotage_damage: i32,
+    /// Queda de moral causada por sabotagem bem-sucedida (J8).
+    #[serde(default = "default_spy_morale_drop")]
+    pub spy_morale_drop: u8,
+    /// Custo de lançamento de um míssil tático convencional (J8).
+    #[serde(default = "default_missile_cost")]
+    pub missile_cost: Resources,
+    /// Alcance máximo (km) de mísseis táticos convencionais (J8).
+    #[serde(default = "default_missile_max_km")]
+    pub missile_max_km: u32,
+    /// Velocidade (km/tick) do míssil tático em voo (J8).
+    #[serde(default = "default_missile_speed_km_per_tick")]
+    pub missile_speed_km_per_tick: u32,
+    /// Dano do míssil tático em unidades hostis no alvo (J8).
+    #[serde(default = "default_missile_unit_damage")]
+    pub missile_unit_damage: i32,
+    /// Dano do míssil tático em construções no alvo (J8).
+    #[serde(default = "default_missile_building_damage")]
+    pub missile_building_damage: i32,
+    /// Queda de moral causada pelo impacto do míssil tático (J8).
+    #[serde(default = "default_missile_morale_drop")]
+    pub missile_morale_drop: u8,
+    /// Chance (%) de interceptação por unidade Antiaérea no alvo (J8).
+    #[serde(default = "default_antiair_intercept_chance_percent")]
+    pub antiair_intercept_chance_percent: u32,
     pub units: BTreeMap<UnitKind, UnitStats>,
     #[serde(default = "default_terrains")]
     pub terrains: BTreeMap<Terrain, TerrainStats>,
+    #[serde(default = "default_buildings")]
+    pub buildings: BTreeMap<BuildingKind, BuildingStats>,
+    #[serde(default = "default_techs")]
+    pub techs: BTreeMap<String, TechDef>,
 }
 
 impl GameConfig {
@@ -124,6 +588,22 @@ impl GameConfig {
         self.units
             .get(&kind)
             .expect("configuração deve conter todos os tipos de unidade")
+    }
+
+    pub fn building(&self, kind: BuildingKind) -> &BuildingStats {
+        self.buildings
+            .get(&kind)
+            .expect("configuração deve conter todos os tipos de construção")
+    }
+
+    pub fn tech(&self, id: &str) -> Option<&TechDef> {
+        self.techs.get(id)
+    }
+
+    /// Carrega a árvore de tecnologias de um `TechTreeFile` para dentro da configuração.
+    pub fn with_tech_tree(mut self, tree: TechTreeFile) -> Self {
+        self.techs = tree.techs.into_iter().map(|t| (t.id.clone(), t)).collect();
+        self
     }
 
     pub fn terrain(&self, terrain: Terrain) -> TerrainStats {
@@ -161,7 +641,39 @@ impl Default for GameConfig {
                 speed_km_per_tick: 100,
                 sea_speed_percent: 50,
                 vision_range: 1,
-                bonus_vs: BTreeMap::from([(UnitKind::Artillery, 130)]),
+                required_building: Some(BuildingKind::Barracks),
+                required_tech: None,
+                bonus_vs: BTreeMap::from([(UnitKind::Artillery, 130), (UnitKind::AntiAir, 125)]),
+            },
+        );
+
+        units.insert(
+            UnitKind::Mechanized,
+            UnitStats {
+                cost: Resources {
+                    money: 210,
+                    metal: 30,
+                    oil: 15,
+                },
+                upkeep: Resources {
+                    money: 10,
+                    metal: 1,
+                    oil: 2,
+                },
+                max_hp: 150,
+                attack: 20,
+                defense: 6,
+                build_ticks: 7,
+                speed_km_per_tick: 180,
+                sea_speed_percent: 50,
+                vision_range: 1,
+                required_building: Some(BuildingKind::Factory),
+                required_tech: Some("mechanized_doctrine".into()),
+                bonus_vs: BTreeMap::from([
+                    (UnitKind::Infantry, 135),
+                    (UnitKind::Artillery, 130),
+                    (UnitKind::AntiAir, 125),
+                ]),
             },
         );
 
@@ -185,7 +697,13 @@ impl Default for GameConfig {
                 speed_km_per_tick: 200,
                 sea_speed_percent: 50,
                 vision_range: 1,
-                bonus_vs: BTreeMap::from([(UnitKind::Infantry, 150), (UnitKind::Artillery, 120)]),
+                required_building: Some(BuildingKind::Factory),
+                required_tech: None,
+                bonus_vs: BTreeMap::from([
+                    (UnitKind::Infantry, 150),
+                    (UnitKind::Artillery, 120),
+                    (UnitKind::AntiAir, 140),
+                ]),
             },
         );
 
@@ -209,7 +727,39 @@ impl Default for GameConfig {
                 speed_km_per_tick: 90,
                 sea_speed_percent: 45,
                 vision_range: 1,
-                bonus_vs: BTreeMap::from([(UnitKind::Tank, 160), (UnitKind::Infantry, 130)]),
+                required_building: Some(BuildingKind::Factory),
+                required_tech: None,
+                bonus_vs: BTreeMap::from([
+                    (UnitKind::Tank, 160),
+                    (UnitKind::Infantry, 130),
+                    (UnitKind::Mechanized, 135),
+                ]),
+            },
+        );
+
+        units.insert(
+            UnitKind::AntiAir,
+            UnitStats {
+                cost: Resources {
+                    money: 230,
+                    metal: 35,
+                    oil: 15,
+                },
+                upkeep: Resources {
+                    money: 10,
+                    metal: 1,
+                    oil: 2,
+                },
+                max_hp: 110,
+                attack: 22,
+                defense: 5,
+                build_ticks: 8,
+                speed_km_per_tick: 140,
+                sea_speed_percent: 50,
+                vision_range: 2,
+                required_building: Some(BuildingKind::Factory),
+                required_tech: Some("air_defense_grid".into()),
+                bonus_vs: BTreeMap::from([(UnitKind::Aircraft, 220)]),
             },
         );
 
@@ -233,7 +783,13 @@ impl Default for GameConfig {
                 speed_km_per_tick: 450,
                 sea_speed_percent: 100,
                 vision_range: 2,
-                bonus_vs: BTreeMap::from([(UnitKind::Tank, 150), (UnitKind::Artillery, 170)]),
+                required_building: Some(BuildingKind::Airbase),
+                required_tech: None,
+                bonus_vs: BTreeMap::from([
+                    (UnitKind::Tank, 150),
+                    (UnitKind::Artillery, 170),
+                    (UnitKind::Mechanized, 140),
+                ]),
             },
         );
 
@@ -257,6 +813,8 @@ impl Default for GameConfig {
                 speed_km_per_tick: 180,
                 sea_speed_percent: 160,
                 vision_range: 2,
+                required_building: Some(BuildingKind::Port),
+                required_tech: None,
                 bonus_vs: BTreeMap::from([
                     (UnitKind::Aircraft, 150),
                     (UnitKind::Infantry, 125),
@@ -268,10 +826,36 @@ impl Default for GameConfig {
         Self {
             income_interval: 10,
             victory_control_percent: 60,
+            key_province_vp: default_key_province_vp(),
             unsupplied_attack_percent: 50,
             unsupplied_attrition: 5,
+            fortify_defense_bonus: default_fortify_defense_bonus(),
+            assault_attack_percent: default_assault_attack_percent(),
+            building_combat_damage: default_building_combat_damage(),
+            air_mission_max_km: default_air_mission_max_km(),
+            air_recon_duration_ticks: default_air_recon_duration_ticks(),
+            naval_bombard_building_damage: default_naval_bombard_building_damage(),
+            conquest_initial_morale: default_conquest_initial_morale(),
+            occupation_duration_ticks: default_occupation_duration_ticks(),
+            morale_recovery_per_interval: default_morale_recovery_per_interval(),
+            morale_combat_penalty: default_morale_combat_penalty(),
+            low_morale_uprising_threshold: default_low_morale_uprising_threshold(),
+            spy_cost: default_spy_cost(),
+            spy_success_percent: default_spy_success_percent(),
+            spy_intel_duration_ticks: default_spy_intel_duration_ticks(),
+            spy_sabotage_damage: default_spy_sabotage_damage(),
+            spy_morale_drop: default_spy_morale_drop(),
+            missile_cost: default_missile_cost(),
+            missile_max_km: default_missile_max_km(),
+            missile_speed_km_per_tick: default_missile_speed_km_per_tick(),
+            missile_unit_damage: default_missile_unit_damage(),
+            missile_building_damage: default_missile_building_damage(),
+            missile_morale_drop: default_missile_morale_drop(),
+            antiair_intercept_chance_percent: default_antiair_intercept_chance_percent(),
             units,
             terrains: default_terrains(),
+            buildings: default_buildings(),
+            techs: default_techs(),
         }
     }
 }

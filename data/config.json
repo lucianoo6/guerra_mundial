@@ -1,15 +1,112 @@
 {
   "income_interval": 10,
   "victory_control_percent": 60,
+  "key_province_vp": 5,
   "unsupplied_attack_percent": 50,
   "unsupplied_attrition": 5,
+  "fortify_defense_bonus": 3,
+  "assault_attack_percent": 110,
+  "building_combat_damage": 15,
+  "air_mission_max_km": 2500,
+  "air_recon_duration_ticks": 15,
+  "naval_bombard_building_damage": 10,
+  "conquest_initial_morale": 45,
+  "occupation_duration_ticks": 20,
+  "morale_recovery_per_interval": 5,
+  "morale_combat_penalty": 8,
+  "low_morale_uprising_threshold": 20,
+  "spy_cost": { "money": 220, "metal": 0, "oil": 10 },
+  "spy_success_percent": 75,
+  "spy_intel_duration_ticks": 25,
+  "spy_sabotage_damage": 45,
+  "spy_morale_drop": 12,
+  "missile_cost": { "money": 350, "metal": 60, "oil": 40 },
+  "missile_max_km": 2200,
+  "missile_speed_km_per_tick": 700,
+  "missile_unit_damage": 45,
+  "missile_building_damage": 60,
+  "missile_morale_drop": 15,
+  "antiair_intercept_chance_percent": 45,
   "terrains": {
     "Plains": { "move_cost_percent": 100, "defense_bonus": 0 },
     "Forest": { "move_cost_percent": 125, "defense_bonus": 2 },
     "Jungle": { "move_cost_percent": 140, "defense_bonus": 3 },
     "Desert": { "move_cost_percent": 120, "defense_bonus": 0 },
     "Mountain": { "move_cost_percent": 160, "defense_bonus": 4 },
-    "Tundra": { "move_cost_percent": 135, "defense_bonus": 1 }
+    "Tundra": { "move_cost_percent": 135, "defense_bonus": 1 },
+    "Sea": { "move_cost_percent": 100, "defense_bonus": 0 }
+  },
+  "buildings": {
+    "Barracks": {
+      "cost": { "money": 180, "metal": 20, "oil": 0 },
+      "build_ticks": 6,
+      "max_hp": 120,
+      "defense_bonus": 0,
+      "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
+      "vision_bonus": 0,
+      "is_supply_hub": false,
+      "required_tech": null
+    },
+    "Factory": {
+      "cost": { "money": 320, "metal": 50, "oil": 15 },
+      "build_ticks": 10,
+      "max_hp": 160,
+      "defense_bonus": 0,
+      "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
+      "vision_bonus": 0,
+      "is_supply_hub": false,
+      "required_tech": null
+    },
+    "Airbase": {
+      "cost": { "money": 380, "metal": 60, "oil": 35 },
+      "build_ticks": 12,
+      "max_hp": 140,
+      "defense_bonus": 0,
+      "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
+      "vision_bonus": 1,
+      "is_supply_hub": false,
+      "required_tech": null
+    },
+    "Port": {
+      "cost": { "money": 360, "metal": 65, "oil": 25 },
+      "build_ticks": 12,
+      "max_hp": 150,
+      "defense_bonus": 0,
+      "income_bonus": { "money": 20, "metal": 0, "oil": 0 },
+      "vision_bonus": 1,
+      "is_supply_hub": false,
+      "required_tech": null
+    },
+    "SupplyDepot": {
+      "cost": { "money": 260, "metal": 35, "oil": 20 },
+      "build_ticks": 8,
+      "max_hp": 110,
+      "defense_bonus": 0,
+      "income_bonus": { "money": 25, "metal": 3, "oil": 2 },
+      "vision_bonus": 0,
+      "is_supply_hub": true,
+      "required_tech": null
+    },
+    "Fortification": {
+      "cost": { "money": 240, "metal": 45, "oil": 5 },
+      "build_ticks": 8,
+      "max_hp": 200,
+      "defense_bonus": 5,
+      "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
+      "vision_bonus": 0,
+      "is_supply_hub": false,
+      "required_tech": null
+    },
+    "RadarStation": {
+      "cost": { "money": 280, "metal": 40, "oil": 20 },
+      "build_ticks": 9,
+      "max_hp": 100,
+      "defense_bonus": 0,
+      "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
+      "vision_bonus": 2,
+      "is_supply_hub": false,
+      "required_tech": "radar_network"
+    }
   },
   "units": {
     "Infantry": {
@@ -22,7 +119,23 @@
       "speed_km_per_tick": 100,
       "sea_speed_percent": 50,
       "vision_range": 1,
-      "bonus_vs": { "Artillery": 130 }
+      "required_building": "Barracks",
+      "required_tech": null,
+      "bonus_vs": { "Artillery": 130, "AntiAir": 125 }
+    },
+    "Mechanized": {
+      "cost": { "money": 210, "metal": 30, "oil": 15 },
+      "upkeep": { "money": 10, "metal": 1, "oil": 2 },
+      "max_hp": 150,
+      "attack": 20,
+      "defense": 6,
+      "build_ticks": 7,
+      "speed_km_per_tick": 180,
+      "sea_speed_percent": 50,
+      "vision_range": 1,
+      "required_building": "Factory",
+      "required_tech": "mechanized_doctrine",
+      "bonus_vs": { "Infantry": 135, "Artillery": 130, "AntiAir": 125 }
     },
     "Tank": {
       "cost": { "money": 300, "metal": 50, "oil": 30 },
@@ -34,7 +147,9 @@
       "speed_km_per_tick": 200,
       "sea_speed_percent": 50,
       "vision_range": 1,
-      "bonus_vs": { "Infantry": 150, "Artillery": 120 }
+      "required_building": "Factory",
+      "required_tech": null,
+      "bonus_vs": { "Infantry": 150, "Artillery": 120, "AntiAir": 140 }
     },
     "Artillery": {
       "cost": { "money": 240, "metal": 40, "oil": 15 },
@@ -46,7 +161,23 @@
       "speed_km_per_tick": 90,
       "sea_speed_percent": 45,
       "vision_range": 1,
-      "bonus_vs": { "Tank": 160, "Infantry": 130 }
+      "required_building": "Factory",
+      "required_tech": null,
+      "bonus_vs": { "Tank": 160, "Infantry": 130, "Mechanized": 135 }
+    },
+    "AntiAir": {
+      "cost": { "money": 230, "metal": 35, "oil": 15 },
+      "upkeep": { "money": 10, "metal": 1, "oil": 2 },
+      "max_hp": 110,
+      "attack": 22,
+      "defense": 5,
+      "build_ticks": 8,
+      "speed_km_per_tick": 140,
+      "sea_speed_percent": 50,
+      "vision_range": 2,
+      "required_building": "Factory",
+      "required_tech": "air_defense_grid",
+      "bonus_vs": { "Aircraft": 220 }
     },
     "Aircraft": {
       "cost": { "money": 400, "metal": 60, "oil": 60 },
@@ -58,7 +189,9 @@
       "speed_km_per_tick": 450,
       "sea_speed_percent": 100,
       "vision_range": 2,
-      "bonus_vs": { "Tank": 150, "Artillery": 170 }
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": { "Tank": 150, "Artillery": 170, "Mechanized": 140 }
     },
     "Navy": {
       "cost": { "money": 450, "metal": 80, "oil": 50 },
@@ -70,6 +203,8 @@
       "speed_km_per_tick": 180,
       "sea_speed_percent": 160,
       "vision_range": 2,
+      "required_building": "Port",
+      "required_tech": null,
       "bonus_vs": { "Aircraft": 150, "Infantry": 125, "Tank": 120 }
     }
   }
