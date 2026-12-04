@@ -5,9 +5,18 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 pub type ProvinceId = u32;
 pub type PlayerId = u32;
 pub type UnitId = u64;
+pub type ArmyId = u64;
 
 fn default_true() -> bool {
     true
+}
+
+fn default_one_u32() -> u32 {
+    1
+}
+
+fn default_one_u64() -> u64 {
+    1
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,8 +106,36 @@ impl Province {
 pub struct Movement {
     pub path: VecDeque<ProvinceId>,
     pub ticks_left: u32,
+    /// Duração total (em ticks) da etapa atual, usada para interpolação suave no cliente.
+    #[serde(default = "default_one_u32")]
+    pub ticks_total: u32,
     #[serde(default)]
     pub retreating: bool,
+}
+
+impl Movement {
+    pub fn new(path: VecDeque<ProvinceId>, ticks: u32, retreating: bool) -> Self {
+        let t = ticks.max(1);
+        Self {
+            path,
+            ticks_left: t,
+            ticks_total: t,
+            retreating,
+        }
+    }
+}
+
+/// Exército: grupo de unidades que se desloca junto (na velocidade da mais lenta),
+/// recebe ordens em conjunto e compartilha suprimento/combate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Army {
+    pub id: ArmyId,
+    pub owner: PlayerId,
+    pub location: ProvinceId,
+    pub units: Vec<UnitId>,
+    pub movement: Option<Movement>,
+    #[serde(default = "default_true")]
+    pub supplied: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,8 +173,12 @@ pub struct GameState {
     pub provinces: BTreeMap<ProvinceId, Province>,
     pub players: BTreeMap<PlayerId, Player>,
     pub units: BTreeMap<UnitId, Unit>,
+    #[serde(default)]
+    pub armies: BTreeMap<ArmyId, Army>,
     pub production: Vec<ProductionOrder>,
     pub next_unit_id: UnitId,
+    #[serde(default = "default_one_u64")]
+    pub next_army_id: ArmyId,
     #[serde(default)]
     pub config: GameConfig,
     #[serde(default)]
@@ -159,6 +200,34 @@ pub struct GameState {
 }
 
 impl GameState {
+    pub fn army_of_unit(&self, unit: UnitId) -> Option<ArmyId> {
+        self.armies
+            .values()
+            .find(|a| a.units.contains(&unit))
+            .map(|a| a.id)
+    }
+
+    pub fn spawn_army_for_unit(&mut self, unit: Unit) -> ArmyId {
+        let uid = unit.id;
+        let owner = unit.owner;
+        let location = unit.location;
+        let supplied = unit.supplied;
+        self.units.insert(uid, unit);
+        let aid = self.next_army_id.max(1);
+        self.next_army_id = aid + 1;
+        self.armies.insert(
+            aid,
+            Army {
+                id: aid,
+                owner,
+                location,
+                units: vec![uid],
+                movement: None,
+                supplied,
+            },
+        );
+        aid
+    }
     pub fn with_seed(mut self, seed: u64) -> Self {
         self.rng_seed = seed;
         self.rng_state = if seed == 0 {
@@ -249,6 +318,7 @@ impl GameState {
             );
         }
         s.next_unit_id = 1;
+        s.next_army_id = 1;
         s
     }
 }
@@ -354,6 +424,7 @@ impl GameState {
             );
         }
         s.next_unit_id = 1;
+        s.next_army_id = 1;
         Ok(s)
     }
 }

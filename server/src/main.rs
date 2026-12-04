@@ -549,18 +549,30 @@ async fn list_matches(State(s): State<AppState>) -> impl IntoResponse {
 #[derive(Deserialize)]
 struct CreateMatchReq {
     name: Option<String>,
+    speed: Option<u32>,
 }
 
 async fn create_match(
     State(s): State<AppState>,
     Json(req): Json<CreateMatchReq>,
 ) -> impl IntoResponse {
-    match s.matches.create_match(None, req.name, true) {
+    let created = match req.speed {
+        Some(speed) => s
+            .matches
+            .create_match_with_speed(None, req.name, speed, true),
+        None => s.matches.create_match(None, req.name, true),
+    };
+    match created {
         Ok(room) => {
             if let Ok(bytes) = s.storage.save_match(&room.to_record()).await {
                 s.metrics.record_snapshot_bytes(bytes);
             }
-            tracing::info!(match_id = %room.id, name = %room.name, "partida criada");
+            tracing::info!(
+                match_id = %room.id,
+                name = %room.name,
+                tick_ms = room.tick_ms,
+                "partida criada"
+            );
             (StatusCode::CREATED, Json(serde_json::json!(room.summary()))).into_response()
         }
         Err(e) => (
@@ -670,6 +682,7 @@ async fn handle_socket(
     };
     let initial = serde_json::json!({
         "type": "Snapshot",
+        "tick_ms": room.tick_ms,
         "state": &last_view,
     })
     .to_string();
@@ -719,6 +732,7 @@ async fn handle_socket(
                     };
                     let payload = serde_json::json!({
                         "type": "Snapshot",
+                        "tick_ms": room.tick_ms,
                         "state": &last_view,
                     }).to_string();
                     if socket.send(Message::Text(payload)).await.is_err() {

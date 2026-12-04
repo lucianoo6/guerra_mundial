@@ -485,14 +485,15 @@ impl Storage for PostgresStorage {
             .map_err(|e| format!("serializar replay: {e}"))?;
         let total_bytes = (state_json.len() + tokens_json.len() + replay_json.len()) as u64;
         let sql = format!(
-            "INSERT INTO matches (id, name, schema_version, state, tokens, replay_commands, updated_at) \
-             VALUES ({id}, {name}, {ver}, {state}::jsonb, {tokens}::jsonb, {replay}::jsonb, NOW()) \
+            "INSERT INTO matches (id, name, schema_version, tick_ms, state, tokens, replay_commands, updated_at) \
+             VALUES ({id}, {name}, {ver}, {tick_ms}, {state}::jsonb, {tokens}::jsonb, {replay}::jsonb, NOW()) \
              ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, schema_version = EXCLUDED.schema_version, \
-             state = EXCLUDED.state, tokens = EXCLUDED.tokens, replay_commands = EXCLUDED.replay_commands, \
-             updated_at = NOW();",
+             tick_ms = EXCLUDED.tick_ms, state = EXCLUDED.state, tokens = EXCLUDED.tokens, \
+             replay_commands = EXCLUDED.replay_commands, updated_at = NOW();",
             id = pg_dollar_quote(&record.id),
             name = pg_dollar_quote(&record.name),
             ver = record.schema_version,
+            tick_ms = record.tick_ms,
             state = pg_dollar_quote(&state_json),
             tokens = pg_dollar_quote(&tokens_json),
             replay = pg_dollar_quote(&replay_json),
@@ -504,31 +505,36 @@ impl Storage for PostgresStorage {
     async fn load_matches(&self) -> Result<Vec<MatchRecord>, String> {
         let rows = self
             .query(
-                "SELECT id, name, schema_version, state::text, tokens::text, replay_commands::text \
+                "SELECT id, name, schema_version, tick_ms, state::text, tokens::text, replay_commands::text \
                  FROM matches ORDER BY id;",
             )
             .await?;
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            if row.len() < 6 {
+            if row.len() < 7 {
                 continue;
             }
             let id = row[0].clone().unwrap_or_default();
             let name = row[1].clone().unwrap_or_default();
             let schema_version: u32 = row[2].as_deref().and_then(|s| s.parse().ok()).unwrap_or(1);
+            let tick_ms: u64 = row[3]
+                .as_deref()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(crate::matches::DEFAULT_TICK_MS);
             let state_val: serde_json::Value =
-                serde_json::from_str(row[3].as_deref().unwrap_or("{}"))
+                serde_json::from_str(row[4].as_deref().unwrap_or("{}"))
                     .map_err(|e| format!("estado inválido no PG para {id}: {e}"))?;
             let tokens_val: serde_json::Value =
-                serde_json::from_str(row[4].as_deref().unwrap_or("{}"))
+                serde_json::from_str(row[5].as_deref().unwrap_or("{}"))
                     .map_err(|e| format!("tokens inválidos no PG para {id}: {e}"))?;
             let replay_val: serde_json::Value =
-                serde_json::from_str(row[5].as_deref().unwrap_or("[]"))
+                serde_json::from_str(row[6].as_deref().unwrap_or("[]"))
                     .map_err(|e| format!("replay inválido no PG para {id}: {e}"))?;
             let combined = serde_json::json!({
                 "schema_version": schema_version,
                 "id": id,
                 "name": name,
+                "tick_ms": tick_ms,
                 "state": state_val,
                 "tokens": tokens_val,
                 "replay_commands": replay_val,

@@ -4,9 +4,9 @@ Jogo de estratégia militar global em tempo real com **mapa realista escuro de f
 
 ## Arquitetura do workspace
 
-- `game-core`: regras puras do jogo (economia, manutenção/suprimento, produção, movimento por distância + terreno + Dijkstra, combate multi-tick com contra-ataques e retirada, conquista, condição de vitória, diplomacia/alianças, Fog of War, protocolo de deltas, PRNG determinístico, hash canônico e replay). Depende apenas de `serde`.
-- `server`: Axum 0.7 + Tokio. Múltiplas partidas/salas simultâneas, autenticação por token, persistência versionada (`schema_version` + migrações) em PostgreSQL (`JSONB`) ou disco (`data/saves/`), chat global/aliados, deltas filtrados por Fog of War, contas/perfil/ranking, administração, rate limiting, observabilidade (`tracing` JSON + Prometheus `/metrics`), health check `/health`, desligamento gracioso e utilitário CLI `replay`.
-- `client/index.html`: arquivo único sem build step, mapa tático escuro sobre MapLibre com relevo sombreado local (sem servidor de tiles ou fontes externas), fronteiras de províncias e países (`/countries.geojson`), rótulos dinâmicos e simbologia militar SVG original com molduras acessíveis para daltonismo.
+- `game-core`: regras puras do jogo (economia, manutenção/suprimento, produção, **exércitos agrupados** com `FormArmy`/`SplitArmy`/`MoveArmy`/`RetreatArmy`, movimento por distância + terreno + Dijkstra na velocidade da unidade mais lenta, combate multi-tick com contra-ataques e retirada, conquista, condição de vitória, diplomacia/alianças, Fog of War com ocultação de rotas inimigas fora de visão, protocolo de deltas, PRNG determinístico, hash canônico e replay). Depende apenas de `serde`.
+- `server`: Axum 0.7 + Tokio. Múltiplas partidas/salas simultâneas com **velocidade configurável por partida (`1x`, `2x`, `5x`, `10x`)**, autenticação por token, persistência versionada (`schema_version = 3` + migrações v1→v2→v3) em PostgreSQL (`JSONB`) ou disco (`data/saves/`), chat global/aliados, deltas filtrados por Fog of War, contas/perfil/ranking, administração, rate limiting, observabilidade (`tracing` JSON + Prometheus `/metrics`), health check `/health`, desligamento gracioso e utilitário CLI `replay`.
+- `client/index.html`: arquivo único sem build step, mapa tático escuro sobre MapLibre com relevo sombreado local (sem servidor de tiles ou fontes externas), fronteiras de províncias e países (`/countries.geojson`), rótulos dinâmicos, simbologia militar SVG original com molduras acessíveis para daltonismo, **movimento visível interpolado com linha de rota pontilhada e ETA**, e painel de formação/divisão de exércitos e criação de salas com velocidade.
 - `tools/build_world.py`: gera `data/world.json`, `data/world.geojson` (províncias reais com distâncias haversine, travessia marítima e biomas) e `data/countries.geojson` (fronteiras nacionais) a partir do Natural Earth (domínio público). O gerador hexagonal experimental foi arquivado em `tools/legacy/build_hex_world.py`.
 - `tools/backup_restore.py`: rotina automatizada de backup/restauração com SHA-256 (arquivos locais ou PostgreSQL). Ver [docs/BACKUP_E_RECUPERACAO.md](docs/BACKUP_E_RECUPERACAO.md).
 - `data/config.json`: balanceamento orientado por dados (unidades e modificadores de terreno).
@@ -55,13 +55,13 @@ Veja `.env.example`:
 
 ## Endpoints principais
 
-- `GET /` — cliente web Pixel Art
+- `GET /` — cliente web tático escuro (MapLibre + simbologia SVG)
 - `GET /health` — health check (status, storage, uptime, partidas ativas, jogadores conectados)
 - `GET /metrics` — métricas no formato Prometheus (duração média/p95/máx de tick, ticks lentos, partidas, conexões, snapshot bytes, RSS)
 - `GET /troops-admin` — painel para cadastrar cinco imagens-base e gerar outras três direções por espelhamento
 - `GET /api/troops`, `GET /troops/:id/:direction` — catálogo visual e imagens direcionais das tropas
-- `GET /world.geojson` — geometria e terrenos do mapa
-- `GET /api/matches`, `POST /api/matches`, `POST /api/matches/:id/join`, `GET /api/matches/:id/replay` — partidas, tokens e exportação de replay
+- `GET /world.geojson`, `GET /countries.geojson` — geometria, terrenos e fronteiras nacionais do mapa
+- `GET /api/matches`, `POST /api/matches` (`{ name, speed: 1|2|5|10 }`), `POST /api/matches/:id/join`, `GET /api/matches/:id/replay` — partidas, tokens e exportação de replay
 - `GET /ws?match=<id>&token=<token>` — WebSocket autenticado (`Snapshot`, `Delta`, `Chat` e comandos)
 - `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` — contas de jogador
 - `GET /api/ranking`, `GET /api/profile/:username` — ranking e perfil

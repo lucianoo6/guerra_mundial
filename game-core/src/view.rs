@@ -36,8 +36,11 @@ pub struct PlayerView {
     pub config: GameConfig,
     pub players: BTreeMap<PlayerId, PlayerPublicInfo>,
     pub provinces: BTreeMap<ProvinceId, ProvinceView>,
-    /// Apenas unidades em províncias visíveis a `viewer`.
+    /// Apenas unidades em províncias visíveis a `viewer` (rotas inimigas filtradas).
     pub units: BTreeMap<UnitId, Unit>,
+    /// Apenas exércitos em províncias visíveis a `viewer` (rotas inimigas filtradas).
+    #[serde(default)]
+    pub armies: BTreeMap<ArmyId, Army>,
     /// Apenas a fila de produção do próprio `viewer`.
     pub production: Vec<ProductionOrder>,
     pub alliances: BTreeSet<(PlayerId, PlayerId)>,
@@ -60,6 +63,10 @@ pub struct StateDelta {
     pub units_upsert: Vec<Unit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units_removed: Vec<UnitId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub armies_upsert: Vec<Army>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub armies_removed: Vec<ArmyId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub production: Option<Vec<ProductionOrder>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -68,13 +75,39 @@ pub struct StateDelta {
     pub alliance_proposals: Option<BTreeSet<(PlayerId, PlayerId)>>,
 }
 
+fn sanitize_movement(
+    mv: Option<&Movement>,
+    owner: PlayerId,
+    viewer: PlayerId,
+    state: &GameState,
+    visible_set: &BTreeSet<ProvinceId>,
+) -> Option<Movement> {
+    let mv = mv?;
+    if state.are_allied(owner, viewer) {
+        return Some(mv.clone());
+    }
+    // Para forças hostis visíveis: nunca revela pontos futuros fora da visão.
+    // Mantém apenas o próximo passo imediato se ele também estiver visível.
+    let mut safe_path = VecDeque::new();
+    if let Some(&next_hop) = mv.path.front() {
+        if visible_set.contains(&next_hop) {
+            safe_path.push_back(next_hop);
+        }
+    }
+    Some(Movement {
+        path: safe_path,
+        ticks_left: mv.ticks_left,
+        ticks_total: mv.ticks_total,
+        retreating: mv.retreating,
+    })
+}
+
 impl GameState {
     /// Calcula o conjunto de províncias visíveis para `viewer` (próprias + aliadas + alcance das unidades).
     pub fn visible_provinces_for(&self, viewer: PlayerId) -> BTreeSet<ProvinceId> {
         let mut friendly = self.allies_of(viewer);
         friendly.insert(viewer);
 
-        // Cada província amiga dá visão de raio 1; cada unidade amiga dá visão conforme `vision_range`.
         let mut max_depth: BTreeMap<ProvinceId, u8> = BTreeMap::new();
         for p in self.provinces.values() {
             if p.owner.is_some_and(|o| friendly.contains(&o)) {
@@ -168,7 +201,24 @@ impl GameState {
             .units
             .iter()
             .filter(|(_, u)| visible_set.contains(&u.location))
-            .map(|(&id, u)| (id, u.clone()))
+            .map(|(&id, u)| {
+                let mut cloned = u.clone();
+                cloned.movement =
+                    sanitize_movement(u.movement.as_ref(), u.owner, viewer, self, &visible_set);
+                (id, cloned)
+            })
+            .collect();
+
+        let armies = self
+            .armies
+            .iter()
+            .filter(|(_, a)| visible_set.contains(&a.location))
+            .map(|(&id, a)| {
+                let mut cloned = a.clone();
+                cloned.movement =
+                    sanitize_movement(a.movement.as_ref(), a.owner, viewer, self, &visible_set);
+                (id, cloned)
+            })
             .collect();
 
         let production = self
@@ -194,6 +244,7 @@ impl GameState {
             players,
             provinces,
             units,
+            armies,
             production,
             alliances: self.alliances.clone(),
             alliance_proposals,
@@ -229,6 +280,20 @@ impl StateDelta {
             }
         }
 
+        let mut armies_upsert = Vec::new();
+        for (aid, na) in &next.armies {
+            if prev.armies.get(aid) != Some(na) {
+                armies_upsert.push(na.clone());
+            }
+        }
+
+        let mut armies_removed = Vec::new();
+        for &aid in prev.armies.keys() {
+            if !next.armies.contains_key(&aid) {
+                armies_removed.push(aid);
+            }
+        }
+
         Self {
             tick: next.tick,
             finished: (prev.finished != next.finished).then_some(next.finished),
@@ -237,6 +302,8 @@ impl StateDelta {
             provinces_changed,
             units_upsert,
             units_removed,
+            armies_upsert,
+            armies_removed,
             production: (prev.production != next.production).then(|| next.production.clone()),
             alliances: (prev.alliances != next.alliances).then(|| next.alliances.clone()),
             alliance_proposals: (prev.alliance_proposals != next.alliance_proposals)
@@ -269,6 +336,12 @@ impl PlayerView {
         for u in &delta.units_upsert {
             self.units.insert(u.id, u.clone());
         }
+        for aid in &delta.armies_removed {
+            self.armies.remove(aid);
+        }
+        for a in &delta.armies_upsert {
+            self.armies.insert(a.id, a.clone());
+        }
         if let Some(ref prod) = delta.production {
             self.production = prod.clone();
         }
@@ -290,7 +363,6 @@ mod tests {
     #[test]
     fn fog_of_war_oculta_unidades_recursos_e_producao_inimiga() {
         let mut s = GameState::demo();
-        // Jogador 2 produz uma unidade na província 4 (distância 3 de J1 na província 1).
         apply(
             &mut s,
             2,
@@ -306,12 +378,10 @@ mod tests {
         assert!(v1.provinces[&2].visible);
         assert!(!v1.provinces[&3].visible);
         assert!(!v1.provinces[&4].visible);
-        // Recursos de J2 e fila de produção de J2 não vazam para J1.
         assert!(v1.players[&1].resources.is_some());
         assert!(v1.players[&2].resources.is_none());
         assert!(v1.production.is_empty());
 
-        // Avança produção até a unidade inimiga nascer em 4.
         let build = s.config.unit(UnitKind::Infantry).build_ticks;
         for _ in 0..build {
             tick(&mut s);
@@ -319,7 +389,6 @@ mod tests {
         let v1_after = s.visible_for(1);
         assert!(!v1_after.units.contains_key(&1));
 
-        // Colocando um avião (vision_range = 2) de J1 na província 2, ele enxerga até a 4!
         s.units.insert(
             99,
             Unit {
@@ -335,6 +404,87 @@ mod tests {
         let v1_recon = s.visible_for(1);
         assert!(v1_recon.provinces[&4].visible);
         assert!(v1_recon.units.contains_key(&1));
+    }
+
+    #[test]
+    fn fog_nao_revela_rotas_inimigas_fora_da_visao() {
+        let mut s = GameState::demo();
+        // Unidade inimiga fora de visão (província 4) marchando para 2.
+        let hidden_army = s.spawn_army_for_unit(Unit {
+            id: 10,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 4,
+            movement: None,
+            supplied: true,
+        });
+        apply(
+            &mut s,
+            2,
+            Command::MoveArmy {
+                army: hidden_army,
+                to: 2,
+            },
+        )
+        .unwrap();
+
+        // Unidade inimiga visível (província 2) marchando de volta para província 4 (fora de visão).
+        let border_army = s.spawn_army_for_unit(Unit {
+            id: 11,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        apply(
+            &mut s,
+            2,
+            Command::MoveArmy {
+                army: border_army,
+                to: 4,
+            },
+        )
+        .unwrap();
+
+        // Unidade própria de J1 marchando para 4 mantém a rota completa.
+        let own_army = s.spawn_army_for_unit(Unit {
+            id: 12,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        apply(
+            &mut s,
+            1,
+            Command::MoveArmy {
+                army: own_army,
+                to: 4,
+            },
+        )
+        .unwrap();
+
+        let v1 = s.visible_for(1);
+        // Unidade/exército fora da visão nem existe no PlayerView de J1.
+        assert!(!v1.units.contains_key(&10));
+        assert!(!v1.armies.contains_key(&hidden_army));
+
+        // Unidade inimiga na fronteira visível não vaza waypoints em território oculto (3, 4).
+        let seen_enemy_mv = v1.armies[&border_army].movement.as_ref().unwrap();
+        assert!(seen_enemy_mv.path.is_empty());
+
+        // Exército próprio de J1 recebe rota completa [2, 3, 4] e ticks_total.
+        let own_mv = v1.armies[&own_army].movement.as_ref().unwrap();
+        assert_eq!(
+            own_mv.path.iter().copied().collect::<Vec<_>>(),
+            vec![2, 3, 4]
+        );
+        assert!(own_mv.ticks_total >= 1);
     }
 
     #[test]
@@ -369,15 +519,12 @@ mod tests {
         apply(&mut s, 2, Command::AcceptAlliance { from: 1 }).unwrap();
         assert!(s.are_allied(1, 2));
 
-        // Visão compartilhada: J1 enxerga a província 4 de J2.
         assert!(s.visible_for(1).provinces[&4].visible);
 
-        // Sem combate entre aliados.
         tick(&mut s);
         assert_eq!(s.units[&1].hp, 100);
         assert_eq!(s.units[&2].hp, 100);
 
-        // Romper aliança retoma o combate.
         apply(&mut s, 1, Command::BreakAlliance { target: 2 }).unwrap();
         assert!(!s.are_allied(1, 2));
         tick(&mut s);

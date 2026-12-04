@@ -82,6 +82,7 @@ pub fn state_hash(state: &GameState) -> String {
     push_u64(&mut buf, state.rng_seed);
     push_u64(&mut buf, state.rng_state);
     push_u64(&mut buf, state.next_unit_id);
+    push_u64(&mut buf, state.next_army_id);
     buf.push(u8::from(state.finished));
     push_opt_u32(&mut buf, state.winner);
 
@@ -116,6 +117,32 @@ pub fn state_hash(state: &GameState) -> String {
             Some(mv) => {
                 buf.push(1);
                 push_u32(&mut buf, mv.ticks_left);
+                push_u32(&mut buf, mv.ticks_total);
+                buf.push(u8::from(mv.retreating));
+                push_u64(&mut buf, mv.path.len() as u64);
+                for &hop in &mv.path {
+                    push_u32(&mut buf, hop);
+                }
+            }
+        }
+    }
+
+    push_u64(&mut buf, state.armies.len() as u64);
+    for a in state.armies.values() {
+        push_u64(&mut buf, a.id);
+        push_u32(&mut buf, a.owner);
+        push_u32(&mut buf, a.location);
+        buf.push(u8::from(a.supplied));
+        push_u64(&mut buf, a.units.len() as u64);
+        for &uid in &a.units {
+            push_u64(&mut buf, uid);
+        }
+        match &a.movement {
+            None => buf.push(0),
+            Some(mv) => {
+                buf.push(1);
+                push_u32(&mut buf, mv.ticks_left);
+                push_u32(&mut buf, mv.ticks_total);
                 buf.push(u8::from(mv.retreating));
                 push_u64(&mut buf, mv.path.len() as u64);
                 for &hop in &mv.path {

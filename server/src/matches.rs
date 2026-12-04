@@ -22,17 +22,43 @@ pub struct PlayerSession {
     pub account: Option<String>,
 }
 
+pub const DEFAULT_TICK_MS: u64 = 1000;
+
+/// Converte um multiplicador de velocidade (1x, 2x, 5x, 10x) em duração de tick (ms).
+pub fn tick_ms_for_speed(speed: u32) -> Result<u64, String> {
+    match speed {
+        1 => Ok(1000),
+        2 => Ok(500),
+        5 => Ok(200),
+        10 => Ok(100),
+        other => Err(format!(
+            "Velocidade inválida: {other}x (valores suportados: 1, 2, 5 ou 10)"
+        )),
+    }
+}
+
+/// Converte duração de tick (ms) no multiplicador aproximado (ex.: 200ms -> 5x).
+pub fn speed_for_tick_ms(tick_ms: u64) -> u32 {
+    1000u64.checked_div(tick_ms).unwrap_or(1).max(1) as u32
+}
+
 fn default_schema_version() -> u32 {
     CURRENT_SCHEMA_VERSION
 }
 
-/// Dados persistíveis de uma partida (versão de schema + estado + sessões + log de replay).
+fn default_tick_ms() -> u64 {
+    DEFAULT_TICK_MS
+}
+
+/// Dados persistíveis de uma partida (versão de schema + velocidade + estado + sessões + log de replay).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchRecord {
     #[serde(default = "default_schema_version")]
     pub schema_version: u32,
     pub id: String,
     pub name: String,
+    #[serde(default = "default_tick_ms")]
+    pub tick_ms: u64,
     pub state: GameState,
     pub tokens: BTreeMap<String, PlayerSession>,
     #[serde(default)]
@@ -44,6 +70,8 @@ pub struct MatchSummary {
     pub id: String,
     pub name: String,
     pub tick: u64,
+    pub tick_ms: u64,
+    pub speed: u32,
     pub finished: bool,
     pub winner: Option<PlayerId>,
     pub players: Vec<PlayerSlotInfo>,
@@ -83,6 +111,7 @@ pub struct ChatBroadcast {
 pub struct MatchRoom {
     pub id: String,
     pub name: String,
+    pub tick_ms: u64,
     pub state: Arc<Mutex<GameState>>,
     pub tokens: Arc<Mutex<BTreeMap<String, PlayerSession>>>,
     pub replay_commands: Arc<Mutex<Vec<RecordedCommand>>>,
@@ -95,9 +124,11 @@ impl MatchRoom {
     pub fn from_record(record: MatchRecord) -> Arc<Self> {
         let already_finished = record.state.finished;
         let (tx, _) = broadcast::channel(64);
+        let tick_ms = record.tick_ms.max(10);
         Arc::new(Self {
             id: record.id,
             name: record.name,
+            tick_ms,
             state: Arc::new(Mutex::new(record.state)),
             tokens: Arc::new(Mutex::new(record.tokens)),
             replay_commands: Arc::new(Mutex::new(record.replay_commands)),
@@ -109,7 +140,6 @@ impl MatchRoom {
 
     pub fn start_loop(
         self: &Arc<Self>,
-        tick_duration: Duration,
         accounts: Option<Arc<AccountStore>>,
         metrics: Option<Arc<Metrics>>,
     ) {
@@ -117,6 +147,7 @@ impl MatchRoom {
         if guard.is_some() {
             return;
         }
+        let tick_duration = Duration::from_millis(self.tick_ms.max(10));
         let room = Arc::clone(self);
         let handle = tokio::spawn(async move {
             let mut interval = tokio::time::interval(tick_duration);
@@ -171,6 +202,7 @@ impl MatchRoom {
             schema_version: CURRENT_SCHEMA_VERSION,
             id: self.id.clone(),
             name: self.name.clone(),
+            tick_ms: self.tick_ms,
             state: self.state.lock().unwrap().clone(),
             tokens: self.tokens.lock().unwrap().clone(),
             replay_commands: self.replay_commands.lock().unwrap().clone(),
@@ -208,6 +240,8 @@ impl MatchRoom {
             id: self.id.clone(),
             name: self.name.clone(),
             tick: g.tick,
+            tick_ms: self.tick_ms,
+            speed: speed_for_tick_ms(self.tick_ms),
             finished: g.finished,
             winner: g.winner,
             players,
@@ -363,11 +397,7 @@ impl MatchManager {
     pub fn load_record(&self, record: MatchRecord, start_ticks: bool) -> Arc<MatchRoom> {
         let room = MatchRoom::from_record(record);
         if start_ticks {
-            room.start_loop(
-                self.tick_duration,
-                self.accounts.clone(),
-                self.metrics.clone(),
-            );
+            room.start_loop(self.accounts.clone(), self.metrics.clone());
         }
         self.rooms
             .lock()
@@ -382,6 +412,28 @@ impl MatchManager {
         name: Option<String>,
         start_ticks: bool,
     ) -> Result<Arc<MatchRoom>, String> {
+        let default_ms = (self.tick_duration.as_millis() as u64).max(10);
+        self.create_match_with_tick_ms(id, name, default_ms, start_ticks)
+    }
+
+    pub fn create_match_with_speed(
+        &self,
+        id: Option<String>,
+        name: Option<String>,
+        speed: u32,
+        start_ticks: bool,
+    ) -> Result<Arc<MatchRoom>, String> {
+        let tick_ms = tick_ms_for_speed(speed)?;
+        self.create_match_with_tick_ms(id, name, tick_ms, start_ticks)
+    }
+
+    fn create_match_with_tick_ms(
+        &self,
+        id: Option<String>,
+        name: Option<String>,
+        tick_ms: u64,
+        start_ticks: bool,
+    ) -> Result<Arc<MatchRoom>, String> {
         let seed = u64::from_le_bytes(random_bytes::<8>());
         let state =
             GameState::from_data_with_config(&self.world, &self.scenario, self.config.clone())?
@@ -392,17 +444,14 @@ impl MatchManager {
             schema_version: CURRENT_SCHEMA_VERSION,
             id: match_id.clone(),
             name: match_name,
+            tick_ms: tick_ms.max(10),
             state,
             tokens: BTreeMap::new(),
             replay_commands: Vec::new(),
         };
         let room = MatchRoom::from_record(record);
         if start_ticks {
-            room.start_loop(
-                self.tick_duration,
-                self.accounts.clone(),
-                self.metrics.clone(),
-            );
+            room.start_loop(self.accounts.clone(), self.metrics.clone());
         }
         let mut rooms = self.rooms.lock().unwrap();
         if rooms.contains_key(&match_id) {
@@ -583,5 +632,119 @@ mod tests {
         let rep = r1.export_replay();
         assert_eq!(rep.commands.len(), 1);
         assert!(rep.expected_hash.is_some());
+    }
+
+    #[test]
+    fn presets_de_velocidade_validos_e_invalidos() {
+        assert_eq!(tick_ms_for_speed(1), Ok(1000));
+        assert_eq!(tick_ms_for_speed(2), Ok(500));
+        assert_eq!(tick_ms_for_speed(5), Ok(200));
+        assert_eq!(tick_ms_for_speed(10), Ok(100));
+        assert!(tick_ms_for_speed(3).is_err());
+        assert_eq!(speed_for_tick_ms(1000), 1);
+        assert_eq!(speed_for_tick_ms(200), 5);
+        assert_eq!(speed_for_tick_ms(100), 10);
+    }
+
+    #[tokio::test]
+    async fn mesma_partida_em_velocidades_diferentes_gera_mesmo_hash() {
+        let (w, sc) = test_world();
+        let seed = 0x5EED_CAFE_1234_5678;
+
+        let make_room = |id: &str, tick_ms: u64| {
+            let state = GameState::from_data_with_config(&w, &sc, GameConfig::default())
+                .unwrap()
+                .with_seed(seed);
+            MatchRoom::from_record(MatchRecord {
+                schema_version: CURRENT_SCHEMA_VERSION,
+                id: id.into(),
+                name: id.into(),
+                tick_ms,
+                state,
+                tokens: BTreeMap::new(),
+                replay_commands: Vec::new(),
+            })
+        };
+
+        let slow = make_room("lenta", 40);
+        let fast = make_room("rapida", 12);
+
+        let j1_slow = slow.join(Some(1), None, None).unwrap();
+        let j1_fast = fast.join(Some(1), None, None).unwrap();
+        let j2_slow = slow.join(Some(2), None, None).unwrap();
+        let j2_fast = fast.join(Some(2), None, None).unwrap();
+
+        // Aplica exatamente a mesma sequência inicial de ordens antes de rodar os loops.
+        for (room, t1, t2) in [(&slow, &j1_slow, &j2_slow), (&fast, &j1_fast, &j2_fast)] {
+            room.apply_authenticated(
+                &t1.token,
+                Command::Produce {
+                    province: 1,
+                    kind: UnitKind::Infantry,
+                },
+            )
+            .unwrap();
+            room.apply_authenticated(
+                &t2.token,
+                Command::Produce {
+                    province: 2,
+                    kind: UnitKind::Tank,
+                },
+            )
+            .unwrap();
+        }
+
+        async fn run_to_tick(room: Arc<MatchRoom>, target: u64) -> (String, Duration) {
+            let mut rx = room.tx.subscribe();
+            let started = Instant::now();
+            room.start_loop(None, None);
+            let mut hash_at_target: Option<String> = None;
+            loop {
+                match rx.recv().await {
+                    Ok(MatchEvent::Tick) => {
+                        let g = room.state.lock().unwrap();
+                        if g.tick == target {
+                            hash_at_target = Some(state_hash(&g));
+                            break;
+                        }
+                        if g.tick > target {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        let g = room.state.lock().unwrap();
+                        if g.tick >= target {
+                            break;
+                        }
+                    }
+                    _ => break,
+                }
+            }
+            let elapsed = started.elapsed();
+            room.stop_loop();
+            // Caso o scheduler tenha avançado além de `target`, valida também via replay exato no tick `target`.
+            let hash = hash_at_target.unwrap_or_else(|| {
+                let mut rep = room.export_replay();
+                rep.final_tick = target;
+                rep.expected_hash = None;
+                let (w, sc) = test_world();
+                let initial =
+                    GameState::from_data_with_config(&w, &sc, GameConfig::default()).unwrap();
+                game_core::replay(&initial, &rep).unwrap().final_hash
+            });
+            (hash, elapsed)
+        }
+
+        let (h_fast, t_fast) = run_to_tick(Arc::clone(&fast), 15).await;
+        let (h_slow, t_slow) = run_to_tick(Arc::clone(&slow), 15).await;
+
+        assert_eq!(
+            h_fast, h_slow,
+            "o estado no tick 15 deve ser idêntico independente da velocidade de tick"
+        );
+        assert!(
+            t_fast < t_slow,
+            "partida rápida ({t_fast:?}) deve avançar mais rápido que a lenta ({t_slow:?})"
+        );
     }
 }

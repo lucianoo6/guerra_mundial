@@ -1,4 +1,4 @@
-use crate::commands::edge_ticks;
+use crate::commands::{army_edge_ticks, edge_ticks};
 use crate::model::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -109,6 +109,15 @@ fn supplied_provinces(
     reached
 }
 
+fn prune_dead_units_and_empty_armies(state: &mut GameState) {
+    state.units.retain(|_, u| u.hp > 0);
+    let alive = &state.units;
+    for army in state.armies.values_mut() {
+        army.units.retain(|uid| alive.contains_key(uid));
+    }
+    state.armies.retain(|_, a| !a.units.is_empty());
+}
+
 fn economy_and_supply(state: &mut GameState) {
     let interval = state.config.income_interval.max(1);
     if !state.tick.is_multiple_of(interval) {
@@ -140,32 +149,69 @@ fn economy_and_supply(state: &mut GameState) {
         }
     }
 
-    // Atualiza linha de suprimento e aplica atrito às unidades sem suprimento.
+    // Atualiza linha de suprimento por exército (e unidades soltas legadas) e aplica atrito.
     let contested = contested_provinces(state);
     let mut supply_nets: BTreeMap<PlayerId, BTreeSet<ProvinceId>> = BTreeMap::new();
     for &pid in state.players.keys() {
         supply_nets.insert(pid, supplied_provinces(state, pid, &contested));
     }
 
-    let attrition = state.config.unsupplied_attrition;
-    let provinces = &state.provinces;
-    for u in state.units.values_mut() {
-        if bankrupt.contains(&u.owner) {
-            u.supplied = false;
-        } else if let Some(net) = supply_nets.get(&u.owner) {
-            let in_net = net.contains(&u.location);
-            let adj_to_net = provinces
-                .get(&u.location)
-                .is_some_and(|p| p.neighbors.iter().any(|nb| net.contains(&nb.id)));
-            u.supplied = in_net || adj_to_net;
-        } else {
-            u.supplied = false;
+    let is_supplied = |owner: PlayerId, loc: ProvinceId| -> bool {
+        if bankrupt.contains(&owner) {
+            return false;
         }
-        if !u.supplied && attrition > 0 {
-            u.hp -= attrition;
+        if let Some(net) = supply_nets.get(&owner) {
+            let in_net = net.contains(&loc);
+            let adj_to_net = state
+                .provinces
+                .get(&loc)
+                .is_some_and(|p| p.neighbors.iter().any(|nb| net.contains(&nb.id)));
+            in_net || adj_to_net
+        } else {
+            false
+        }
+    };
+
+    let attrition = state.config.unsupplied_attrition;
+    let mut in_army: BTreeSet<UnitId> = BTreeSet::new();
+    let army_updates: Vec<(ArmyId, bool, Vec<UnitId>)> = state
+        .armies
+        .values()
+        .map(|a| (a.id, is_supplied(a.owner, a.location), a.units.clone()))
+        .collect();
+
+    for (aid, sup, members) in army_updates {
+        if let Some(a) = state.armies.get_mut(&aid) {
+            a.supplied = sup;
+        }
+        for uid in members {
+            in_army.insert(uid);
+            if let Some(u) = state.units.get_mut(&uid) {
+                u.supplied = sup;
+                if !sup && attrition > 0 {
+                    u.hp -= attrition;
+                }
+            }
         }
     }
-    state.units.retain(|_, u| u.hp > 0);
+
+    // Compatibilidade para unidades criadas fora de exército em testes legados.
+    let loose_updates: Vec<(UnitId, bool)> = state
+        .units
+        .values()
+        .filter(|u| !in_army.contains(&u.id))
+        .map(|u| (u.id, is_supplied(u.owner, u.location)))
+        .collect();
+    for (uid, sup) in loose_updates {
+        if let Some(u) = state.units.get_mut(&uid) {
+            u.supplied = sup;
+            if !sup && attrition > 0 {
+                u.hp -= attrition;
+            }
+        }
+    }
+
+    prune_dead_units_and_empty_armies(state);
 }
 
 fn production(state: &mut GameState) {
@@ -179,30 +225,145 @@ fn production(state: &mut GameState) {
         let id = state.next_unit_id;
         state.next_unit_id += 1;
         let max_hp = state.config.unit(o.kind).max_hp;
-        state.units.insert(
+        let unit = Unit {
             id,
-            Unit {
-                id,
-                owner: o.owner,
-                kind: o.kind,
-                hp: max_hp,
-                location: o.province,
-                movement: None,
-                supplied: true,
-            },
-        );
+            owner: o.owner,
+            kind: o.kind,
+            hp: max_hp,
+            location: o.province,
+            movement: None,
+            supplied: true,
+        };
+        state.spawn_army_for_unit(unit);
     }
 }
 
 fn movement(state: &mut GameState) {
     let contested = contested_provinces(state);
+    let mut in_army: BTreeSet<UnitId> = BTreeSet::new();
+    let mut arrived_armies: Vec<ArmyId> = Vec::new();
+
+    // 1) Move exércitos inteiros na velocidade da unidade mais lenta.
+    let army_ids: Vec<ArmyId> = state.armies.keys().copied().collect();
+    for aid in army_ids {
+        let Some((loc, members)) = state
+            .armies
+            .get(&aid)
+            .map(|a| (a.location, a.units.clone()))
+        else {
+            continue;
+        };
+        for &uid in &members {
+            in_army.insert(uid);
+        }
+        let kinds: Vec<UnitKind> = members
+            .iter()
+            .filter_map(|uid| state.units.get(uid).map(|u| u.kind))
+            .collect();
+        if kinds.is_empty() {
+            continue;
+        }
+
+        let mut new_loc = loc;
+        let mut finished_march = false;
+        let updated_mv = {
+            let Some(army) = state.armies.get_mut(&aid) else {
+                continue;
+            };
+            let Some(mv) = army.movement.as_mut() else {
+                continue;
+            };
+            if contested.contains(&army.location) && !mv.retreating {
+                continue;
+            }
+            mv.ticks_left = mv.ticks_left.saturating_sub(1);
+            if mv.ticks_left == 0 {
+                match mv.path.pop_front() {
+                    Some(next) => {
+                        army.location = next;
+                        new_loc = next;
+                        mv.retreating = false;
+                        match mv.path.front().copied() {
+                            None => {
+                                army.movement = None;
+                                finished_march = true;
+                            }
+                            Some(after) => match army_edge_ticks(
+                                &state.provinces,
+                                next,
+                                after,
+                                &kinds,
+                                &state.config,
+                            ) {
+                                Some(t) => {
+                                    let t = t.max(1);
+                                    mv.ticks_left = t;
+                                    mv.ticks_total = t;
+                                }
+                                None => {
+                                    army.movement = None;
+                                    finished_march = true;
+                                }
+                            },
+                        }
+                    }
+                    None => {
+                        army.movement = None;
+                        finished_march = true;
+                    }
+                }
+            }
+            army.movement.clone()
+        };
+
+        for uid in members {
+            if let Some(u) = state.units.get_mut(&uid) {
+                u.location = new_loc;
+                u.movement = updated_mv.clone();
+            }
+        }
+        if finished_march {
+            arrived_armies.push(aid);
+        }
+    }
+
+    // 2) Ao chegar ao destino, exércitos do mesmo dono parados na mesma província se juntam.
+    for aid in arrived_armies {
+        let Some((owner, loc)) = state.armies.get(&aid).map(|a| (a.owner, a.location)) else {
+            continue;
+        };
+        let target = state
+            .armies
+            .values()
+            .find(|a| a.id != aid && a.owner == owner && a.location == loc && a.movement.is_none())
+            .map(|a| a.id);
+        if let Some(other_id) = target {
+            let (keep_id, drop_id) = if other_id < aid {
+                (other_id, aid)
+            } else {
+                (aid, other_id)
+            };
+            if let Some(dropped) = state.armies.remove(&drop_id) {
+                if let Some(kept) = state.armies.get_mut(&keep_id) {
+                    kept.units.extend(dropped.units);
+                    kept.units.sort_unstable();
+                    kept.units.dedup();
+                    kept.supplied = kept.supplied && dropped.supplied;
+                }
+            }
+        }
+    }
+
+    // 3) Unidades soltas legadas (fora de exército).
     let provinces = &state.provinces;
     let config = &state.config;
     for unit in state.units.values_mut() {
+        if in_army.contains(&unit.id) {
+            continue;
+        }
         let Some(mv) = unit.movement.as_mut() else {
             continue;
         };
-        // Unidade engajada em combate não marcha normalmente; precisa de ordem de Retirada.
         if contested.contains(&unit.location) && !mv.retreating {
             continue;
         }
@@ -217,7 +378,11 @@ fn movement(state: &mut GameState) {
                 match mv.path.front().copied() {
                     None => unit.movement = None,
                     Some(after) => match edge_ticks(provinces, next, after, unit.kind, config) {
-                        Some(t) => mv.ticks_left = t,
+                        Some(t) => {
+                            let t = t.max(1);
+                            mv.ticks_left = t;
+                            mv.ticks_total = t;
+                        }
                         None => unit.movement = None,
                     },
                 }
@@ -283,7 +448,7 @@ fn combat(state: &mut GameState) {
             u.hp -= d;
         }
     }
-    state.units.retain(|_, u| u.hp > 0);
+    prune_dead_units_and_empty_armies(state);
 }
 
 fn capture(state: &mut GameState) {
@@ -710,5 +875,119 @@ mod tests {
             tick(state);
         }
         assert!(s_mtn.units[&1].hp > s_plains.units[&1].hp);
+    }
+
+    #[test]
+    fn exercito_formar_mover_na_velocidade_da_mais_lenta_e_dividir() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        // Produz 1 Infantaria (lenta: 4 ticks/400km) e 1 Tanque (rápido: 2 ticks/400km) em 1.
+        apply(
+            &mut s,
+            1,
+            Command::Produce {
+                province: 1,
+                kind: UnitKind::Infantry,
+            },
+        )
+        .unwrap();
+        apply(
+            &mut s,
+            1,
+            Command::Produce {
+                province: 1,
+                kind: UnitKind::Tank,
+            },
+        )
+        .unwrap();
+        run(&mut s, 10);
+        assert_eq!(s.units.len(), 2);
+        assert_eq!(s.armies.len(), 2);
+
+        // Forma um único exército com ambas as unidades.
+        apply(&mut s, 1, Command::FormArmy { units: vec![1, 2] }).unwrap();
+        assert_eq!(s.armies.len(), 1);
+        let army_id = *s.armies.keys().next().unwrap();
+        assert_eq!(s.armies[&army_id].units, vec![1, 2]);
+
+        // Move o exército para província 3 (2 arestas de 400km).
+        apply(
+            &mut s,
+            1,
+            Command::MoveArmy {
+                army: army_id,
+                to: 3,
+            },
+        )
+        .unwrap();
+        // Verifica ticks_total da etapa inicial = 4 (velocidade da Infantaria, não do Tanque!).
+        let mv = s.armies[&army_id].movement.as_ref().unwrap();
+        assert_eq!(mv.ticks_total, 4);
+        assert_eq!(mv.ticks_left, 4);
+
+        // Após 2 ticks (tempo que o Tanque sozinho levaria), o exército ainda não chegou em 2.
+        run(&mut s, 2);
+        assert_eq!(s.armies[&army_id].location, 1);
+        assert_eq!(s.units[&2].location, 1);
+
+        // Após mais 2 ticks (4 total), ambos chegam juntos na província 2.
+        run(&mut s, 2);
+        assert_eq!(s.armies[&army_id].location, 2);
+        assert_eq!(s.units[&1].location, 2);
+        assert_eq!(s.units[&2].location, 2);
+
+        // Após mais 4 ticks (8 total), ambos chegam na província 3.
+        run(&mut s, 4);
+        assert_eq!(s.armies[&army_id].location, 3);
+        assert!(s.armies[&army_id].movement.is_none());
+
+        // Divide o exército no destino extraindo a unidade 2.
+        apply(
+            &mut s,
+            1,
+            Command::SplitArmy {
+                army: army_id,
+                units: vec![2],
+            },
+        )
+        .unwrap();
+        assert_eq!(s.armies.len(), 2);
+        assert_eq!(s.armies[&army_id].units, vec![1]);
+        let new_id = *s.armies.keys().find(|&&id| id != army_id).unwrap();
+        assert_eq!(s.armies[&new_id].units, vec![2]);
+        assert_eq!(s.armies[&new_id].location, 3);
+    }
+
+    #[test]
+    fn exercitos_do_mesmo_dono_juntam_ao_chegar_na_mesma_provincia() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        let a1 = s.spawn_army_for_unit(Unit {
+            id: 1,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let a2 = s.spawn_army_for_unit(Unit {
+            id: 2,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.next_unit_id = 3;
+
+        apply(&mut s, 1, Command::MoveArmy { army: a2, to: 2 }).unwrap();
+        run(&mut s, 2);
+
+        // Ao chegar na província 2, a2 se funde automaticamente com a1.
+        assert_eq!(s.armies.len(), 1);
+        assert!(s.armies.contains_key(&a1));
+        assert_eq!(s.armies[&a1].units, vec![1, 2]);
     }
 }

@@ -2,7 +2,7 @@ use crate::config::GameConfig;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 /// Ordens que um jogador pode dar. Chegam pelo WebSocket em JSON.
 /// O `player` NÃO faz parte do comando: é derivado da sessão autenticada no servidor.
@@ -22,6 +22,25 @@ pub enum Command {
         unit: UnitId,
         to: ProvinceId,
     },
+    /// Forma um exército unificado com unidades do jogador na mesma província.
+    FormArmy {
+        units: Vec<UnitId>,
+    },
+    /// Divide um exército extraindo um subconjunto de unidades para um novo exército.
+    SplitArmy {
+        army: ArmyId,
+        units: Vec<UnitId>,
+    },
+    /// Move um exército inteiro junto (na velocidade da unidade mais lenta).
+    MoveArmy {
+        army: ArmyId,
+        to: ProvinceId,
+    },
+    /// Retirada tática de um exército inteiro para um vizinho seguro.
+    RetreatArmy {
+        army: ArmyId,
+        to: ProvinceId,
+    },
     ProposeAlliance {
         target: PlayerId,
     },
@@ -39,8 +58,10 @@ pub enum CommandError {
     UnknownPlayer,
     UnknownProvince,
     UnknownUnit,
+    UnknownArmy,
     NotYourProvince,
     NotYourUnit,
+    NotYourArmy,
     NotEnoughResources,
     NoPath,
     NotAdjacent,
@@ -49,6 +70,31 @@ pub enum CommandError {
     AlreadyAllied,
     NoPendingProposal,
     NotAllied,
+    EmptySelection,
+    UnitsNotInSameProvince,
+    InvalidSplit,
+}
+
+fn army_unit_kinds(state: &GameState, unit_ids: &[UnitId]) -> Vec<UnitKind> {
+    unit_ids
+        .iter()
+        .filter_map(|uid| state.units.get(uid).map(|u| u.kind))
+        .collect()
+}
+
+fn set_army_movement(state: &mut GameState, army_id: ArmyId, mv: Option<Movement>) {
+    let members = match state.armies.get_mut(&army_id) {
+        Some(a) => {
+            a.movement = mv.clone();
+            a.units.clone()
+        }
+        None => return,
+    };
+    for uid in members {
+        if let Some(u) = state.units.get_mut(&uid) {
+            u.movement = mv.clone();
+        }
+    }
 }
 
 pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<(), CommandError> {
@@ -85,6 +131,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::Move { unit, to } => {
+            if let Some(aid) = state.army_of_unit(unit) {
+                return apply(state, player, Command::MoveArmy { army: aid, to });
+            }
             if !state.provinces.contains_key(&to) {
                 return Err(CommandError::UnknownProvince);
             }
@@ -98,18 +147,17 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             let path = find_path(&state.provinces, from, to, kind, &state.config)
                 .ok_or(CommandError::NoPath)?;
             let first = *path.front().ok_or(CommandError::NoPath)?;
-            let ticks_left = edge_ticks(&state.provinces, from, first, kind, &state.config)
+            let ticks = edge_ticks(&state.provinces, from, first, kind, &state.config)
                 .ok_or(CommandError::NoPath)?;
             if let Some(u) = state.units.get_mut(&unit) {
-                u.movement = Some(Movement {
-                    path,
-                    ticks_left,
-                    retreating: false,
-                });
+                u.movement = Some(Movement::new(path, ticks, false));
             }
             Ok(())
         }
         Command::Retreat { unit, to } => {
+            if let Some(aid) = state.army_of_unit(unit) {
+                return apply(state, player, Command::RetreatArmy { army: aid, to });
+            }
             if !state.provinces.contains_key(&to) {
                 return Err(CommandError::UnknownProvince);
             }
@@ -122,7 +170,6 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             };
             let base_ticks = edge_ticks(&state.provinces, from, to, kind, &state.config)
                 .ok_or(CommandError::NotAdjacent)?;
-            // Não permite recuar para uma província ocupada por unidades inimigas.
             let dest_hostile = state
                 .units
                 .values()
@@ -133,12 +180,163 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             let mut path = VecDeque::new();
             path.push_back(to);
             if let Some(u) = state.units.get_mut(&unit) {
-                u.movement = Some(Movement {
-                    path,
-                    ticks_left: (base_ticks / 2).max(1),
-                    retreating: true,
-                });
+                u.movement = Some(Movement::new(path, (base_ticks / 2).max(1), true));
             }
+            Ok(())
+        }
+        Command::FormArmy { units } => {
+            let unique: BTreeSet<UnitId> = units.into_iter().collect();
+            if unique.is_empty() {
+                return Err(CommandError::EmptySelection);
+            }
+            let mut common_loc: Option<ProvinceId> = None;
+            let mut all_supplied = true;
+            for &uid in &unique {
+                let u = state.units.get(&uid).ok_or(CommandError::UnknownUnit)?;
+                if u.owner != player {
+                    return Err(CommandError::NotYourUnit);
+                }
+                match common_loc {
+                    None => common_loc = Some(u.location),
+                    Some(loc) if loc != u.location => {
+                        return Err(CommandError::UnitsNotInSameProvince);
+                    }
+                    _ => {}
+                }
+                if !u.supplied {
+                    all_supplied = false;
+                }
+            }
+            let location = common_loc.ok_or(CommandError::EmptySelection)?;
+
+            // Remove as unidades selecionadas de quaisquer exércitos anteriores.
+            for army in state.armies.values_mut() {
+                army.units.retain(|uid| !unique.contains(uid));
+            }
+            state.armies.retain(|_, a| !a.units.is_empty());
+
+            let member_vec: Vec<UnitId> = unique.into_iter().collect();
+            for &uid in &member_vec {
+                if let Some(u) = state.units.get_mut(&uid) {
+                    u.movement = None;
+                }
+            }
+            let aid = state.next_army_id.max(1);
+            state.next_army_id = aid + 1;
+            state.armies.insert(
+                aid,
+                Army {
+                    id: aid,
+                    owner: player,
+                    location,
+                    units: member_vec,
+                    movement: None,
+                    supplied: all_supplied,
+                },
+            );
+            Ok(())
+        }
+        Command::SplitArmy { army, units } => {
+            let split_set: BTreeSet<UnitId> = units.into_iter().collect();
+            if split_set.is_empty() {
+                return Err(CommandError::EmptySelection);
+            }
+            let (location, supplied, remaining) = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                let member_set: BTreeSet<UnitId> = a.units.iter().copied().collect();
+                if !split_set.is_subset(&member_set) || split_set.len() >= member_set.len() {
+                    return Err(CommandError::InvalidSplit);
+                }
+                let rem: Vec<UnitId> = a
+                    .units
+                    .iter()
+                    .copied()
+                    .filter(|uid| !split_set.contains(uid))
+                    .collect();
+                (a.location, a.supplied, rem)
+            };
+
+            if let Some(a) = state.armies.get_mut(&army) {
+                a.units = remaining;
+            }
+            let new_members: Vec<UnitId> = split_set.into_iter().collect();
+            for &uid in &new_members {
+                if let Some(u) = state.units.get_mut(&uid) {
+                    u.movement = None;
+                }
+            }
+            let new_id = state.next_army_id.max(1);
+            state.next_army_id = new_id + 1;
+            state.armies.insert(
+                new_id,
+                Army {
+                    id: new_id,
+                    owner: player,
+                    location,
+                    units: new_members,
+                    movement: None,
+                    supplied,
+                },
+            );
+            Ok(())
+        }
+        Command::MoveArmy { army, to } => {
+            if !state.provinces.contains_key(&to) {
+                return Err(CommandError::UnknownProvince);
+            }
+            let (from, kinds) = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                let ks = army_unit_kinds(state, &a.units);
+                if ks.is_empty() {
+                    return Err(CommandError::UnknownArmy);
+                }
+                (a.location, ks)
+            };
+            let path = find_army_path(&state.provinces, from, to, &kinds, &state.config)
+                .ok_or(CommandError::NoPath)?;
+            let first = *path.front().ok_or(CommandError::NoPath)?;
+            let ticks = army_edge_ticks(&state.provinces, from, first, &kinds, &state.config)
+                .ok_or(CommandError::NoPath)?;
+            set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
+            Ok(())
+        }
+        Command::RetreatArmy { army, to } => {
+            if !state.provinces.contains_key(&to) {
+                return Err(CommandError::UnknownProvince);
+            }
+            let (from, kinds) = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                let ks = army_unit_kinds(state, &a.units);
+                if ks.is_empty() {
+                    return Err(CommandError::UnknownArmy);
+                }
+                (a.location, ks)
+            };
+            let base_ticks = army_edge_ticks(&state.provinces, from, to, &kinds, &state.config)
+                .ok_or(CommandError::NotAdjacent)?;
+            let dest_hostile = state
+                .units
+                .values()
+                .any(|u| u.location == to && !state.are_allied(u.owner, player));
+            if dest_hostile {
+                return Err(CommandError::DestinationHostile);
+            }
+            let mut path = VecDeque::new();
+            path.push_back(to);
+            set_army_movement(
+                state,
+                army,
+                Some(Movement::new(path, (base_ticks / 2).max(1), true)),
+            );
             Ok(())
         }
         Command::ProposeAlliance { target } => {
@@ -148,7 +346,6 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if state.are_allied(player, target) {
                 return Err(CommandError::AlreadyAllied);
             }
-            // Se já existe proposta inversa, aceita automaticamente.
             if state.alliance_proposals.remove(&(target, player)) {
                 state
                     .alliances
@@ -211,7 +408,25 @@ pub fn edge_ticks(
     Some(config.unit(kind).travel_ticks(eff_km, nb.sea))
 }
 
-/// Caminho mais rápido em ticks (Dijkstra determinístico). Não inclui a província de origem.
+/// Ticks para um exército atravessar `from -> to`: sempre limitado pela unidade mais lenta.
+pub fn army_edge_ticks(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    from: ProvinceId,
+    to: ProvinceId,
+    kinds: &[UnitKind],
+    config: &GameConfig,
+) -> Option<u32> {
+    let mut slowest = 0u32;
+    for &k in kinds {
+        let t = edge_ticks(provinces, from, to, k, config)?;
+        if t > slowest {
+            slowest = t;
+        }
+    }
+    (slowest > 0).then_some(slowest)
+}
+
+/// Caminho mais rápido em ticks (Dijkstra determinístico) para uma unidade.
 pub fn find_path(
     provinces: &BTreeMap<ProvinceId, Province>,
     from: ProvinceId,
@@ -219,10 +434,20 @@ pub fn find_path(
     kind: UnitKind,
     config: &GameConfig,
 ) -> Option<VecDeque<ProvinceId>> {
-    if from == to {
+    find_army_path(provinces, from, to, &[kind], config)
+}
+
+/// Caminho mais rápido em ticks (Dijkstra determinístico) para um exército.
+pub fn find_army_path(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    from: ProvinceId,
+    to: ProvinceId,
+    kinds: &[UnitKind],
+    config: &GameConfig,
+) -> Option<VecDeque<ProvinceId>> {
+    if from == to || kinds.is_empty() {
         return None;
     }
-    let stats = config.unit(kind);
     let mut dist: BTreeMap<ProvinceId, u32> = BTreeMap::new();
     let mut prev: BTreeMap<ProvinceId, ProvinceId> = BTreeMap::new();
     let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
@@ -246,17 +471,10 @@ pub fn find_path(
             continue;
         };
         for nb in &p.neighbors {
-            let dest_terrain = provinces
-                .get(&nb.id)
-                .map(|dp| dp.terrain)
-                .unwrap_or(Terrain::Plains);
-            let eff_km = if kind == UnitKind::Aircraft || nb.sea {
-                nb.km
-            } else {
-                let pct = config.terrain(dest_terrain).move_cost_percent.max(50);
-                nb.km.saturating_mul(pct).div_ceil(100)
+            let Some(step) = army_edge_ticks(provinces, cur, nb.id, kinds, config) else {
+                continue;
             };
-            let next_cost = cost.saturating_add(stats.travel_ticks(eff_km, nb.sea));
+            let next_cost = cost.saturating_add(step);
             if next_cost < dist.get(&nb.id).copied().unwrap_or(u32::MAX) {
                 dist.insert(nb.id, next_cost);
                 prev.insert(nb.id, cur);

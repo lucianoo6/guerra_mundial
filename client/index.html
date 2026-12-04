@@ -283,21 +283,65 @@
   .sym-icon { width: 24px; height: 18px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
   .sym-icon svg { width: 24px; height: 18px; }
 
-  .roster { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .roster { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 210px; overflow-y: auto; }
+  .army-group {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .army-group.selected { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35); }
+  .army-group-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    background: rgba(15, 23, 42, 0.65);
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .army-group-hdr:hover { background: rgba(30, 41, 59, 0.85); }
   .roster-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    padding: 4px 7px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    padding: 4px 8px;
+    border-top: 1px solid rgba(37, 53, 73, 0.45);
     cursor: pointer;
     font-size: 11.5px;
   }
-  .roster-item:hover { border-color: var(--border-hi); }
-  .roster-item.selected { border-color: var(--gold); background: rgba(245, 158, 11, 0.12); }
+  .roster-item:first-of-type { border-top: none; }
+  .roster-item:hover { background: rgba(56, 189, 248, 0.06); }
+  .roster-item input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .army-eta {
+    margin-top: 2px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(8, 14, 22, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.5);
+    color: #bae6fd;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 600;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+  .pill.speed {
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    font-family: var(--font-mono);
+  }
 
   /* Marcadores de exército (simbologia militar SVG + formas distintas por facção para daltonismo) */
   .army-marker {
@@ -475,6 +519,7 @@
     <button id="btnAccount" class="sm">Conta</button>
     <button id="btnRanking" class="sm">Ranking</button>
     <span class="mono" style="font-size:12px"><i id="led" class="status-dot"></i><span id="status" class="muted">Offline</span></span>
+    <span id="speedBadge" class="pill speed" title="Velocidade da partida">1x</span>
     <span id="tick" class="mono" style="color:var(--accent);font-weight:600">T:0</span>
   </span>
 </header>
@@ -499,11 +544,13 @@
     </section>
 
     <section class="card">
-      <h3>Comando &amp; Seleção</h3>
+      <h3>Comando &amp; Exércitos <button id="btnSelectAllProv" class="sm" style="font-size:10px;padding:1px 6px" title="Marcar todas as unidades suas nesta província">Marcar todas</button></h3>
       <div id="sel" class="muted">Entre numa partida e selecione uma província ou exército.</div>
       <div id="unitRoster" class="roster"></div>
       <div class="row" style="margin-top:8px">
-        <button id="btnRetreat" class="danger sm" disabled>Recuar Unidade</button>
+        <button id="btnFormArmy" class="primary sm" disabled title="Agrupa as unidades marcadas na mesma província em um único exército">Formar Exército</button>
+        <button id="btnSplitArmy" class="sm" disabled title="Separa as unidades marcadas do exército selecionado em um novo exército">Dividir</button>
+        <button id="btnRetreat" class="danger sm" disabled>Recuar</button>
         <button id="btnClearSel" class="sm">Limpar</button>
       </div>
     </section>
@@ -542,6 +589,29 @@
     </section>
   </aside>
 </main>
+
+<!-- Modal Nova Sala -->
+<div class="modal-bg" id="modalNewMatch">
+  <div class="modal">
+    <h3>Nova Operação <button class="sm" onclick="closeModal('modalNewMatch')">✕</button></h3>
+    <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
+      <label class="muted" style="font-size:11.5px">Nome da sala</label>
+      <input id="newMatchName" value="Campanha Global" maxlength="48" placeholder="Nome da operação">
+      <label class="muted" style="font-size:11.5px">Velocidade da partida</label>
+      <select id="newMatchSpeed">
+        <option value="1">1x — Padrão (1 tick/s)</option>
+        <option value="2">2x — Acelerada (2 ticks/s)</option>
+        <option value="5">5x — Rápida (5 ticks/s)</option>
+        <option value="10">10x — Relâmpago (10 ticks/s)</option>
+      </select>
+      <div class="row" style="margin-top:4px;justify-content:flex-end">
+        <button onclick="closeModal('modalNewMatch')">Cancelar</button>
+        <button id="btnCreateMatchConfirm" class="primary">Criar Sala</button>
+      </div>
+      <div id="newMatchMsg" class="muted"></div>
+    </div>
+  </div>
+</div>
 
 <!-- Modal Conta -->
 <div class="modal-bg" id="modalAccount">
@@ -710,12 +780,17 @@ let currentMatchId = sessionStorage.getItem('gw_match') || 'default';
 let matchToken = sessionStorage.getItem('gw_token') || '';
 let accountToken = localStorage.getItem('gw_acc_token') || '';
 let accountProfile = null;
-let selUnit = null, selProv = null, selCountryIso = null, retreatMode = false;
+let selArmy = null, selProv = null, selCountryIso = null, retreatMode = false;
+let checkedUnits = new Set();
+let matchTickMs = 1000;
+let lastTickAt = performance.now();
+let moveRafId = null;
+let lastRosterSig = '';
 
 const centroids = {};        // province id -> [lon, lat]
 const provMeta = {};         // province id -> { name, country, terrain }
 let countryMeta = [];        // [{ iso, name, cx, cy, area }]
-const armyMarkers = new Map(); // "provId:ownerId" -> { wrap, badge, countEl, stateEl, hpFill, marker, ... }
+const armyMarkers = new Map(); // armyId -> { wrap, badge, symSpan, countEl, stateEl, hpFill, etaEl, lastKind, marker, ... }
 const appliedVisual = new Map();
 
 const $ = id => document.getElementById(id);
@@ -897,6 +972,42 @@ async function init() {
       paint: { 'line-color': '#f59e0b', 'line-width': 2.2 },
       filter: ['==', ['get', 'id'], -1],
     });
+    // 8) Rotas pontilhadas de movimento visível (J1)
+    map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'route-casing',
+      type: 'line',
+      source: 'routes',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      paint: {
+        'line-color': 'rgba(4, 9, 15, 0.85)',
+        'line-width': ['case', ['boolean', ['get', 'selected'], false], 5.0, 3.6],
+      },
+    });
+    map.addLayer({
+      id: 'route-lines',
+      type: 'line',
+      source: 'routes',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['case', ['boolean', ['get', 'selected'], false], 2.8, 2.0],
+        'line-dasharray': [2.2, 1.8],
+        'line-opacity': 0.95,
+      },
+    });
+    map.addLayer({
+      id: 'route-dest',
+      type: 'circle',
+      source: 'routes',
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: {
+        'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 5, 3.6],
+        'circle-color': ['get', 'color'],
+        'circle-stroke-color': '#080e16',
+        'circle-stroke-width': 1.5,
+      },
+    });
 
     map.on('click', 'prov-fill', e => onProvince(Number(e.features[0].properties.id)));
     map.on('mousemove', 'prov-fill', e => {
@@ -1039,7 +1150,8 @@ async function refreshMatches() {
   matchesList.forEach(m => {
     const o = document.createElement('option');
     o.value = m.id;
-    o.textContent = `${m.name} (T:${m.tick})${m.finished ? ' [FIM]' : ''}`;
+    const spd = m.speed || Math.max(1, Math.round(1000 / (m.tick_ms || 1000)));
+    o.textContent = `${m.name} (${spd}x · T:${m.tick})${m.finished ? ' [FIM]' : ''}`;
     ms.appendChild(o);
   });
   if (matchesList.some(m => m.id === currentMatchId)) ms.value = currentMatchId;
@@ -1097,12 +1209,16 @@ function connectWs() {
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'Snapshot') {
       state = m.state;
+      state.armies ||= {};
+      if (m.tick_ms) matchTickMs = Math.max(10, Number(m.tick_ms));
+      lastTickAt = performance.now();
       appliedVisual.clear();
       buildProductionButtons();
       render();
       renderLabels();
     } else if (m.type === 'Delta' && state) {
       applyDelta(m.delta);
+      lastTickAt = performance.now();
       render();
     } else if (m.type === 'Chat') {
       addChat(m.message);
@@ -1120,8 +1236,11 @@ function applyDelta(d) {
   if (d.winner !== undefined) state.winner = d.winner;
   if (d.my_resources && state.players[state.viewer]) state.players[state.viewer].resources = d.my_resources;
   if (d.provinces_changed) d.provinces_changed.forEach(p => { state.provinces[p.id] = p; });
-  if (d.units_removed) d.units_removed.forEach(uid => { delete state.units[uid]; });
+  if (d.units_removed) d.units_removed.forEach(uid => { delete state.units[uid]; checkedUnits.delete(uid); });
   if (d.units_upsert) d.units_upsert.forEach(u => { state.units[u.id] = u; });
+  state.armies ||= {};
+  if (d.armies_removed) d.armies_removed.forEach(aid => { delete state.armies[aid]; if (selArmy === aid) selArmy = null; });
+  if (d.armies_upsert) d.armies_upsert.forEach(a => { state.armies[a.id] = a; });
   if (d.production !== undefined) state.production = d.production;
   if (d.alliances !== undefined) state.alliances = d.alliances;
   if (d.alliance_proposals !== undefined) state.alliance_proposals = d.alliance_proposals;
@@ -1159,160 +1278,325 @@ function getUnitScale() {
 function updateUnitZoom() {
   const s = getUnitScale();
   $('map').style.setProperty('--u-scale', s.toFixed(3));
-  if (state && mapReady) renderUnits();
+  if (state && mapReady) renderArmies();
 }
 
-function renderUnits() {
-  // Agrupa unidades por (província, dono) como marcadores de exército/grupo
-  const byProv = {};
-  Object.values(state.units).forEach(u => {
-    const p = (byProv[u.location] ||= {});
-    (p[u.owner] ||= []).push(u);
-  });
+function haversineKm(a, b) {
+  const toRad = d => (d * Math.PI) / 180;
+  const dLat = toRad(b[1] - a[1]);
+  const dLon = toRad(b[0] - a[0]);
+  const lat1 = toRad(a[1]), lat2 = toRad(b[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return Math.max(1, Math.round(6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)))));
+}
+
+function armySpeedKmPerTick(army) {
+  let minSpeed = Infinity;
+  const unitsCfg = state?.config?.units || {};
+  for (const uid of army.units || []) {
+    const u = state.units[uid];
+    if (!u) continue;
+    const sp = unitsCfg[u.kind]?.speed_km_per_tick || 150;
+    if (sp < minSpeed) minSpeed = sp;
+  }
+  return Number.isFinite(minSpeed) ? minSpeed : 150;
+}
+
+function armyAllAirOrNavy(army) {
+  const units = (army.units || []).map(uid => state.units[uid]).filter(Boolean);
+  return units.length > 0 && units.every(u => u.kind === 'Aircraft' || u.kind === 'Navy');
+}
+
+function estimateArmyEtaTicks(army) {
+  const mv = army?.movement;
+  if (!mv || !mv.path || !mv.path.length) return 0;
+  let total = Math.max(0, mv.ticks_left || 0);
+  const speed = Math.max(1, armySpeedKmPerTick(army));
+  const ignoreTerrain = armyAllAirOrNavy(army);
+  const terrainsCfg = state?.config?.terrains || {};
+  for (let i = 0; i + 1 < mv.path.length; i++) {
+    const cA = centroids[mv.path[i]];
+    const cB = centroids[mv.path[i + 1]];
+    if (!cA || !cB) { total += 1; continue; }
+    const km = haversineKm(cA, cB);
+    const tKey = state.provinces[mv.path[i + 1]]?.terrain || provMeta[mv.path[i + 1]]?.terrain || 'Plains';
+    const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_mult || 100);
+    const effKm = Math.ceil((km * mult) / 100);
+    total += Math.max(1, Math.ceil(effKm / speed));
+  }
+  return total;
+}
+
+function formatEta(ticks) {
+  if (!ticks || ticks <= 0) return '0s';
+  const secs = Math.max(1, Math.ceil((ticks * matchTickMs) / 1000));
+  if (secs < 60) return `${secs}s`;
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
+}
+
+function getArmyPosition(army, now) {
+  const from = centroids[army.location];
+  const mv = army.movement;
+  if (!mv || !mv.path || !mv.path.length) return from || null;
+  const to = centroids[mv.path[0]];
+  if (!from || !to) return from || to || null;
+  const total = Math.max(1, mv.ticks_total || mv.ticks_left || 1);
+  const left = Math.max(0, mv.ticks_left || 0);
+  const elapsedTicks = Math.max(0, total - left);
+  const subTick = Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
+  const frac = Math.max(0, Math.min(1, (elapsedTicks + subTick) / total));
+  return [from[0] + (to[0] - from[0]) * frac, from[1] + (to[1] - from[1]) * frac];
+}
+
+function isAlliedOrSelf(ownerId) {
+  const myId = me();
+  if (ownerId === myId) return true;
+  return state.alliances.some(([a, b]) => (a === myId && b === ownerId) || (b === myId && a === ownerId));
+}
+
+function updateRoutesAndPositions(now) {
+  if (!state || !mapReady) return false;
+  const armies = Object.values(state.armies || {});
+  const features = [];
+  let anyMoving = false;
+
+  for (const army of armies) {
+    const mv = army.movement;
+    if (!mv || !mv.path || !mv.path.length) continue;
+    const pos = getArmyPosition(army, now);
+    if (!pos) continue;
+    anyMoving = true;
+
+    const m = armyMarkers.get(army.id);
+    if (m) m.marker.setLngLat(pos);
+
+    const coords = [pos];
+    for (const pid of mv.path) {
+      const c = centroids[pid];
+      if (c) coords.push(c);
+    }
+    if (coords.length >= 2) {
+      const isSelected = army.id === selArmy;
+      let color = '#38bdf8';
+      if (mv.retreating) color = '#f59e0b';
+      else if (isSelected) color = '#fbbf24';
+      else if (army.owner === me()) color = '#38bdf8';
+      else if (isAlliedOrSelf(army.owner)) color = '#4ade80';
+      else color = '#f87171';
+
+      features.push({
+        type: 'Feature',
+        properties: { armyId: army.id, color, selected: isSelected },
+        geometry: { type: 'LineString', coordinates: coords },
+      });
+      features.push({
+        type: 'Feature',
+        properties: { armyId: army.id, color, selected: isSelected },
+        geometry: { type: 'Point', coordinates: coords[coords.length - 1] },
+      });
+    }
+  }
+
+  const src = map.getSource('routes');
+  if (src) src.setData({ type: 'FeatureCollection', features });
+  return anyMoving;
+}
+
+function ensureMoveAnimation() {
+  if (moveRafId != null) return;
+  const step = () => {
+    moveRafId = null;
+    if (!state || !mapReady) return;
+    const stillMoving = updateRoutesAndPositions(performance.now());
+    if (stillMoving) moveRafId = requestAnimationFrame(step);
+  };
+  moveRafId = requestAnimationFrame(step);
+}
+
+function renderArmies() {
+  const armies = Object.values(state.armies || {}).sort((a, b) => a.id - b.id);
+  const now = performance.now();
+
+  // Detecta combate por província (facções hostis presentes na mesma província)
+  const ownersByProv = {};
+  for (const a of armies) {
+    (ownersByProv[a.location] ||= new Set()).add(a.owner);
+  }
+  const combatProvs = new Set();
+  for (const pid in ownersByProv) {
+    const owners = Array.from(ownersByProv[pid]);
+    if (owners.length >= 2 && owners.some(a => owners.some(b =>
+      a !== b && !state.alliances.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
+    ))) {
+      combatProvs.add(Number(pid));
+    }
+  }
+
+  // Exércitos parados na mesma província ficam lado a lado para serem clicáveis individualmente
+  const stationaryByProv = {};
+  for (const a of armies) {
+    const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
+    if (!moving) (stationaryByProv[a.location] ||= []).push(a);
+  }
 
   const seen = new Set();
   const scale = getUnitScale();
-  const sideStep = Math.round(34 * scale);
+  const sideStep = Math.round(36 * scale);
 
-  for (const pid in byProv) {
-    const c = centroids[pid];
-    if (!c) continue;
-    const ownerIds = Object.keys(byProv[pid]).map(Number).sort((a, b) => a - b);
-    const inCombat = ownerIds.length >= 2 && ownerIds.some(a => ownerIds.some(b =>
-      a !== b && !state.alliances.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
-    ));
+  for (const army of armies) {
+    const units = (army.units || []).map(uid => state.units[uid]).filter(Boolean);
+    if (!units.length) continue;
+    const pos = getArmyPosition(army, now);
+    if (!pos) continue;
 
-    ownerIds.forEach((ownerId, idx) => {
-      const group = byProv[pid][ownerId];
-      const key = `${pid}:${ownerId}`;
-      seen.add(key);
+    seen.add(army.id);
+    const primary = units.slice().sort((a, b) => (UNIT_POWER_RANK[b.kind] || 0) - (UNIT_POWER_RANK[a.kind] || 0))[0];
+    const fac = factionOf(army.owner) || FACTIONS[0];
+    const moving = Boolean(army.movement && army.movement.path && army.movement.path.length);
+    const retreating = Boolean(moving && army.movement.retreating);
+    const inCombat = combatProvs.has(army.location) && !moving;
+    const unsupplied = !army.supplied;
+    const isSel = army.id === selArmy;
 
-      // Tipo predominante pelo maior poder/ocorrência
-      const primary = group.slice().sort((a, b) => (UNIT_POWER_RANK[b.kind] || 0) - (UNIT_POWER_RANK[a.kind] || 0))[0];
-      const fac = factionOf(ownerId) || FACTIONS[0];
+    let hpSum = 0, hpMaxSum = 0;
+    for (const u of units) {
+      hpSum += u.hp;
+      hpMaxSum += state.config?.units?.[u.kind]?.max_hp || 100;
+    }
 
-      let hpSum = 0, hpMaxSum = 0;
-      let anyMoving = false, anyRetreating = false, anyUnsupplied = false, containsSel = false;
-      for (const u of group) {
-        const mhp = state.config?.units?.[u.kind]?.max_hp || 100;
-        hpSum += u.hp;
-        hpMaxSum += mhp;
-        if (u.movement) {
-          anyMoving = true;
-          if (u.movement.retreating) anyRetreating = true;
-        }
-        if (!u.supplied) anyUnsupplied = true;
-        if (u.id === selUnit) containsSel = true;
-      }
+    let m = armyMarkers.get(army.id);
+    if (!m) {
+      const wrap = document.createElement('div');
+      wrap.className = 'army-marker';
+      const inner = document.createElement('div');
+      inner.className = 'army-inner';
+      const badge = document.createElement('div');
+      badge.className = 'army-badge';
+      const symSpan = document.createElement('span');
+      symSpan.style.display = 'inline-flex';
+      const countEl = document.createElement('span');
+      countEl.className = 'army-count';
+      const stateEl = document.createElement('span');
+      stateEl.className = 'army-state';
+      badge.appendChild(symSpan);
+      badge.appendChild(countEl);
+      badge.appendChild(stateEl);
+      const hpBar = document.createElement('div');
+      hpBar.className = 'army-hp';
+      const hpFill = document.createElement('div');
+      hpFill.className = 'army-hp-fill';
+      hpBar.appendChild(hpFill);
+      const etaEl = document.createElement('div');
+      etaEl.className = 'army-eta';
+      etaEl.style.display = 'none';
+      inner.appendChild(badge);
+      inner.appendChild(hpBar);
+      inner.appendChild(etaEl);
+      wrap.appendChild(inner);
+      const aid = army.id;
+      wrap.addEventListener('click', ev => {
+        ev.stopPropagation();
+        onArmyClick(aid);
+      });
+      m = {
+        wrap, badge, symSpan, countEl, stateEl, hpFill, etaEl, lastKind: null,
+        marker: new maplibregl.Marker({ element: wrap, anchor: 'center' }).setLngLat(pos).addTo(map),
+      };
+      armyMarkers.set(army.id, m);
+    }
 
-      let m = armyMarkers.get(key);
-      if (!m) {
-        const wrap = document.createElement('div');
-        wrap.className = 'army-marker';
-        const inner = document.createElement('div');
-        inner.className = 'army-inner';
-        const badge = document.createElement('div');
-        badge.className = 'army-badge';
-        const symSpan = document.createElement('span');
-        symSpan.style.display = 'inline-flex';
-        const countEl = document.createElement('span');
-        countEl.className = 'army-count';
-        const stateEl = document.createElement('span');
-        stateEl.className = 'army-state';
-        badge.appendChild(symSpan);
-        badge.appendChild(countEl);
-        badge.appendChild(stateEl);
-        const hpBar = document.createElement('div');
-        hpBar.className = 'army-hp';
-        const hpFill = document.createElement('div');
-        hpFill.className = 'army-hp-fill';
-        hpBar.appendChild(hpFill);
-        inner.appendChild(badge);
-        inner.appendChild(hpBar);
-        wrap.appendChild(inner);
-        wrap.addEventListener('click', ev => {
-          ev.stopPropagation();
-          onArmyClick(Number(pid), ownerId);
-        });
-        m = {
-          wrap, badge, symSpan, countEl, stateEl, hpFill, lastKind: null,
-          marker: new maplibregl.Marker({ element: wrap, anchor: 'center' }).setLngLat(c).addTo(map),
-        };
-        armyMarkers.set(key, m);
-      }
+    if (m.lastKind !== primary.kind) {
+      m.symSpan.innerHTML = UNIT_SYMBOLS[primary.kind] || '';
+      m.lastKind = primary.kind;
+    }
 
-      if (m.lastKind !== primary.kind) {
-        m.symSpan.innerHTML = UNIT_SYMBOLS[primary.kind] || '';
-        m.lastKind = primary.kind;
-      }
+    let offset = [0, 0];
+    if (!moving) {
+      const list = stationaryByProv[army.location] || [army];
+      const idx = list.findIndex(x => x.id === army.id);
+      offset = [(idx - (list.length - 1) / 2) * sideStep, 0];
+    }
+    m.marker.setLngLat(pos).setOffset(offset);
+    m.badge.className = `army-badge ${fac.shape}` +
+      (isSel ? ' selected' : '') +
+      (inCombat ? ' combat' : '');
+    m.badge.style.background = fac.color;
+    m.badge.style.borderColor = isSel ? '#f59e0b' : fac.light;
 
-      m.marker.setLngLat(c).setOffset([(idx - (ownerIds.length - 1) / 2) * sideStep, 0]);
-      m.badge.className = `army-badge ${fac.shape}` +
-        (containsSel ? ' selected' : '') +
-        (inCombat ? ' combat' : '');
-      m.badge.style.background = fac.color;
-      m.badge.style.borderColor = containsSel ? '#f59e0b' : fac.light;
+    if (units.length > 1) {
+      m.countEl.style.display = 'flex';
+      m.countEl.textContent = String(units.length);
+    } else {
+      m.countEl.style.display = 'none';
+    }
 
-      if (group.length > 1) {
-        m.countEl.style.display = 'flex';
-        m.countEl.textContent = String(group.length);
-      } else {
-        m.countEl.style.display = 'none';
-      }
+    if (inCombat) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state fight';
+      m.stateEl.textContent = '⚔';
+    } else if (unsupplied) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state warn';
+      m.stateEl.textContent = '!';
+    } else if (retreating) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state retreat';
+      m.stateEl.textContent = '↩';
+    } else if (moving) {
+      m.stateEl.style.display = 'flex';
+      m.stateEl.className = 'army-state move';
+      m.stateEl.textContent = '▸';
+    } else {
+      m.stateEl.style.display = 'none';
+    }
 
-      if (inCombat) {
-        m.stateEl.style.display = 'flex';
-        m.stateEl.className = 'army-state fight';
-        m.stateEl.textContent = '⚔';
-      } else if (anyUnsupplied) {
-        m.stateEl.style.display = 'flex';
-        m.stateEl.className = 'army-state warn';
-        m.stateEl.textContent = '!';
-      } else if (anyRetreating) {
-        m.stateEl.style.display = 'flex';
-        m.stateEl.className = 'army-state retreat';
-        m.stateEl.textContent = '↩';
-      } else if (anyMoving) {
-        m.stateEl.style.display = 'flex';
-        m.stateEl.className = 'army-state move';
-        m.stateEl.textContent = '▸';
-      } else {
-        m.stateEl.style.display = 'none';
-      }
+    const etaTicks = moving ? estimateArmyEtaTicks(army) : 0;
+    if (moving) {
+      m.etaEl.style.display = 'block';
+      m.etaEl.textContent = `${etaTicks}t · ${formatEta(etaTicks)}`;
+    } else {
+      m.etaEl.style.display = 'none';
+    }
 
-      const pct = Math.max(0, Math.min(100, Math.round((hpSum / Math.max(1, hpMaxSum)) * 100)));
-      m.hpFill.style.width = pct + '%';
-      m.hpFill.style.background = pct > 55 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444';
-      const ownerName = state.players[ownerId]?.name || `J${ownerId}`;
-      m.wrap.title = `${ownerName} · ${group.length} unid. (${UNIT_LABELS[primary.kind]}) · HP ${pct}%${inCombat ? ' · EM COMBATE' : ''}${anyUnsupplied ? ' · SEM SUPRIMENTO' : ''}`;
-    });
+    const pct = Math.max(0, Math.min(100, Math.round((hpSum / Math.max(1, hpMaxSum)) * 100)));
+    m.hpFill.style.width = pct + '%';
+    m.hpFill.style.background = pct > 55 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444';
+    const ownerName = state.players[army.owner]?.name || `J${army.owner}`;
+    const destName = moving ? (state.provinces[army.movement.path[army.movement.path.length - 1]]?.name || '') : '';
+    m.wrap.title = `Exército #${army.id} (${ownerName}) · ${units.length} unid. (${UNIT_LABELS[primary.kind]}) · HP ${pct}%` +
+      (moving ? ` · Destino: ${destName} (ETA ${etaTicks}t / ${formatEta(etaTicks)})` : '') +
+      (inCombat ? ' · EM COMBATE' : '') +
+      (unsupplied ? ' · SEM SUPRIMENTO' : '');
   }
 
-  for (const [key, m] of armyMarkers) {
-    if (!seen.has(key)) {
+  for (const [aid, m] of armyMarkers) {
+    if (!seen.has(aid)) {
       m.marker.remove();
-      armyMarkers.delete(key);
+      armyMarkers.delete(aid);
     }
   }
+
+  const anyMoving = updateRoutesAndPositions(now);
+  if (anyMoving) ensureMoveAnimation();
 }
 
-function onArmyClick(provId, ownerId) {
-  if (ownerId !== me()) {
-    if (selUnit != null) { onProvince(provId); return; }
-    selProv = provId;
-    selCountryIso = provMeta[provId]?.country || null;
+function onArmyClick(armyId) {
+  const army = state?.armies?.[armyId];
+  if (!army) return;
+  if (army.owner !== me()) {
+    if (selArmy != null) { onProvince(army.location); return; }
+    selProv = army.location;
+    selCountryIso = provMeta[army.location]?.country || null;
     render();
     return;
   }
-  const ownUnits = Object.values(state.units)
-    .filter(u => u.location === provId && u.owner === me())
-    .sort((a, b) => a.id - b.id);
-  if (!ownUnits.length) return;
-  const curIdx = ownUnits.findIndex(u => u.id === selUnit);
-  selUnit = ownUnits[(curIdx + 1) % ownUnits.length].id;
-  selProv = provId;
-  selCountryIso = provMeta[provId]?.country || null;
+  selArmy = army.id;
+  selProv = army.location;
+  selCountryIso = provMeta[army.location]?.country || null;
   retreatMode = false;
+  checkedUnits.clear();
   render();
 }
 
@@ -1372,35 +1656,146 @@ function renderDiplomacy() {
   });
 }
 
+function updateArmyActionButtons() {
+  const checkedList = Array.from(checkedUnits)
+    .map(uid => state?.units?.[uid])
+    .filter(u => u && u.owner === me());
+
+  // Formar Exército: >= 2 unidades próprias marcadas na mesma província
+  const sameProv = checkedList.length >= 2 && checkedList.every(u => u.location === checkedList[0].location);
+  $('btnFormArmy').disabled = !sameProv;
+
+  // Dividir Exército: exército selecionado próprio, com 0 < marcadas nele < total do exército
+  const curArmy = selArmy != null ? state?.armies?.[selArmy] : null;
+  let canSplit = false;
+  if (curArmy && curArmy.owner === me() && curArmy.units.length >= 2) {
+    const inArmy = curArmy.units.filter(uid => checkedUnits.has(uid));
+    canSplit = inArmy.length > 0 && inArmy.length < curArmy.units.length;
+  }
+  $('btnSplitArmy').disabled = !canSplit;
+
+  $('btnRetreat').disabled = !(curArmy && curArmy.owner === me());
+  $('btnRetreat').classList.toggle('active-mode', retreatMode);
+}
+
 function renderRoster() {
   const box = $('unitRoster');
+  if (!state) { box.replaceChildren(); lastRosterSig = ''; return; }
+  const armiesToShow = Object.values(state.armies || {})
+    .filter(a => a.location === selProv || a.id === selArmy)
+    .sort((a, b) => a.id - b.id);
+  const sig = JSON.stringify([
+    selProv,
+    selArmy,
+    Array.from(checkedUnits).sort((a, b) => a - b),
+    armiesToShow.map(a => [
+      a.id,
+      a.location,
+      a.supplied,
+      a.movement ? [a.movement.ticks_left, a.movement.path[a.movement.path.length - 1], a.movement.retreating] : null,
+      (a.units || []).map(uid => [uid, state.units[uid]?.hp]),
+    ]),
+  ]);
+  if (sig === lastRosterSig) {
+    updateArmyActionButtons();
+    return;
+  }
+  lastRosterSig = sig;
   box.replaceChildren();
-  if (selProv == null || !state) return;
-  const unitsHere = Object.values(state.units).filter(u => u.location === selProv);
-  if (!unitsHere.length) return;
-  unitsHere.forEach(u => {
-    const item = document.createElement('div');
-    item.className = 'roster-item' + (u.id === selUnit ? ' selected' : '');
-    const fac = factionOf(u.owner) || FACTIONS[0];
-    const maxHp = state.config?.units?.[u.kind]?.max_hp || 100;
-    const status = u.movement
-      ? (u.movement.retreating ? `Recuando (${u.movement.ticks_left}t)` : `Marcha (${u.movement.ticks_left}t)`)
-      : 'Posição';
-    item.innerHTML = `<span class="row"><span class="sym-icon" style="color:${fac.light}">${UNIT_SYMBOLS[u.kind]}</span><span>#${u.id} ${UNIT_LABELS[u.kind]}</span></span><span class="mono muted">${u.hp}/${maxHp} · ${status}</span>`;
-    item.onclick = () => {
-      if (u.owner === me()) {
-        selUnit = u.id;
+  if (!armiesToShow.length) {
+    updateArmyActionButtons();
+    return;
+  }
+
+  armiesToShow.forEach(army => {
+    const units = (army.units || []).map(uid => state.units[uid]).filter(Boolean);
+    if (!units.length) return;
+    const fac = factionOf(army.owner) || FACTIONS[0];
+    const isOwn = army.owner === me();
+    const isSel = army.id === selArmy;
+    const moving = Boolean(army.movement && army.movement.path && army.movement.path.length);
+    const etaTicks = moving ? estimateArmyEtaTicks(army) : 0;
+
+    const grp = document.createElement('div');
+    grp.className = 'army-group' + (isSel ? ' selected' : '');
+
+    const hdr = document.createElement('div');
+    hdr.className = 'army-group-hdr';
+    const destName = moving
+      ? (state.provinces[army.movement.path[army.movement.path.length - 1]]?.name || '?')
+      : '';
+    const statusTxt = moving
+      ? `${army.movement.retreating ? 'Recuando' : '→ ' + destName} (${etaTicks}t · ${formatEta(etaTicks)})`
+      : `${units.length} unid.`;
+    hdr.innerHTML = `<span class="row"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${fac.color}"></span><span>Exército #${army.id}</span></span><span class="mono muted">${statusTxt}</span>`;
+    hdr.onclick = () => {
+      if (isOwn) {
+        selArmy = army.id;
+        selProv = army.location;
+        selCountryIso = provMeta[army.location]?.country || null;
         retreatMode = false;
         render();
       }
     };
-    box.appendChild(item);
+    grp.appendChild(hdr);
+
+    units.forEach(u => {
+      const item = document.createElement('div');
+      item.className = 'roster-item';
+      const maxHp = state.config?.units?.[u.kind]?.max_hp || 100;
+
+      const left = document.createElement('span');
+      left.className = 'row';
+      if (isOwn) {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = checkedUnits.has(u.id);
+        cb.addEventListener('click', ev => ev.stopPropagation());
+        cb.addEventListener('change', () => {
+          if (cb.checked) checkedUnits.add(u.id);
+          else checkedUnits.delete(u.id);
+          updateArmyActionButtons();
+        });
+        left.appendChild(cb);
+      }
+      const sym = document.createElement('span');
+      sym.className = 'sym-icon';
+      sym.style.color = fac.light;
+      sym.innerHTML = UNIT_SYMBOLS[u.kind] || '';
+      const lbl = document.createElement('span');
+      lbl.textContent = `#${u.id} ${UNIT_LABELS[u.kind]}`;
+      left.appendChild(sym);
+      left.appendChild(lbl);
+
+      const right = document.createElement('span');
+      right.className = 'mono muted';
+      right.textContent = `${u.hp}/${maxHp}`;
+
+      item.appendChild(left);
+      item.appendChild(right);
+      item.onclick = () => {
+        if (!isOwn) return;
+        selArmy = army.id;
+        selProv = army.location;
+        if (checkedUnits.has(u.id)) checkedUnits.delete(u.id);
+        else checkedUnits.add(u.id);
+        render();
+      };
+      grp.appendChild(item);
+    });
+
+    box.appendChild(grp);
   });
+
+  updateArmyActionButtons();
 }
 
 function render() {
   if (!state) return;
   $('tick').textContent = 'T:' + state.tick;
+  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
+  $('speedBadge').textContent = `${spd}x`;
+  $('speedBadge').title = `Velocidade da partida (${matchTickMs} ms/tick)`;
 
   const myPlayer = state.players[me()];
   $('myFaction').textContent = myPlayer ? myPlayer.name : '---';
@@ -1419,6 +1814,11 @@ function render() {
     banner.style.display = 'none';
   }
 
+  if (selArmy != null && !state.armies?.[selArmy]) {
+    selArmy = null;
+    retreatMode = false;
+  }
+
   if (mapReady) {
     Object.values(state.provinces).forEach(pr => {
       const fac = factionOf(pr.owner);
@@ -1433,7 +1833,7 @@ function render() {
     });
     map.setFilter('prov-sel', ['==', ['get', 'id'], selProv == null ? -1 : selProv]);
     map.setFilter('country-sel', ['==', ['get', 'iso'], selCountryIso || '']);
-    renderUnits();
+    renderArmies();
   }
 
   const parts = [];
@@ -1443,36 +1843,44 @@ function render() {
     const ti = TERRAIN_INFO[p.terrain || 'Plains'] || TERRAIN_INFO.Plains;
     parts.push(`${p.name} (${own}) · ${ti.label} (Def ${ti.def}, Mov ${ti.mov})`);
   }
-  if (selUnit != null && state.units[selUnit]) {
-    const u = state.units[selUnit];
-    const sup = u.supplied ? 'Suprida' : 'Sem suprimento';
-    parts.push(`Unidade #${u.id} (${UNIT_LABELS[u.kind]}) · ${sup}`);
+  if (selArmy != null && state.armies?.[selArmy]) {
+    const a = state.armies[selArmy];
+    const sup = a.supplied ? 'Suprido' : 'Sem suprimento';
+    const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
+    if (moving) {
+      const eta = estimateArmyEtaTicks(a);
+      const dest = state.provinces[a.movement.path[a.movement.path.length - 1]]?.name || '?';
+      parts.push(`Exército #${a.id} (${a.units.length} unid.) · ${sup} · Em marcha para ${dest} — ETA ${eta}t (${formatEta(eta)})`);
+    } else {
+      parts.push(`Exército #${a.id} (${a.units.length} unid.) · ${sup}`);
+    }
     parts.push(retreatMode ? 'Clique em uma província vizinha segura para recuar.' : 'Clique em uma província de destino para mover.');
-  } else {
-    selUnit = null;
-    retreatMode = false;
   }
-  $('sel').textContent = parts.length ? parts.join(' — ') : 'Selecione uma província ou uma unidade sua.';
-  $('btnRetreat').disabled = selUnit == null;
-  $('btnRetreat').classList.toggle('active-mode', retreatMode);
+  $('sel').textContent = parts.length ? parts.join(' — ') : 'Selecione uma província ou um exército seu.';
   renderRoster();
 
   $('queue').textContent = state.production.length
-    ? state.production.map(o => `${UNIT_LABELS[o.kind] || o.kind} em ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t)`).join('\n')
+    ? state.production.map(o => `${UNIT_LABELS[o.kind] || o.kind} em ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`).join('\n')
     : 'vazia';
 
   renderDiplomacy();
 }
 
 function onProvince(id) {
-  if (selUnit != null) {
-    if (retreatMode) {
-      send({ type: 'Retreat', unit: selUnit, to: id });
-      retreatMode = false;
-    } else {
-      send({ type: 'Move', unit: selUnit, to: id });
+  if (selArmy != null && state?.armies?.[selArmy]) {
+    const cur = state.armies[selArmy];
+    if (id !== cur.location) {
+      if (retreatMode) {
+        send({ type: 'RetreatArmy', army: selArmy, to: id });
+        retreatMode = false;
+      } else {
+        send({ type: 'MoveArmy', army: selArmy, to: id });
+      }
+      selProv = cur.location;
+      selCountryIso = provMeta[cur.location]?.country || null;
+      render();
+      return;
     }
-    selUnit = null;
   }
   selProv = id;
   selCountryIso = provMeta[id]?.country || null;
@@ -1481,19 +1889,68 @@ function onProvince(id) {
 
 $('matchSelect').onchange = fillSlotSelect;
 $('btnJoin').onclick = joinSelectedMatch;
-$('btnNewMatch').onclick = async () => {
-  const name = prompt('Nome da nova operação:', 'Campanha Global');
-  if (name === null) return;
+$('btnNewMatch').onclick = () => {
+  $('newMatchMsg').textContent = '';
+  openModal('modalNewMatch');
+};
+$('btnCreateMatchConfirm').onclick = async () => {
+  const name = $('newMatchName').value.trim();
+  const speed = Number($('newMatchSpeed').value) || 1;
   try {
-    const m = await api('/api/matches', { method: 'POST', body: JSON.stringify({ name: name.trim() || null }) });
+    const m = await api('/api/matches', {
+      method: 'POST',
+      body: JSON.stringify({ name: name || null, speed }),
+    });
     currentMatchId = m.id;
+    closeModal('modalNewMatch');
     await refreshMatches();
-    logMsg(`Sala criada: ${m.name}`);
-  } catch (e) { logMsg('Erro ao criar sala: ' + e.message, true); }
+    logMsg(`Sala criada: ${m.name} (${m.speed}x)`);
+  } catch (e) {
+    $('newMatchMsg').textContent = e.message;
+  }
 };
 
-$('btnRetreat').onclick = () => { if (selUnit != null) { retreatMode = !retreatMode; render(); } };
-$('btnClearSel').onclick = () => { selUnit = null; selProv = null; selCountryIso = null; retreatMode = false; render(); };
+$('btnSelectAllProv').onclick = () => {
+  if (selProv == null || !state) return;
+  const ownUnits = Object.values(state.units).filter(u => u.location === selProv && u.owner === me());
+  const allChecked = ownUnits.length > 0 && ownUnits.every(u => checkedUnits.has(u.id));
+  if (allChecked) ownUnits.forEach(u => checkedUnits.delete(u.id));
+  else ownUnits.forEach(u => checkedUnits.add(u.id));
+  renderRoster();
+};
+
+$('btnFormArmy').onclick = () => {
+  const ids = Array.from(checkedUnits)
+    .filter(uid => state?.units?.[uid]?.owner === me())
+    .sort((a, b) => a - b);
+  if (ids.length < 2) { logMsg('Marque pelo menos 2 unidades na mesma província.', true); return; }
+  send({ type: 'FormArmy', units: ids });
+  checkedUnits.clear();
+  updateArmyActionButtons();
+};
+
+$('btnSplitArmy').onclick = () => {
+  if (selArmy == null || !state?.armies?.[selArmy]) return;
+  const army = state.armies[selArmy];
+  const ids = army.units.filter(uid => checkedUnits.has(uid));
+  if (!ids.length || ids.length >= army.units.length) {
+    logMsg('Marque um subconjunto das unidades do exército para dividir.', true);
+    return;
+  }
+  send({ type: 'SplitArmy', army: selArmy, units: ids });
+  checkedUnits.clear();
+  updateArmyActionButtons();
+};
+
+$('btnRetreat').onclick = () => { if (selArmy != null) { retreatMode = !retreatMode; render(); } };
+$('btnClearSel').onclick = () => {
+  selArmy = null;
+  selProv = null;
+  selCountryIso = null;
+  retreatMode = false;
+  checkedUnits.clear();
+  render();
+};
 
 $('chatChan').onchange = () => { $('chatChanLabel').textContent = $('chatChan').value === 'allies' ? 'Aliados' : 'Global'; };
 $('chatForm').onsubmit = ev => {
@@ -1556,6 +2013,14 @@ $('btnRanking').onclick = async () => {
     });
   } catch (e) { tbody.innerHTML = `<tr><td colspan="4" class="muted">Erro: ${e.message}</td></tr>`; }
 };
+
+window.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && (selArmy != null || retreatMode)) {
+    selArmy = null;
+    retreatMode = false;
+    render();
+  }
+});
 
 init();
 </script>

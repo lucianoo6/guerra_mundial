@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "id": "legacy-v2",
+  "name": "Campanha Legada v2",
+  "state": {
+    "tick": 20,
+    "provinces": {
+      "1": {
+        "id": 1,
+        "name": "Norte",
+        "owner": 1,
+        "terrain": "Plains",
+        "neighbors": [{ "id": 2, "km": 400, "sea": false }],
+        "income": { "money": 50, "metal": 5, "oil": 2 }
+      },
+      "2": {
+        "id": 2,
+        "name": "Sul",
+        "owner": 2,
+        "terrain": "Mountain",
+        "neighbors": [{ "id": 1, "km": 400, "sea": false }],
+        "income": { "money": 50, "metal": 5, "oil": 2 }
+      }
+    },
+    "players": {
+      "1": {
+        "id": 1,
+        "name": "Jogador 1",
+        "resources": { "money": 1100, "metal": 110, "oil": 104 },
+        "core_provinces": [1]
+      },
+      "2": {
+        "id": 2,
+        "name": "Jogador 2",
+        "resources": { "money": 1100, "metal": 110, "oil": 104 },
+        "core_provinces": [2]
+      }
+    },
+    "units": {
+      "1": {
+        "id": 1,
+        "owner": 1,
+        "kind": "Infantry",
+        "hp": 100,
+        "location": 1,
+        "movement": { "path": [2], "ticks_left": 3, "retreating": false },
+        "supplied": true
+      }
+    },
+    "production": [],
+    "next_unit_id": 2,
+    "finished": false,
+    "winner": null,
+    "alliances": [],
+    "alliance_proposals": [],
+    "rng_seed": 7,
+    "rng_state": 7
+  },
+  "tokens": {
+    "tok-v2": {
+      "player_id": 1,
+      "player_name": "Jogador 1"
+    }
+  },
+  "replay_commands": []
+}
