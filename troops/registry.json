@@ -1,22 +1,254 @@
 [
   {
+    "id": "ah-15b-super-cougar",
+    "name": "AH-15B Super Cougar",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/ah-15b-super-cougar/leste.png",
+      "nordeste": "custom/ah-15b-super-cougar/nordeste.png",
+      "noroeste": "custom/ah-15b-super-cougar/nordeste.png",
+      "norte": "custom/ah-15b-super-cougar/norte.png",
+      "oeste": "custom/ah-15b-super-cougar/leste.png",
+      "sudeste": "custom/ah-15b-super-cougar/sudeste.png",
+      "sudoeste": "custom/ah-15b-super-cougar/sudeste.png",
+      "sul": "custom/ah-15b-super-cougar/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "archer",
+    "name": "Archer",
+    "category": "artillery",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/archer/leste.png",
+      "nordeste": "custom/archer/nordeste.png",
+      "noroeste": "custom/archer/nordeste.png",
+      "norte": "custom/archer/norte.png",
+      "oeste": "custom/archer/leste.png",
+      "sudeste": "custom/archer/sudeste.png",
+      "sudoeste": "custom/archer/sudeste.png",
+      "sul": "custom/archer/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "arleigh-burke",
+    "name": "Arleigh Burke",
+    "category": "navy",
+    "scale_level": 4,
+    "images": {
+      "leste": "custom/arleigh-burke/leste.png",
+      "nordeste": "custom/arleigh-burke/nordeste.png",
+      "noroeste": "custom/arleigh-burke/nordeste.png",
+      "norte": "custom/arleigh-burke/norte.png",
+      "oeste": "custom/arleigh-burke/leste.png",
+      "sudeste": "custom/arleigh-burke/sudeste.png",
+      "sudoeste": "custom/arleigh-burke/sudeste.png",
+      "sul": "custom/arleigh-burke/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "f-16-fighting-falcon",
+    "name": "F-16 Fighting Falcon",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/f-16-fighting-falcon/leste.png",
+      "nordeste": "custom/f-16-fighting-falcon/nordeste.png",
+      "noroeste": "custom/f-16-fighting-falcon/nordeste.png",
+      "norte": "custom/f-16-fighting-falcon/norte.png",
+      "oeste": "custom/f-16-fighting-falcon/leste.png",
+      "sudeste": "custom/f-16-fighting-falcon/sudeste.png",
+      "sudoeste": "custom/f-16-fighting-falcon/sudeste.png",
+      "sul": "custom/f-16-fighting-falcon/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "f-22-raptor",
+    "name": "F-22 Raptor",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/f-22-raptor/leste.png",
+      "nordeste": "custom/f-22-raptor/nordeste.png",
+      "noroeste": "custom/f-22-raptor/nordeste.png",
+      "norte": "custom/f-22-raptor/norte.png",
+      "oeste": "custom/f-22-raptor/leste.png",
+      "sudeste": "custom/f-22-raptor/sudeste.png",
+      "sudoeste": "custom/f-22-raptor/sudeste.png",
+      "sul": "custom/f-22-raptor/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "infantaria-motorizada-brasileira",
+    "name": "Infantaria Motorizada Brasileira",
+    "category": "infantry",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/infantaria-motorizada-brasileira/leste.png",
+      "nordeste": "custom/infantaria-motorizada-brasileira/nordeste.png",
+      "noroeste": "custom/infantaria-motorizada-brasileira/nordeste.png",
+      "norte": "custom/infantaria-motorizada-brasileira/norte.png",
+      "oeste": "custom/infantaria-motorizada-brasileira/leste.png",
+      "sudeste": "custom/infantaria-motorizada-brasileira/sudeste.png",
+      "sudoeste": "custom/infantaria-motorizada-brasileira/sudeste.png",
+      "sul": "custom/infantaria-motorizada-brasileira/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
     "id": "leopard-2a4",
     "name": "Leopard 2A4",
     "category": "tank",
+    "scale_level": 3,
     "images": {
-      "norte": "tanks/leopard2A4/cima.png",
-      "nordeste": "tanks/leopard2A4/nordeste.png",
       "leste": "tanks/leopard2A4/direita.png",
-      "sudeste": "tanks/leopard2A4/sudeste.png",
-      "sul": "tanks/leopard2A4/baixo.png",
-      "sudoeste": "tanks/leopard2A4/sudeste.png",
+      "nordeste": "tanks/leopard2A4/nordeste.png",
+      "noroeste": "tanks/leopard2A4/nordeste.png",
+      "norte": "tanks/leopard2A4/cima.png",
       "oeste": "tanks/leopard2A4/direita.png",
-      "noroeste": "tanks/leopard2A4/nordeste.png"
+      "sudeste": "tanks/leopard2A4/sudeste.png",
+      "sudoeste": "tanks/leopard2A4/sudeste.png",
+      "sul": "tanks/leopard2A4/baixo.png"
     },
     "transforms": {
-      "sudoeste": "scaleX(-1)",
+      "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
-      "noroeste": "scaleX(-1)"
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "pzh-2000",
+    "name": "PzH 2000",
+    "category": "artillery",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/pzh-2000/leste.png",
+      "nordeste": "custom/pzh-2000/nordeste.png",
+      "noroeste": "custom/pzh-2000/nordeste.png",
+      "norte": "custom/pzh-2000/norte.png",
+      "oeste": "custom/pzh-2000/leste.png",
+      "sudeste": "custom/pzh-2000/sudeste.png",
+      "sudoeste": "custom/pzh-2000/sudeste.png",
+      "sul": "custom/pzh-2000/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "f-16-fighting-falcon-xxxx",
+    "name": "Rafale C",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/f-16-fighting-falcon-xxxx/leste.png",
+      "nordeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
+      "noroeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
+      "norte": "custom/f-16-fighting-falcon-xxxx/norte.png",
+      "oeste": "custom/f-16-fighting-falcon-xxxx/leste.png",
+      "sudeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
+      "sudoeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
+      "sul": "custom/f-16-fighting-falcon-xxxx/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "rfa-lyme-bay",
+    "name": "RFA Lyme Bay",
+    "category": "navy",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/rfa-lyme-bay/leste.png",
+      "nordeste": "custom/rfa-lyme-bay/nordeste.png",
+      "noroeste": "custom/rfa-lyme-bay/nordeste.png",
+      "norte": "custom/rfa-lyme-bay/norte.png",
+      "oeste": "custom/rfa-lyme-bay/leste.png",
+      "sudeste": "custom/rfa-lyme-bay/sudeste.png",
+      "sudoeste": "custom/rfa-lyme-bay/sudeste.png",
+      "sul": "custom/rfa-lyme-bay/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "type-23-duke",
+    "name": "Type 23 Duke",
+    "category": "navy",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/type-23-duke/leste.png",
+      "nordeste": "custom/type-23-duke/nordeste.png",
+      "noroeste": "custom/type-23-duke/nordeste.png",
+      "norte": "custom/type-23-duke/norte.png",
+      "oeste": "custom/type-23-duke/leste.png",
+      "sudeste": "custom/type-23-duke/sudeste.png",
+      "sudoeste": "custom/type-23-duke/sudeste.png",
+      "sul": "custom/type-23-duke/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
+    "id": "uh-15-super-cougar",
+    "name": "UH-15 Super Cougar",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/uh-15-super-cougar/leste.png",
+      "nordeste": "custom/uh-15-super-cougar/nordeste.png",
+      "noroeste": "custom/uh-15-super-cougar/nordeste.png",
+      "norte": "custom/uh-15-super-cougar/norte.png",
+      "oeste": "custom/uh-15-super-cougar/leste.png",
+      "sudeste": "custom/uh-15-super-cougar/sudeste.png",
+      "sudoeste": "custom/uh-15-super-cougar/sudeste.png",
+      "sul": "custom/uh-15-super-cougar/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
     }
   }
 ]
