@@ -254,26 +254,49 @@
   .tab-pane { display: none; flex-direction: column; gap: 8px; }
   .tab-pane.active { display: flex; }
 
+  /* Barras de rolagem no padrão Global Strategy HUD: trilho escuro, polegar reto, cyan no hover. */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: rgba(9, 12, 16, 0.55); border-left: 1px solid rgba(42, 50, 61, 0.6); }
+  ::-webkit-scrollbar-thumb { background: #3a4654; border-radius: 0; min-height: 24px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent, #38bdf8); box-shadow: 0 0 6px rgba(56, 189, 248, 0.6); }
+  ::-webkit-scrollbar-thumb:active { background: #7dd3fc; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: #3a4654 rgba(9, 12, 16, 0.55); }
+  }
+
   .onboard-card {
-    background: rgba(14, 116, 144, 0.12);
-    border: 1px solid rgba(56, 189, 248, 0.4);
-    border-radius: 6px;
-    padding: 8px 10px;
+    background: rgba(14, 116, 144, 0.10);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-left: 2px solid var(--accent, #38bdf8);
+    padding: 4px 8px;
     flex-shrink: 0;
   }
   .onboard-card.done {
     background: rgba(20, 83, 45, 0.16);
     border-color: rgba(34, 197, 94, 0.45);
   }
+  .onboard-hdr {
+    display: flex; align-items: center; gap: 6px; cursor: pointer;
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted, #9aa5b4);
+  }
+  .onboard-hdr .ob-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .onboard-hdr .ob-progress { font-family: 'Share Tech Mono', monospace; color: var(--accent, #38bdf8); letter-spacing: 0; }
+  .onboard-hdr .ob-chev { font-size: 10px; transition: transform .15s; }
+  .onboard-card.expanded .ob-chev { transform: rotate(180deg); }
+  .onboard-hdr button { font-size: 10px; padding: 0 5px; line-height: 16px; }
   .onboard-step {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    padding: 3px 0;
+    padding: 2px 0;
     font-size: 11.5px;
     cursor: pointer;
   }
+  .onboard-card:not(.expanded) .onboard-step:not(.next) { display: none; }
   .onboard-step:hover { color: #f8fafc; }
   .onboard-step.done { color: #86efac; text-decoration: line-through; opacity: 0.85; }
 
@@ -692,6 +715,79 @@
     z-index: 3;
     pointer-events: none;
   }
+  #orderPreviewTip {
+    position: absolute;
+    z-index: 42;
+    pointer-events: none;
+    display: none;
+    min-width: 158px;
+    max-width: 248px;
+    padding: 6px 9px;
+    background: rgba(10, 15, 22, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-left: 3px solid #38bdf8;
+    border-radius: 4px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(6px);
+    font: 500 11px/1.3 var(--font-ui);
+    color: #e2e8f0;
+  }
+  #orderPreviewTip .opt-act {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font: 700 10.5px/1.1 var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+  #orderPreviewTip .opt-dst {
+    color: #f8fafc;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #orderPreviewTip .opt-meta {
+    margin-top: 2px;
+    color: #94a3b8;
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+  #orderPreviewTip.is-attack { border-left-color: #ef4444; }
+  #orderPreviewTip.is-attack .opt-act { color: #f87171; }
+  #orderPreviewTip.is-move { border-left-color: #38bdf8; }
+  #orderPreviewTip.is-move .opt-act { color: #38bdf8; }
+  #orderPreviewTip.is-retreat { border-left-color: #f59e0b; }
+  #orderPreviewTip.is-retreat .opt-act { color: #fbbf24; }
+  #orderPreviewTip.is-recon { border-left-color: #22d3ee; }
+  #orderPreviewTip.is-recon .opt-act { color: #22d3ee; }
+  #orderPreviewTip.is-blocked { border-left-color: #64748b; }
+  #orderPreviewTip.is-blocked .opt-act { color: #94a3b8; }
+  #orderPreviewTip.is-blocked .opt-meta { color: #f87171; }
+
+  .cursor-move {
+    cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><circle cx='14' cy='14' r='4' fill='none' stroke='%23040910' stroke-width='3'/><circle cx='14' cy='14' r='4' fill='none' stroke='%2338bdf8' stroke-width='1.8'/><path d='M14 2v6M14 20v6M2 14h6M20 14h6' stroke='%23040910' stroke-width='3' stroke-linecap='round'/><path d='M14 2v6M14 20v6M2 14h6M20 14h6' stroke='%2338bdf8' stroke-width='1.8' stroke-linecap='round'/><circle cx='14' cy='14' r='1.4' fill='%23ffffff'/></svg>") 14 14, crosshair !important;
+  }
+  .cursor-attack {
+    cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'><circle cx='15' cy='15' r='9' fill='none' stroke='%23040910' stroke-width='3.2'/><circle cx='15' cy='15' r='9' fill='none' stroke='%23ef4444' stroke-width='1.8'/><path d='M15 2v6M15 22v6M2 15h6M22 15h6' stroke='%23040910' stroke-width='3.2' stroke-linecap='round'/><path d='M15 2v6M15 22v6M2 15h6M22 15h6' stroke='%23ef4444' stroke-width='1.8' stroke-linecap='round'/><circle cx='15' cy='15' r='2' fill='%23ef4444'/></svg>") 15 15, crosshair !important;
+  }
+  .cursor-retreat {
+    cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><circle cx='14' cy='14' r='8' fill='none' stroke='%23040910' stroke-width='3'/><circle cx='14' cy='14' r='8' fill='none' stroke='%23f59e0b' stroke-width='1.8' stroke-dasharray='4 3'/><path d='M17 14H10m0 0l3-3m-3 3l3 3' fill='none' stroke='%23f59e0b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") 14 14, pointer !important;
+  }
+  .cursor-recon {
+    cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><circle cx='14' cy='14' r='9' fill='none' stroke='%23040910' stroke-width='3'/><circle cx='14' cy='14' r='9' fill='none' stroke='%2322d3ee' stroke-width='1.6' stroke-dasharray='5 3'/><circle cx='14' cy='14' r='3.5' fill='none' stroke='%2322d3ee' stroke-width='1.6'/><circle cx='14' cy='14' r='1.3' fill='%23ffffff'/></svg>") 14 14, crosshair !important;
+  }
+  .cursor-blocked {
+    cursor: not-allowed !important;
+  }
+
+  .army-badge-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
   .army-badge {
     width: 34px;
     height: 24px;
@@ -722,6 +818,7 @@
     position: absolute;
     top: -6px;
     right: -6px;
+    z-index: 4;
     min-width: 15px;
     height: 15px;
     padding: 0 3px;
@@ -732,14 +829,17 @@
     font-family: var(--font-mono);
     font-size: 9.5px;
     font-weight: 700;
+    line-height: 1;
     display: flex;
     align-items: center;
     justify-content: center;
+    pointer-events: none;
   }
   .army-state {
     position: absolute;
     top: -6px;
     left: -6px;
+    z-index: 4;
     width: 14px;
     height: 14px;
     border-radius: 50%;
@@ -748,9 +848,11 @@
     color: #f8fafc;
     font-size: 9px;
     font-weight: 700;
+    line-height: 1;
     display: flex;
     align-items: center;
     justify-content: center;
+    pointer-events: none;
   }
   .army-state.warn { background: #b91c1c; border-color: #fca5a5; }
   .army-state.move { background: #0369a1; border-color: #7dd3fc; }
@@ -1428,7 +1530,7 @@
   .td-filters button.active { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
   .td-filters button i { min-width: 15px; height: 15px; padding: 0 3px; display: grid; place-items: center; color: #66747f; background: #202933; border-radius: 8px; font: normal 8.5px var(--font-mono); }
   .td-filters button.active i { color: #10171c; background: var(--accent); }
-  .td-feed { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #36434d #11161c; }
+  .td-feed { min-height: 0; overflow-y: auto; }
   .td-event { border-bottom: 1px solid #2a323a; border-left: 2px solid #3e4a54; background: #12181e; }
   .td-event.attack, .td-event.intel { border-left-color: var(--red); }
   .td-event.progress { border-left-color: var(--accent); }
@@ -1590,6 +1692,8 @@
 
   /* ---- S2: Dossiê de Província ---- */
   #provPanel { left: 12px; bottom: 14px; width: 368px; z-index: 16; display: flex; flex-direction: column; }
+  /* O Dossiê já mostra o resumo da província: no painel lateral fica só a mobilização. */
+  body.has-prov-panel #provSummaryCard { display: none; }
   body.has-prov-panel aside#sideDrawer { bottom: var(--prov-panel-offset, 300px); max-height: min(360px, calc(100% - var(--prov-panel-offset, 300px) - var(--launch-clear, 140px))); }
   .pd-head { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-bottom: 1px solid var(--border); background: linear-gradient(105deg, rgba(56,189,248,.05), transparent); }
   .pd-flag { min-width: 30px; display: grid; place-items: center; }
@@ -2288,6 +2392,7 @@
     </div>
 
     <button id="btnLegendToggle" class="sm" type="button" data-i18n="btnLegend">Terrenos</button>
+    <div id="orderPreviewTip"></div>
     <div id="mapHud" data-i18n="mapLoading">Carregando mapa estratégico...</div>
   </div>
 
@@ -2307,10 +2412,12 @@
     </div>
 
     <div id="onboardingCard" class="onboard-card">
-      <h3 style="margin-bottom:5px;border-bottom:none;padding-bottom:0">
-        <span data-i18n="onboardTitle">Primeiros Passos</span>
-        <button id="btnDismissOnboard" class="sm" style="font-size:10px;padding:1px 6px" type="button">✕</button>
-      </h3>
+      <div class="onboard-hdr" id="onboardHdr" title="Mostrar/ocultar passos">
+        <span class="ob-title" id="onboardTitleText" data-i18n="onboardTitle">Primeiros Passos</span>
+        <span class="ob-progress" id="onboardProgress">0/3</span>
+        <span class="ob-chev">▾</span>
+        <button id="btnDismissOnboard" class="sm" type="button" aria-label="Fechar">✕</button>
+      </div>
       <div class="onboard-step" id="obStepProduce">
         <span data-i18n="obProduce">1. Produzir uma unidade na sua província</span>
         <span class="mono" id="obProduceMark">○</span>
@@ -2328,7 +2435,7 @@
     <div class="side-scroll">
       <!-- ABA 1: PROVÍNCIA -->
       <div class="tab-pane active" id="pane-province">
-        <section class="card">
+        <section class="card" id="provSummaryCard">
           <h3><span data-i18n="hdrProvince">Província Selecionada</span> <span id="provBldgTag" class="muted">---</span></h3>
           <div id="selProvSummary" class="muted" data-i18n="selProvHint">Clique em uma província no mapa para inspecionar, construir ou mobilizar unidades.</div>
         </section>
@@ -3521,12 +3628,12 @@ const BUILDING_LABELS = {
 };
 
 const TERRAIN_INFO = {
-  Plains:   { label: 'Planície', color: '#2d3b30', def: '+0', mov: '100%' },
-  Forest:   { label: 'Floresta', color: '#213127', def: '+2', mov: '125%' },
-  Jungle:   { label: 'Selva',    color: '#192d22', def: '+3', mov: '140%' },
-  Desert:   { label: 'Deserto',  color: '#4c4333', def: '+0', mov: '120%' },
-  Mountain: { label: 'Montanha', color: '#3b3e44', def: '+4', mov: '160%' },
-  Tundra:   { label: 'Tundra',   color: '#44525c', def: '+1', mov: '135%' },
+  Plains:   { label: 'Planície', color: '#272e36', def: '+0', mov: '100%' },
+  Forest:   { label: 'Floresta', color: '#222930', def: '+2', mov: '125%' },
+  Jungle:   { label: 'Selva',    color: '#1d242b', def: '+3', mov: '140%' },
+  Desert:   { label: 'Deserto',  color: '#303740', def: '+0', mov: '120%' },
+  Mountain: { label: 'Montanha', color: '#3a424c', def: '+4', mov: '160%' },
+  Tundra:   { label: 'Tundra',   color: '#343d47', def: '+1', mov: '135%' },
 };
 
 // Paleta de facções com 16 cores distintas + 4 formas (suporte a 50 nações e daltonismo) e emblemas originais
@@ -3644,14 +3751,14 @@ function makeSmoothReliefImage() {
       const h0 = vnoise(u, v, 8) * 0.55 + vnoise(u, v, 16) * 0.30 + vnoise(u, v, 32) * 0.15;
       const hx = vnoise(u + 1 / S, v, 8) * 0.55 + vnoise(u + 1 / S, v, 16) * 0.30 + vnoise(u + 1 / S, v, 32) * 0.15;
       const hy = vnoise(u, v + 1 / S, 8) * 0.55 + vnoise(u, v + 1 / S, 16) * 0.30 + vnoise(u, v + 1 / S, 32) * 0.15;
-      // Sombreamento direcional NW -> SE
-      const slope = (hx - h0) * 6.5 + (hy - h0) * 6.5;
-      const shade = Math.max(0, Math.min(255, Math.round(128 + slope * 110)));
+      // Sombreamento direcional NW -> SE (relevo cartográfico destacado sem poluição de cor)
+      const slope = (hx - h0) * 7.5 + (hy - h0) * 7.5;
+      const shade = Math.max(0, Math.min(255, Math.round(128 + slope * 135)));
       const idx = (y * S + x) * 4;
       d[idx] = shade;
       d[idx + 1] = shade;
       d[idx + 2] = Math.min(255, shade + 6);
-      d[idx + 3] = 44; // transparência sutil para dar relevo sem poluir
+      d[idx + 3] = 68;
     }
   }
   return { width: S, height: S, data: new Uint8Array(d.buffer) };
@@ -3745,9 +3852,14 @@ let prevProductionKeys = null;
 let prevConstructionKeys = null;
 let onboardState = { produced: false, moved: false, researched: false };
 let onboardDismissed = localStorage.getItem('gw_onboard_dismissed') === '1';
+const ONBOARD_AUTO_HIDE_MS = 6000;
+let onboardAutoHide = null;
 
 const centroids = {};        // province id -> [lon, lat]
 const provMeta = {};         // province id -> { name, country, terrain }
+let worldGraph = {};         // province id -> [neighbor ids]
+let hoverProvId = null;
+let hoverPoint = null;
 let countryMeta = [];        // [{ iso, name, cx, cy, area }]
 const armyMarkers = new Map(); // armyId -> { wrap, badge, symSpan, countEl, stateEl, hpFill, etaEl, lastKind, marker, ... }
 const appliedVisual = new Map();
@@ -4021,8 +4133,22 @@ function updateOnboarding() {
   const allDone = onboardState.produced && onboardState.moved && onboardState.researched;
   card.style.display = 'block';
   card.classList.toggle('done', allDone);
-  const titleSpan = card.querySelector('h3 span');
-  if (titleSpan) titleSpan.textContent = allDone ? t('onboardComplete') : t('onboardTitle');
+  $('onboardTitleText').textContent = allDone ? t('onboardComplete') : t('onboardTitle');
+  const steps = [
+    ['obStepProduce', onboardState.produced],
+    ['obStepMove', onboardState.moved],
+    ['obStepResearch', onboardState.researched],
+  ];
+  $('onboardProgress').textContent = `${steps.filter(([, ok]) => ok).length}/${steps.length}`;
+  const nextId = (steps.find(([, ok]) => !ok) || [])[0];
+  steps.forEach(([id]) => $(id).classList.toggle('next', id === nextId));
+  if (allDone && !onboardAutoHide) {
+    onboardAutoHide = setTimeout(() => {
+      onboardDismissed = true;
+      localStorage.setItem('gw_onboard_dismissed', '1');
+      updateOnboarding();
+    }, ONBOARD_AUTO_HIDE_MS);
+  }
 
   $('obStepProduce').classList.toggle('done', onboardState.produced);
   $('obProduceMark').textContent = onboardState.produced ? '✓' : '○';
@@ -4153,10 +4279,12 @@ async function init() {
   $('icoOil').innerHTML = RESOURCE_ICONS.Oil;
   applyStaticI18n();
 
-  const [geo, countriesGeo] = await Promise.all([
+  const [geo, countriesGeo, graphData] = await Promise.all([
     fetch('/world.geojson').then(r => r.json()),
     fetch('/countries.geojson').then(r => r.json()).catch(() => ({ type: 'FeatureCollection', features: [] })),
+    fetch('/world-graph.json').then(r => r.json()).catch(() => ({})),
   ]);
+  worldGraph = graphData || {};
 
   const landGeo = { type: 'FeatureCollection', features: [] };
   const seaGeo = { type: 'FeatureCollection', features: [] };
@@ -4206,18 +4334,37 @@ async function init() {
     const relief = makeSmoothReliefImage();
     map.addImage('land-relief', relief, { pixelRatio: 2 });
 
+    map.addSource('satellite-lowres', {
+      type: 'raster',
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      tileSize: 256,
+      maxzoom: 5,
+      attribution: 'Tiles © Esri — World Imagery (Low-Res)',
+    });
+    map.addLayer({
+      id: 'satellite-base',
+      type: 'raster',
+      source: 'satellite-lowres',
+      paint: {
+        'raster-resampling': 'linear',
+        'raster-saturation': -0.20,
+        'raster-brightness-max': 0.88,
+        'raster-contrast': 0.10,
+      },
+    });
+
     map.addSource('sea', { type: 'geojson', data: seaGeo, promoteId: 'id' });
     map.addSource('prov', { type: 'geojson', data: landGeo, promoteId: 'id' });
     map.addSource('countries', { type: 'geojson', data: countriesGeo });
 
-    // 0) Zonas marítimas (J7) desenhadas sob os continentes para recorte costeiro natural
+    // 0) Zonas marítimas (J7) sutis sobre o satélite low-res
     map.addLayer({
       id: 'sea-fill',
       type: 'fill',
       source: 'sea',
       paint: {
-        'fill-color': ['case', ['boolean', ['feature-state', 'visible'], false], '#0d2238', '#081523'],
-        'fill-opacity': ['case', ['boolean', ['feature-state', 'visible'], false], 0.52, 0.25],
+        'fill-color': ['case', ['boolean', ['feature-state', 'visible'], false], '#0a1c30', '#040910'],
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'visible'], false], 0.10, 0.38],
       },
     });
     map.addLayer({
@@ -4225,8 +4372,8 @@ async function init() {
       type: 'line',
       source: 'sea',
       paint: {
-        'line-color': 'rgba(56, 189, 248, 0.14)',
-        'line-width': 0.7,
+        'line-color': 'rgba(56, 189, 248, 0.18)',
+        'line-width': 0.75,
         'line-dasharray': [3, 3],
       },
     });
@@ -4238,7 +4385,7 @@ async function init() {
       filter: ['==', ['get', 'id'], -1],
     });
 
-    // 1) Cor base suave por terreno (dessaturada)
+    // 1) Camada de terreno transparente para exibir o relevo real (hillshade) por baixo
     map.addLayer({
       id: 'prov-terrain',
       type: 'fill',
@@ -4253,17 +4400,17 @@ async function init() {
           'Tundra',   TERRAIN_INFO.Tundra.color,
           TERRAIN_INFO.Plains.color,
         ],
-        'fill-opacity': 1.0,
+        'fill-opacity': 0.0,
       },
     });
-    // 2) Relevo sombreado cartográfico próprio (sem tiles externos)
+    // 2) Relevo procedural desligado (substituído pelo hillshade topográfico real)
     map.addLayer({
       id: 'prov-relief',
       type: 'fill',
       source: 'prov',
-      paint: { 'fill-pattern': 'land-relief', 'fill-opacity': 0.9 },
+      paint: { 'fill-pattern': 'land-relief', 'fill-opacity': 0.0 },
     });
-    // 3) Cor da nação dona em baixa opacidade para manter o terreno visível por baixo
+    // 3) Sobreposição tática (próprio, conquista, aliado, inimigo) preservando o satélite por baixo
     map.addLayer({
       id: 'prov-fill',
       type: 'fill',
@@ -4283,25 +4430,25 @@ async function init() {
         'fill-opacity': ['coalesce', ['feature-state', 'fogOpacity'], 0.0],
       },
     });
-    // 5) Fronteiras finas de províncias
+    // 5) Fronteiras finas de províncias (legíveis sobre vegetação e deserto)
     map.addLayer({
       id: 'prov-line',
       type: 'line',
       source: 'prov',
-      paint: { 'line-color': 'rgba(10, 18, 28, 0.72)', 'line-width': 0.8 },
+      paint: { 'line-color': 'rgba(226, 232, 240, 0.22)', 'line-width': 0.8 },
     });
-    // 6) Fronteiras grossas de países (casing escuro + linha metálica)
+    // 6) Fronteiras grossas de países (casing escuro + linha clara nítida)
     map.addLayer({
       id: 'country-casing',
       type: 'line',
       source: 'countries',
-      paint: { 'line-color': 'rgba(4, 9, 15, 0.9)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 1.4, 5, 2.8] },
+      paint: { 'line-color': 'rgba(4, 9, 15, 0.85)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 1.5, 5, 3.0] },
     });
     map.addLayer({
       id: 'country-line',
       type: 'line',
       source: 'countries',
-      paint: { 'line-color': 'rgba(148, 163, 184, 0.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 0.7, 5, 1.3] },
+      paint: { 'line-color': 'rgba(226, 232, 240, 0.62)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 0.8, 5, 1.4] },
     });
     // 7) Destaque do país selecionado e da província selecionada
     map.addLayer({
@@ -4310,6 +4457,13 @@ async function init() {
       source: 'countries',
       paint: { 'line-color': '#38bdf8', 'line-width': 2.4, 'line-opacity': 0.9 },
       filter: ['==', ['get', 'iso'], ''],
+    });
+    map.addLayer({
+      id: 'prov-sel-fill',
+      type: 'fill',
+      source: 'prov',
+      paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.16 },
+      filter: ['==', ['get', 'id'], -1],
     });
     map.addLayer({
       id: 'prov-sel',
@@ -4354,6 +4508,76 @@ async function init() {
         'circle-stroke-width': 1.5,
       },
     });
+    // 9) Prévia interativa do trajeto e mira no hover antes de clicar
+    map.addSource('preview-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'preview-casing',
+      type: 'line',
+      source: 'preview-route',
+      filter: ['==', ['get', 'role'], 'path'],
+      paint: {
+        'line-color': 'rgba(4, 9, 15, 0.85)',
+        'line-width': 5.2,
+      },
+    });
+    map.addLayer({
+      id: 'preview-line',
+      type: 'line',
+      source: 'preview-route',
+      filter: ['==', ['get', 'role'], 'path'],
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': 2.6,
+        'line-dasharray': [2.4, 1.8],
+        'line-opacity': 0.95,
+      },
+    });
+    map.addLayer({
+      id: 'preview-reticle-casing',
+      type: 'line',
+      source: 'preview-route',
+      filter: ['==', ['get', 'role'], 'reticle'],
+      paint: {
+        'line-color': 'rgba(4, 9, 15, 0.9)',
+        'line-width': 3.6,
+      },
+    });
+    map.addLayer({
+      id: 'preview-reticle',
+      type: 'line',
+      source: 'preview-route',
+      filter: ['==', ['get', 'role'], 'reticle'],
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': 1.8,
+        'line-opacity': 0.95,
+      },
+    });
+    map.addLayer({
+      id: 'preview-target-ring',
+      type: 'circle',
+      source: 'preview-route',
+      filter: ['==', ['get', 'role'], 'target'],
+      paint: {
+        'circle-radius': ['case', ['boolean', ['get', 'isAttack'], false], 11, 7],
+        'circle-color': ['get', 'color'],
+        'circle-opacity': 0.14,
+        'circle-stroke-color': ['get', 'color'],
+        'circle-stroke-width': 2.0,
+      },
+    });
+    map.addLayer({
+      id: 'preview-target-dot',
+      type: 'circle',
+      source: 'preview-route',
+      filter: ['==', ['get', 'role'], 'target'],
+      paint: {
+        'circle-radius': 3.0,
+        'circle-color': ['get', 'color'],
+        'circle-stroke-color': '#040910',
+        'circle-stroke-width': 1.2,
+      },
+    });
 
     map.on('click', 'prov-fill', e => onProvince(Number(e.features[0].properties.id)));
     map.on('click', 'sea-fill', e => {
@@ -4372,7 +4596,12 @@ async function init() {
       const coastTxt = pv && pv.coastal ? ` · ${t('coastal')}` : '';
       const vpTxt = pv && pv.victory_points ? (pv.is_key_province ? ` · ★ ${t('keyShort')} ${pv.victory_points} VP` : ` · ${pv.victory_points} VP`) : '';
       $('mapHud').textContent = `${props.name} (${props.country || props.iso}) · ${owner} · ${terrainLabel(terrainKey)} (${t('defShort')} ${ti.def}, ${t('movShort')} ${ti.mov})${coastTxt}${moraleTxt}${vpTxt} · ${vis}`;
-      map.getCanvas().style.cursor = 'pointer';
+      hoverProvId = id;
+      hoverPoint = e.point;
+      if (!updateOrderPreview(id, e.point)) {
+        setMapCursorClass('');
+        map.getCanvas().style.cursor = 'pointer';
+      }
     });
     map.on('mousemove', 'sea-fill', e => {
       if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
@@ -4381,15 +4610,20 @@ async function init() {
       const pv = state && state.provinces[id];
       const vis = pv ? (pv.visible ? t('visible') : t('fog')) : '---';
       $('mapHud').textContent = `${props.name} · ${t('seaHint')} · ${vis}`;
-      map.getCanvas().style.cursor = 'pointer';
+      hoverProvId = id;
+      hoverPoint = e.point;
+      if (!updateOrderPreview(id, e.point)) {
+        setMapCursorClass('');
+        map.getCanvas().style.cursor = 'pointer';
+      }
     });
     map.on('mouseleave', 'prov-fill', () => {
       $('mapHud').textContent = t('mapIdleHint');
-      map.getCanvas().style.cursor = '';
+      clearOrderPreview();
     });
     map.on('mouseleave', 'sea-fill', () => {
       $('mapHud').textContent = t('mapIdleHint');
-      map.getCanvas().style.cursor = '';
+      clearOrderPreview();
     });
 
     map.on('zoom', updateUnitZoom);
@@ -5162,6 +5396,343 @@ function isAlliedOrSelf(ownerId) {
   return state.alliances.some(([a, b]) => (a === myId && b === ownerId) || (b === myId && a === ownerId));
 }
 
+const MAP_CURSOR_CLASSES = ['cursor-move', 'cursor-attack', 'cursor-retreat', 'cursor-recon', 'cursor-blocked'];
+function setMapCursorClass(cls) {
+  if (!map) return;
+  const cv = map.getCanvas();
+  if (!cv) return;
+  for (const c of MAP_CURSOR_CLASSES) cv.classList.remove(c);
+  if (cls) {
+    cv.style.cursor = '';
+    cv.classList.add(cls);
+  }
+}
+
+function clearOrderPreview() {
+  hoverProvId = null;
+  hoverPoint = null;
+  const tip = $('orderPreviewTip');
+  if (tip) tip.style.display = 'none';
+  setMapCursorClass('');
+  if (map && mapReady) {
+    map.getCanvas().style.cursor = '';
+    const src = map.getSource('preview-route');
+    if (src) src.setData({ type: 'FeatureCollection', features: [] });
+  }
+}
+
+function armyHasKind(army, kind) {
+  return (army.units || []).some(uid => state?.units?.[uid]?.kind === kind);
+}
+function armyIsPureNavy(army) {
+  const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
+  return us.length > 0 && us.every(u => u.kind === 'Navy');
+}
+function armyIsPureAir(army) {
+  const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
+  return us.length > 0 && us.every(u => u.kind === 'Aircraft');
+}
+function armyIsInCombatClient(army) {
+  if (!state?.armies) return false;
+  return Object.values(state.armies).some(o =>
+    o.id !== army.id && o.location === army.location && o.owner !== army.owner && !isAlliedOrSelf(o.owner)
+  );
+}
+
+function bfsGraphDist(startId, targetId, maxHops = 12) {
+  if (startId === targetId) return 0;
+  const seen = new Set([startId]);
+  const q = [[startId, 0]];
+  let head = 0;
+  while (head < q.length) {
+    const [u, d] = q[head++];
+    if (d >= maxHops) continue;
+    const nbs = worldGraph[u] || worldGraph[String(u)] || [];
+    for (const v of nbs) {
+      if (v === targetId) return d + 1;
+      if (!seen.has(v)) { seen.add(v); q.push([v, d + 1]); }
+    }
+  }
+  return Infinity;
+}
+
+function computePreviewPath(army, fromId, toId) {
+  if (fromId === toId) return { path: [fromId], ticks: 0, amphibious: false };
+  const pureNavy = armyIsPureNavy(army);
+  const pureAir = armyIsPureAir(army);
+  const targetIsSea = Boolean(state?.provinces?.[toId]?.is_sea || provMeta[toId]?.isSea);
+  if (pureNavy && !targetIsSea) return null;
+
+  const speed = Math.max(1, armySpeedKmPerTick(army));
+  const ignoreTerrain = armyAllAirOrNavy(army);
+  const terrainsCfg = state?.config?.terrains || {};
+  const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
+  const embarkCost = state?.config?.embark_ticks || 300;
+  const disembarkCost = state?.config?.disembark_ticks || 300;
+
+  // Dijkstra ponderado pelo tempo real em ticks (igual ao game-core)
+  const dist = new Map([[fromId, 0]]);
+  const prev = new Map();
+  const visited = new Set();
+  const pq = [[0, fromId]];
+
+  while (pq.length) {
+    let bestIdx = 0;
+    for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[bestIdx][0]) bestIdx = i;
+    const [d, u] = pq[bestIdx];
+    pq[bestIdx] = pq[pq.length - 1];
+    pq.pop();
+    if (visited.has(u)) continue;
+    visited.add(u);
+    if (u === toId) break;
+
+    const uSea = Boolean(state?.provinces?.[u]?.is_sea || provMeta[u]?.isSea);
+    const nbs = worldGraph[u] || worldGraph[String(u)] || [];
+    for (const v of nbs) {
+      if (visited.has(v)) continue;
+      const vSea = Boolean(state?.provinces?.[v]?.is_sea || provMeta[v]?.isSea);
+      if (pureNavy && !vSea) continue;
+      const cA = centroids[u], cB = centroids[v];
+      let step = 1;
+      if (cA && cB) {
+        const km = haversineKm(cA, cB);
+        const tKey = state?.provinces?.[v]?.terrain || provMeta[v]?.terrain || 'Plains';
+        const mult = (ignoreTerrain || vSea) ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
+        const effKm = Math.ceil((km * mult) / 100);
+        step = Math.max(1, Math.ceil((effKm * timeScale) / speed));
+      }
+      if (!pureNavy && !pureAir) {
+        if (!uSea && vSea) step += embarkCost;
+        else if (uSea && !vSea) step += disembarkCost;
+      }
+      const nd = d + step;
+      if (nd < (dist.get(v) ?? Infinity)) {
+        dist.set(v, nd);
+        prev.set(v, u);
+        pq.push([nd, v]);
+      }
+    }
+  }
+  if (!dist.has(toId)) return null;
+  const path = [];
+  let cur = toId;
+  let amphibious = false;
+  while (cur != null) {
+    path.push(cur);
+    if (!pureNavy && !pureAir && (state?.provinces?.[cur]?.is_sea || provMeta[cur]?.isSea)) amphibious = true;
+    cur = prev.get(cur);
+  }
+  path.reverse();
+  return { path, ticks: dist.get(toId), amphibious };
+}
+
+function buildReticleFeatures(coord, color) {
+  if (!coord || !map) return [];
+  const scale = Math.pow(2, 3 - map.getZoom());
+  const inner = 0.22 * scale;
+  const outer = 0.62 * scale;
+  const [x, y] = coord;
+  const segs = [
+    [[x, y + inner], [x, y + outer]],
+    [[x, y - inner], [x, y - outer]],
+    [[x + inner, y], [x + outer, y]],
+    [[x - inner, y], [x - outer, y]],
+  ];
+  return segs.map(coordinates => ({
+    type: 'Feature',
+    properties: { role: 'reticle', color },
+    geometry: { type: 'LineString', coordinates },
+  }));
+}
+
+function updateOrderPreview(targetId, pt) {
+  const tip = $('orderPreviewTip');
+  const src = map && mapReady ? map.getSource('preview-route') : null;
+  if (!state || !mapReady || !src || targetId == null) return false;
+
+  const isMissile = orderMode === 'missile' && missileFromProv != null;
+  const army = !isMissile && selArmy != null ? state.armies?.[selArmy] : null;
+  const activeFriendly = army && army.owner === me();
+  if (!isMissile && !activeFriendly) {
+    if (tip) tip.style.display = 'none';
+    src.setData({ type: 'FeatureCollection', features: [] });
+    return false;
+  }
+
+  const pv = state.provinces?.[targetId];
+  const meta = provMeta[targetId] || {};
+  const dstName = pv?.name || meta.name || `#${targetId}`;
+  const dstTerrain = pv?.is_sea || meta.isSea ? t('seaHint') : terrainLabel(pv?.terrain || meta.terrain || 'Plains');
+  const dstCoord = centroids[targetId];
+  const hasEnemyUnit = Object.values(state.armies || {}).some(a => a.location === targetId && !isAlliedOrSelf(a.owner));
+  const isEnemyProv = Boolean((pv?.owner != null && !isAlliedOrSelf(pv.owner)) || hasEnemyUnit);
+
+  let modeKey = orderMode;
+  let actionLabel = '➔ MOVER';
+  let tipCls = 'is-move';
+  let cursorCls = 'cursor-move';
+  let color = '#38bdf8';
+  let isAttack = false;
+  let coords = [];
+  let metaText = '';
+  let blockedReason = '';
+
+  if (isMissile) {
+    modeKey = 'missile';
+    actionLabel = '🚀 LANÇAR MÍSSIL';
+    tipCls = 'is-attack';
+    cursorCls = 'cursor-attack';
+    color = '#ef4444';
+    isAttack = true;
+    const fromC = centroids[missileFromProv];
+    const maxR = state.config?.missile_range || 4;
+    const d = bfsGraphDist(missileFromProv, targetId, maxR + 2);
+    if (fromC && dstCoord) coords = [fromC, dstCoord];
+    if (targetId === missileFromProv || d > maxR) {
+      blockedReason = `Fora de alcance (máx ${maxR})`;
+    } else {
+      metaText = `Alcance ${d}/${maxR} · Impacto imediato`;
+    }
+  } else {
+    const startId = (orderMode === 'route' && routeWaypoints.length > 0)
+      ? routeWaypoints[routeWaypoints.length - 1]
+      : army.location;
+    const startCoord = (orderMode === 'route' && routeWaypoints.length > 0)
+      ? centroids[startId]
+      : (getArmyPosition(army, performance.now()) || centroids[army.location]);
+
+    if (orderMode === 'air_strike' || orderMode === 'air_recon') {
+      isAttack = orderMode === 'air_strike';
+      actionLabel = isAttack ? '✈ ATAQUE AÉREO' : '👁 RECON AÉREO';
+      tipCls = isAttack ? 'is-attack' : 'is-recon';
+      cursorCls = isAttack ? 'cursor-attack' : 'cursor-recon';
+      color = isAttack ? '#ef4444' : '#22d3ee';
+      const maxR = state.config?.air_range || 4;
+      const d = bfsGraphDist(army.location, targetId, maxR + 2);
+      if (startCoord && dstCoord) coords = [startCoord, dstCoord];
+      if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
+      else if (d > maxR || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxR})`;
+      else metaText = `Alcance ${d}/${maxR} províncias`;
+    } else if (orderMode === 'naval_bombard') {
+      isAttack = true;
+      actionLabel = '⚓ BOMBARDEIO NAVAL';
+      tipCls = 'is-attack';
+      cursorCls = 'cursor-attack';
+      color = '#ef4444';
+      const nbs = worldGraph[army.location] || worldGraph[String(army.location)] || [];
+      if (startCoord && dstCoord) coords = [startCoord, dstCoord];
+      if (!armyHasKind(army, 'Navy')) blockedReason = 'Exército sem navios';
+      else if (!nbs.includes(targetId) || pv?.is_sea) blockedReason = 'Alvo precisa ser costa adjacente';
+      else metaText = 'Costa ao alcance do canhão naval';
+    } else if (orderMode === 'retreat') {
+      actionLabel = '↩ RECUAR';
+      tipCls = 'is-retreat';
+      cursorCls = 'cursor-retreat';
+      color = '#f59e0b';
+      const prevLoc = army.previous_location;
+      const nbs = worldGraph[army.location] || worldGraph[String(army.location)] || [];
+      if (startCoord && dstCoord) coords = [startCoord, dstCoord];
+      if (!armyIsInCombatClient(army)) blockedReason = 'Unidade não está em combate';
+      else if (prevLoc != null && prevLoc !== targetId) blockedReason = `Só pode recuar para ${provMeta[prevLoc]?.name || 'origem'}`;
+      else if (!nbs.includes(targetId) || isEnemyProv) blockedReason = 'Destino inválido para retirada';
+      else {
+        const res = computePreviewPath(army, army.location, targetId);
+        metaText = res ? `⏱ ${formatEta(res.ticks)} · Retirada para origem` : 'Retirada para origem';
+      }
+    } else {
+      // move | attack | route
+      const attackIntent = orderMode === 'attack' || (orderMode === 'move' && isEnemyProv);
+      isAttack = attackIntent;
+      if (orderMode === 'route') {
+        actionLabel = isEnemyProv ? '🎯 WAYPOINT (ATAQUE)' : '✚ ADICIONAR WAYPOINT';
+        tipCls = isEnemyProv ? 'is-attack' : 'is-move';
+        cursorCls = isEnemyProv ? 'cursor-attack' : 'cursor-move';
+        color = isEnemyProv ? '#ef4444' : '#38bdf8';
+      } else if (attackIntent) {
+        actionLabel = '🎯 ATACAR';
+        tipCls = 'is-attack';
+        cursorCls = 'cursor-attack';
+        color = '#ef4444';
+      } else {
+        actionLabel = '➔ MOVER';
+        tipCls = 'is-move';
+        cursorCls = 'cursor-move';
+        color = '#38bdf8';
+      }
+
+      if (targetId === startId) {
+        if (tip) tip.style.display = 'none';
+        src.setData({ type: 'FeatureCollection', features: [] });
+        setMapCursorClass(cursorCls);
+        return true;
+      }
+
+      if (armyIsInCombatClient(army)) {
+        blockedReason = 'Em combate — use Recuar';
+        if (startCoord && dstCoord) coords = [startCoord, dstCoord];
+      } else {
+        const res = computePreviewPath(army, startId, targetId);
+        if (!res) {
+          blockedReason = 'Sem rota disponível';
+          if (startCoord && dstCoord) coords = [startCoord, dstCoord];
+        } else {
+          coords = res.path.map(pid => centroids[pid]).filter(Boolean);
+          if (startCoord && coords.length) coords[0] = startCoord;
+          const hops = Math.max(1, res.path.length - 1);
+          const hopLbl = hops === 1 ? '1 trecho' : `${hops} trechos`;
+          metaText = `⏱ ${formatEta(res.ticks)} · ${hopLbl}${res.amphibious ? ' · ⚓ Anfíbio' : ''}`;
+        }
+      }
+    }
+  }
+
+  if (blockedReason) {
+    tipCls = 'is-blocked';
+    cursorCls = 'cursor-blocked';
+    color = '#64748b';
+    isAttack = false;
+    metaText = blockedReason;
+  }
+
+  const features = [];
+  if (coords.length >= 2) {
+    features.push({
+      type: 'Feature',
+      properties: { role: 'path', color },
+      geometry: { type: 'LineString', coordinates: coords },
+    });
+  }
+  if (dstCoord) {
+    features.push({
+      type: 'Feature',
+      properties: { role: 'target', color, isAttack },
+      geometry: { type: 'Point', coordinates: dstCoord },
+    });
+    if (isAttack) features.push(...buildReticleFeatures(dstCoord, color));
+  }
+  src.setData({ type: 'FeatureCollection', features });
+  setMapCursorClass(cursorCls);
+
+  if (tip && pt) {
+    tip.className = tipCls;
+    tip.innerHTML =
+      `<div class="opt-act">${escHtml(actionLabel)}</div>` +
+      `<div class="opt-dst">${escHtml(dstName)} <span style="color:#94a3b8;font-weight:400">· ${escHtml(dstTerrain)}</span></div>` +
+      (metaText ? `<div class="opt-meta">${escHtml(metaText)}</div>` : '');
+    const wrap = $('mapWrap');
+    const maxW = wrap ? wrap.clientWidth : window.innerWidth;
+    const maxH = wrap ? wrap.clientHeight : window.innerHeight;
+    let left = pt.x + 18;
+    let top = pt.y + 18;
+    if (left + 235 > maxW) left = Math.max(8, pt.x - 235);
+    if (top + 78 > maxH) top = Math.max(8, pt.y - 78);
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+    tip.style.display = 'block';
+  }
+  return true;
+}
+
 function updateRoutesAndPositions(now) {
   if (!state || !mapReady) return false;
   const armies = Object.values(state.armies || {});
@@ -5367,6 +5938,8 @@ function renderArmies() {
       wrap.className = 'army-marker';
       const inner = document.createElement('div');
       inner.className = 'army-inner';
+      const badgeWrap = document.createElement('div');
+      badgeWrap.className = 'army-badge-wrap';
       const badge = document.createElement('div');
       badge.className = 'army-badge';
       const symSpan = document.createElement('span');
@@ -5376,8 +5949,9 @@ function renderArmies() {
       const stateEl = document.createElement('span');
       stateEl.className = 'army-state';
       badge.appendChild(symSpan);
-      badge.appendChild(countEl);
-      badge.appendChild(stateEl);
+      badgeWrap.appendChild(badge);
+      badgeWrap.appendChild(countEl);
+      badgeWrap.appendChild(stateEl);
       const hpBar = document.createElement('div');
       hpBar.className = 'army-hp';
       const hpFill = document.createElement('div');
@@ -5388,7 +5962,7 @@ function renderArmies() {
       etaEl.style.display = 'none';
       const flagEl = document.createElement('span');
       flagEl.className = 'army-flag';
-      inner.appendChild(badge);
+      inner.appendChild(badgeWrap);
       inner.appendChild(flagEl);
       inner.appendChild(hpBar);
       inner.appendChild(etaEl);
@@ -5818,6 +6392,8 @@ function render() {
         if (a.owner === me() && !a.supplied) unsuppliedProvs.add(a.location);
       });
     }
+    const myId = me();
+    const myIso = playerIso3(myId);
     Object.values(state.provinces).forEach(pr => {
       if (pr.is_sea) {
         const skey = `sea|${pr.visible}`;
@@ -5827,9 +6403,9 @@ function render() {
         }
         return;
       }
-      const fac = factionOf(pr.owner);
-      let c = fac ? fac.color : '#000000';
-      let ownerOpacity = fac ? (pr.visible ? 0.34 : 0.22) : 0.0;
+      // Modo padrão: relevo neutro sem cores de facção; cores apenas para próprio/conquista, aliado e inimigo
+      let c = '#000000';
+      let ownerOpacity = 0.0;
       if (mapLayerMode === 'terrain') {
         ownerOpacity = 0.0;
       } else if (mapLayerMode === 'supply') {
@@ -5837,12 +6413,35 @@ function render() {
         else if (pr.owner != null && isAlliedOrSelf(pr.owner)) { c = '#22c55e'; ownerOpacity = pr.visible ? 0.32 : 0.16; }
         else { ownerOpacity = 0.0; }
       } else if (mapLayerMode === 'diplomacy') {
-        if (pr.owner === me()) { c = '#38bdf8'; ownerOpacity = 0.38; }
-        else if (pr.owner != null && isAlliedOrSelf(pr.owner)) { c = '#22c55e'; ownerOpacity = 0.36; }
-        else if (pr.owner != null) { c = '#ef4444'; ownerOpacity = pr.visible ? 0.34 : 0.22; }
-        else { ownerOpacity = 0.0; }
+        if (pr.owner === myId) { c = '#38bdf8'; ownerOpacity = 0.32; }
+        else if (pr.owner != null && isAlliedOrSelf(pr.owner)) { c = '#22c55e'; ownerOpacity = 0.30; }
+        else if (pr.owner != null) { c = '#ef4444'; ownerOpacity = pr.visible ? 0.28 : 0.16; }
+      } else {
+        // Político / Tático: relevo puro + destaque só para conquista, próprio, aliado e inimigo visível
+        const isConquest = pr.owner === myId && (
+          (pr.occupation_ticks != null && pr.occupation_ticks > 0) ||
+          (myIso && provMeta[pr.id]?.country && provMeta[pr.id].country !== myIso)
+        );
+        if (pr.owner === myId) {
+          if (pr.occupation_ticks != null && pr.occupation_ticks > 0) {
+            c = '#f59e0b'; // conquista em ocupação
+            ownerOpacity = 0.34;
+          } else if (isConquest) {
+            c = '#06b6d4'; // território conquistado consolidado
+            ownerOpacity = 0.30;
+          } else {
+            c = '#38bdf8'; // território próprio
+            ownerOpacity = 0.20;
+          }
+        } else if (pr.owner != null && isAlliedOrSelf(pr.owner)) {
+          c = '#22c55e'; // aliado
+          ownerOpacity = 0.24;
+        } else if (pr.owner != null && pr.visible) {
+          c = '#ef4444'; // inimigo visível
+          ownerOpacity = 0.24;
+        }
       }
-      const fogOpacity = pr.visible ? 0.0 : 0.50;
+      const fogOpacity = pr.visible ? 0.0 : 0.42;
       const key = `${mapLayerMode}|${c}|${ownerOpacity}|${fogOpacity}`;
       if (appliedVisual.get(pr.id) !== key) {
         map.setFeatureState({ source: 'prov', id: pr.id }, { color: c, ownerOpacity, fogOpacity });
@@ -5855,6 +6454,7 @@ function render() {
     const nextCountryFilter = selIsSea ? '' : (selCountryIso || '');
     if (lastFilterProv !== nextProvFilter) {
       map.setFilter('prov-sel', ['==', ['get', 'id'], nextProvFilter]);
+      map.setFilter('prov-sel-fill', ['==', ['get', 'id'], nextProvFilter]);
       lastFilterProv = nextProvFilter;
     }
     if (lastFilterSea !== nextSeaFilter) {
@@ -5864,6 +6464,11 @@ function render() {
     if (lastFilterCountry !== nextCountryFilter) {
       map.setFilter('country-sel', ['==', ['get', 'iso'], nextCountryFilter]);
       lastFilterCountry = nextCountryFilter;
+    }
+    if (hoverProvId != null && hoverPoint) {
+      if (!updateOrderPreview(hoverProvId, hoverPoint)) clearOrderPreview();
+    } else if (selArmy == null && orderMode !== 'missile') {
+      clearOrderPreview();
     }
     renderArmies();
   }
@@ -6032,7 +6637,9 @@ document.querySelectorAll('#eventFilters .event-filter').forEach(btn => {
     renderEventsFeed();
   };
 });
-$('btnDismissOnboard').onclick = () => {
+$('onboardHdr').onclick = () => $('onboardingCard').classList.toggle('expanded');
+$('btnDismissOnboard').onclick = (e) => {
+  e.stopPropagation();
   onboardDismissed = true;
   localStorage.setItem('gw_onboard_dismissed', '1');
   updateOnboarding();
@@ -6188,6 +6795,8 @@ $('setVolume').oninput = () => { saveSettings({ volume: Number($('setVolume').va
 $('setSoundTest').onclick = () => playAlertTone('attack', true);
 $('setTutorialBtn').onclick = () => {
   onboardDismissed = false;
+  clearTimeout(onboardAutoHide);
+  onboardAutoHide = null;
   localStorage.removeItem('gw_onboard_dismissed');
   updateOnboarding();
   renderSettings();
@@ -7092,10 +7701,10 @@ function drawMinimap() {
       const c = centroids[p.id];
       if (!c) return;
       const [x, y] = miniProject(c[0], c[1], w, h);
-      let col = 'rgba(120,135,150,.45)';
-      if (p.owner === myId) col = '#38bdf8';
-      else if (p.owner != null && isAlliedOrSelf(p.owner)) col = '#62d7a1';
-      else if (p.owner != null) col = mapLayerMode === 'diplomacy' ? '#ef4444' : (factionOf(p.owner)?.color || '#ef4444');
+      let col = 'rgba(120,135,150,.38)';
+      if (p.owner === myId) col = (p.occupation_ticks > 0) ? '#f59e0b' : '#38bdf8';
+      else if (p.owner != null && isAlliedOrSelf(p.owner)) col = '#22c55e';
+      else if (p.owner != null && (p.visible || mapLayerMode === 'diplomacy')) col = '#ef4444';
       ctx.fillStyle = col;
       ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
     });
