@@ -178,6 +178,7 @@ pub fn state_hash(state: &GameState) -> String {
         push_u64(&mut buf, a.id);
         push_u32(&mut buf, a.owner);
         push_u32(&mut buf, a.location);
+        push_opt_u32(&mut buf, a.previous_location);
         buf.push(u8::from(a.supplied));
         buf.push(a.stance as u8);
         buf.push(u8::from(a.paused));

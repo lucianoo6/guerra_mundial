@@ -141,6 +141,13 @@ pub enum CommandError {
     InvalidSeaTarget,
 }
 
+fn army_is_in_combat(state: &GameState, army: &Army) -> bool {
+    state
+        .units
+        .values()
+        .any(|unit| unit.location == army.location && !state.are_allied(unit.owner, army.owner))
+}
+
 fn army_unit_kinds(state: &GameState, unit_ids: &[UnitId]) -> Vec<UnitKind> {
     unit_ids
         .iter()
@@ -346,6 +353,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     location,
                     units: member_vec,
                     movement: None,
+                    previous_location: None,
                     supplied: all_supplied,
                     stance: ArmyStance::Normal,
                     paused: false,
@@ -412,6 +420,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     location,
                     units: new_members,
                     movement: None,
+                    previous_location: None,
                     supplied,
                     stance: ArmyStance::Normal,
                     paused: false,
@@ -441,6 +450,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     return Err(CommandError::NotYourArmy);
                 }
                 if a.air_mission.is_some() || a.refuel_ticks_left > 0 {
+                    return Err(CommandError::InvalidTarget);
+                }
+                if army_is_in_combat(state, a) {
                     return Err(CommandError::InvalidTarget);
                 }
                 let ks = army_unit_kinds(state, &a.units);
@@ -485,7 +497,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !state.provinces.contains_key(&to) {
                 return Err(CommandError::UnknownProvince);
             }
-            let (from, kinds) = {
+            let (from, previous_location, kinds) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -497,13 +509,16 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if ks.is_empty() {
                     return Err(CommandError::UnknownArmy);
                 }
-                (a.location, ks)
+                (a.location, a.previous_location, ks)
             };
             let in_combat = state
                 .units
                 .values()
                 .any(|u| u.location == from && !state.are_allied(u.owner, player));
             if !in_combat {
+                return Err(CommandError::InvalidTarget);
+            }
+            if previous_location != Some(to) {
                 return Err(CommandError::InvalidTarget);
             }
             let base_ticks = army_edge_ticks_for_player(state, player, from, to, &kinds)
@@ -559,6 +574,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     return Err(CommandError::NotYourArmy);
                 }
                 if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
+                }
+                if army_is_in_combat(state, a) {
                     return Err(CommandError::InvalidTarget);
                 }
                 let ks = army_unit_kinds(state, &a.units);
@@ -641,6 +659,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     return Err(CommandError::NotYourArmy);
                 }
                 if a.air_mission.is_some() {
+                    return Err(CommandError::InvalidTarget);
+                }
+                if army_is_in_combat(state, a) {
                     return Err(CommandError::InvalidTarget);
                 }
                 if a.location == target {

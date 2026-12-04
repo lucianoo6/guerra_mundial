@@ -505,6 +505,31 @@ fn movement(state: &mut GameState) {
         }
     }
 
+    // Se dois exércitos hostis concluiriam, no mesmo tick, travessias em sentidos
+    // opostos da mesma aresta, ambos são reunidos num ponto determinístico da
+    // aresta. Assim eles entram em combate em vez de atravessarem um ao outro.
+    let crossing_plans: Vec<(ArmyId, PlayerId, ProvinceId, ProvinceId)> = state
+        .armies
+        .values()
+        .filter_map(|army| {
+            let movement = army.movement.as_ref()?;
+            if movement.retreating || army.air_mission.is_some() || movement.ticks_left > 1 {
+                return None;
+            }
+            Some((army.id, army.owner, army.location, *movement.path.front()?))
+        })
+        .collect();
+    let mut crossing_intercepts: BTreeMap<ArmyId, ProvinceId> = BTreeMap::new();
+    for (index, &(a_id, a_owner, a_from, a_to)) in crossing_plans.iter().enumerate() {
+        for &(b_id, b_owner, b_from, b_to) in crossing_plans.iter().skip(index + 1) {
+            if a_from == b_to && a_to == b_from && !state.are_allied(a_owner, b_owner) {
+                let battle_province = if a_id < b_id { a_to } else { b_to };
+                crossing_intercepts.insert(a_id, battle_province);
+                crossing_intercepts.insert(b_id, battle_province);
+            }
+        }
+    }
+
     // 1) Move exércitos inteiros na velocidade da unidade mais lenta (com FSM anfíbia, pesquisa e pausa J4).
     let army_ids: Vec<ArmyId> = state.armies.keys().copied().collect();
     for aid in army_ids {
@@ -627,35 +652,45 @@ fn movement(state: &mut GameState) {
             }
             mv.ticks_left = mv.ticks_left.saturating_sub(1);
             if mv.ticks_left == 0 {
-                match mv.path.pop_front() {
-                    Some(next) => {
-                        army.location = next;
-                        new_loc = next;
-                        mv.retreating = false;
-                        match mv.path.front().copied() {
-                            None => {
-                                army.movement = None;
-                                finished_march = true;
-                                if let Some(am) = army.air_mission.clone() {
-                                    completed_mission = Some(am);
-                                }
-                            }
-                            Some(_) => match next_leg_ticks {
-                                Some(t) => {
-                                    let t = t.max(1);
-                                    mv.ticks_left = t;
-                                    mv.ticks_total = t;
-                                }
+                if let Some(&battle_province) = crossing_intercepts.get(&aid) {
+                    mv.path.pop_front();
+                    army.previous_location = Some(loc);
+                    army.location = battle_province;
+                    new_loc = battle_province;
+                    army.movement = None;
+                    finished_march = true;
+                } else {
+                    match mv.path.pop_front() {
+                        Some(next) => {
+                            army.previous_location = Some(loc);
+                            army.location = next;
+                            new_loc = next;
+                            mv.retreating = false;
+                            match mv.path.front().copied() {
                                 None => {
                                     army.movement = None;
                                     finished_march = true;
+                                    if let Some(am) = army.air_mission.clone() {
+                                        completed_mission = Some(am);
+                                    }
                                 }
-                            },
+                                Some(_) => match next_leg_ticks {
+                                    Some(t) => {
+                                        let t = t.max(1);
+                                        mv.ticks_left = t;
+                                        mv.ticks_total = t;
+                                    }
+                                    None => {
+                                        army.movement = None;
+                                        finished_march = true;
+                                    }
+                                },
+                            }
                         }
-                    }
-                    None => {
-                        army.movement = None;
-                        finished_march = true;
+                        None => {
+                            army.movement = None;
+                            finished_march = true;
+                        }
                     }
                 }
             }
@@ -3408,10 +3443,98 @@ mod tests {
             movement: None,
             supplied: true,
         });
+        s.armies.get_mut(&aid).unwrap().previous_location = Some(2);
         assert_eq!(
             apply(&mut s, 1, Command::RetreatArmy { army: aid, to: 2 }),
             Err(CommandError::DestinationHostile)
         );
+    }
+
+    #[test]
+    fn inimigos_em_sentidos_opostos_nao_se_atravessam() {
+        let mut s = GameState::demo();
+        let a1 = s.spawn_army_for_unit(Unit {
+            id: 901,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let a2 = s.spawn_army_for_unit(Unit {
+            id: 902,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let mut to_two = VecDeque::new();
+        to_two.push_back(2);
+        let mut to_one = VecDeque::new();
+        to_one.push_back(1);
+        s.armies.get_mut(&a1).unwrap().movement = Some(Movement::new(to_two, 1, false));
+        s.armies.get_mut(&a2).unwrap().movement = Some(Movement::new(to_one, 1, false));
+
+        tick(&mut s);
+
+        assert_eq!(s.armies[&a1].location, s.armies[&a2].location);
+        assert!(s.armies[&a1].movement.is_none());
+        assert!(s.armies[&a2].movement.is_none());
+        assert!(s.units[&901].hp < 100 || s.units[&902].hp < 100);
+    }
+
+    #[test]
+    fn combate_bloqueia_marcha_e_retirada_so_volta_a_origem() {
+        let mut s = GameState::demo();
+        let attacker = s.spawn_army_for_unit(Unit {
+            id: 911,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        s.armies.get_mut(&attacker).unwrap().previous_location = Some(1);
+        s.spawn_army_for_unit(Unit {
+            id: 912,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::MoveArmy {
+                    army: attacker,
+                    to: 1
+                }
+            ),
+            Err(CommandError::InvalidTarget)
+        );
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::RetreatArmy {
+                    army: attacker,
+                    to: 1
+                }
+            ),
+            Ok(())
+        );
+        assert!(s.armies[&attacker]
+            .movement
+            .as_ref()
+            .is_some_and(|movement| movement.retreating));
     }
 
     #[test]
