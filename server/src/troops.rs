@@ -17,6 +17,8 @@ pub struct TroopManifest {
     pub id: String,
     pub name: String,
     pub category: String,
+    #[serde(default = "default_scale_level")]
+    pub scale_level: u8,
     pub images: BTreeMap<String, String>,
     #[serde(default)]
     pub transforms: BTreeMap<String, String>,
@@ -27,6 +29,8 @@ pub struct CreateTroop {
     pub name: String,
     #[serde(default = "default_category")]
     pub category: String,
+    #[serde(default = "default_scale_level")]
+    pub scale_level: u8,
     pub images: BTreeMap<String, String>,
 }
 
@@ -34,12 +38,25 @@ pub struct CreateTroop {
 pub struct UpdateTroop {
     pub name: String,
     pub category: String,
+    pub scale_level: Option<u8>,
     #[serde(default)]
     pub images: BTreeMap<String, String>,
 }
 
 fn default_category() -> String {
     "tank".into()
+}
+
+fn default_scale_level() -> u8 {
+    3
+}
+
+fn validate_scale_level(level: u8) -> Result<u8, String> {
+    if (1..=5).contains(&level) {
+        Ok(level)
+    } else {
+        Err("o nível de escala deve estar entre 1 e 5".into())
+    }
 }
 
 pub struct TroopStore {
@@ -106,6 +123,7 @@ impl TroopStore {
         if category.is_empty() {
             return Err("categoria inválida".into());
         }
+        let scale_level = validate_scale_level(req.scale_level)?;
 
         let mut entries = self.entries.write().map_err(|_| "registro indisponível")?;
         if entries.iter().any(|t| t.id == id) {
@@ -141,6 +159,7 @@ impl TroopStore {
             id,
             name: name.to_string(),
             category,
+            scale_level,
             images: paths,
             transforms,
         };
@@ -168,6 +187,7 @@ impl TroopStore {
         if category.is_empty() {
             return Err("categoria inválida".into());
         }
+        let scale_level = req.scale_level.map(validate_scale_level).transpose()?;
 
         let mut entries = self.entries.write().map_err(|_| "registro indisponível")?;
         let index = entries
@@ -210,6 +230,9 @@ impl TroopStore {
         }
         troop.name = name.to_string();
         troop.category = category;
+        if let Some(level) = scale_level {
+            troop.scale_level = level;
+        }
         entries[index] = troop.clone();
         entries.sort_by_key(|a| a.name.to_lowercase());
         let json = serde_json::to_string_pretty(&*entries).map_err(|e| e.to_string())?;
@@ -291,5 +314,12 @@ mod tests {
     fn cinco_bases_cobrem_oito_direcoes() {
         assert_eq!(BASE_DIRECTIONS.len(), 5);
         assert_eq!(DIRECTIONS.len(), 8);
+    }
+    #[test]
+    fn escala_aceita_apenas_niveis_de_um_a_cinco() {
+        assert_eq!(validate_scale_level(1).unwrap(), 1);
+        assert_eq!(validate_scale_level(5).unwrap(), 5);
+        assert!(validate_scale_level(0).is_err());
+        assert!(validate_scale_level(6).is_err());
     }
 }
