@@ -1504,6 +1504,22 @@
   .vic-log-row > i { width: 8px; height: 8px; background: #1c2b32; border: 1px solid var(--red); transform: rotate(45deg); }
   .vic-log-row small { display: block; color: #687680; font: 9px var(--font-mono); text-transform: uppercase; }
   .vic-log-row b { display: block; margin-top: 3px; color: #b5bec3; font: 400 11px var(--font-ui); }
+  .vic-chart { position: relative; padding: 10px 12px 6px; }
+  .vic-chart svg { display: block; width: 100%; height: 300px; }
+  .vic-chart .ax { stroke: #2c353e; stroke-width: 1; }
+  .vic-chart .ax-lbl { fill: #5c666e; font: 9px var(--font-mono); }
+  .vic-chart .goal { stroke: var(--gold); stroke-width: 1; stroke-dasharray: 5 4; }
+  .vic-chart .goal-lbl { fill: #c99a3e; font: 700 9px var(--font-display); letter-spacing: .08em; }
+  .vic-chart .ln { fill: none; stroke-width: 1.6; stroke-linejoin: round; }
+  .vic-chart .ln.dim { stroke: #3a444d !important; stroke-width: 1; }
+  .vic-chart .ln.me { stroke-width: 3; }
+  .vic-chart .cross { stroke: #9aa5b4; stroke-width: 1; stroke-dasharray: 2 3; }
+  .vic-chart-tip { position: absolute; top: 14px; pointer-events: none; min-width: 150px; padding: 6px 8px; background: rgba(12,16,21,.96); border: 1px solid var(--border-hi); border-left: 2px solid var(--accent); font: 10px var(--font-mono); color: #c3ccd2; display: none; }
+  .vic-chart-tip b { display: block; margin-bottom: 3px; color: #e7edf0; font: 700 10px var(--font-display); letter-spacing: .08em; }
+  .vic-chart-tip div { display: flex; justify-content: space-between; gap: 10px; }
+  .vic-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 12px 12px; }
+  .vic-legend span { display: inline-flex; align-items: center; gap: 6px; color: #9fa9b0; font: 600 10px var(--font-display); letter-spacing: .05em; text-transform: uppercase; }
+  .vic-legend i { width: 14px; height: 3px; display: inline-block; }
   .vic-empty { padding: 30px; text-align: center; color: #56636d; font: 10px var(--font-mono); text-transform: uppercase; }
   .vic-side { min-height: 0; overflow: auto; border-left: 1px solid #454033; background: #11161c; }
   .vic-side-hdr { padding: 16px 14px; text-align: center; border-bottom: 1px solid var(--border); background: radial-gradient(circle at 50% 0, rgba(245,158,11,.1), transparent 70%); }
@@ -1609,6 +1625,23 @@
   .pd-actions button:disabled { color: #4b5660; border-color: #2b333c; cursor: not-allowed; }
 
   /* ---- S4: Ordem de Batalha ---- */
+  .war-modal.settings-modal { width: min(640px, calc(100vw - 44px)); height: auto; max-height: 92vh; grid-template-rows: 58px minmax(0, 1fr) 40px; }
+  .set-body { overflow: auto; padding: 4px 16px 12px; background-image: linear-gradient(rgba(88,93,91,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(88,93,91,.04) 1px, transparent 1px); background-size: 23px 23px; }
+  .set-group h4 { margin: 12px 0 0; padding: 0 0 6px; color: #71808e; font: 700 9px var(--font-display); letter-spacing: .14em; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0 10px 10px; border-bottom: 1px solid #1f262e; border-left: 2px solid #26313b; }
+  .set-row b { display: block; color: var(--text); font: 700 12px var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+  .set-row small { display: block; margin-top: 2px; color: #6b7883; font: 11px var(--font-ui); }
+  .set-seg { display: flex; flex-shrink: 0; border: 1px solid #2c3640; }
+  .set-seg button { min-width: 52px; height: 28px; padding: 0 10px; color: #6d7985; background: #10151b; border: 0; border-right: 1px solid #252d36; border-radius: 0; font: 700 10px var(--font-display); letter-spacing: .08em; }
+  .set-seg button:last-child { border-right: 0; }
+  .set-seg button:hover { color: var(--text); }
+  .set-seg button.active { color: var(--accent); background: rgba(56,189,248,.08); box-shadow: inset 0 -2px var(--accent); }
+  .set-seg button:disabled { opacity: .4; cursor: not-allowed; }
+  .set-inline { display: flex; align-items: center; gap: 10px; }
+  .set-inline input[type=range] { width: 150px; accent-color: var(--accent); }
+  .set-btn { height: 28px; padding: 0 12px; color: var(--accent); background: rgba(56,189,248,.06); border: 1px solid #31586d; border-radius: 0; font: 700 10px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+  .set-btn:hover { background: rgba(56,189,248,.14); }
+  .settings-modal .war-modal-ftr .set-btn { color: #c99a3e; border-color: #5a4a2a; background: rgba(245,158,11,.05); }
   .oob-filters { display: flex; align-items: stretch; height: 100%; padding-left: 14px; }
   .oob-filters button { min-width: 120px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #6d7985; background: transparent; border: 0; border-right: 1px solid #252d36; border-radius: 0; font: 700 10px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
   .oob-filters button:first-child { border-left: 1px solid #252d36; }
@@ -2010,6 +2043,7 @@
     <span id="accountBadge" class="muted" data-i18n="guest">Convidado</span>
     <button id="btnAccount" class="sm" data-i18n="btnAccount">Conta</button>
     <button id="btnRanking" class="sm" data-i18n="btnRanking">Ranking</button>
+    <button id="btnSettings" class="sm" type="button" data-i18n-title="setTitle" title="Configurações" aria-label="Configurações"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
     <span class="mono" style="font-size:12px"><i id="led" class="status-dot"></i><span id="status" class="muted">Offline</span></span>
     <span id="speedBadge" class="pill speed" title="Velocidade da partida">1x</span>
     <span id="tick" class="mono" style="color:var(--accent);font-weight:600">T:0</span>
@@ -2749,6 +2783,49 @@
   </aside>
 </div>
 
+<!-- Modal War Room: Configurações (S9) -->
+<div class="modal-bg" id="modalSettings">
+  <div class="modal war-modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="setTitleH">
+    <div class="war-modal-hdr">
+      <div class="war-modal-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div>
+      <div><small data-i18n="setKicker">Sistema // Preferências do comandante</small><h2 id="setTitleH" data-i18n="setTitle">Configurações</h2></div>
+      <button class="sm" type="button" style="margin-left:auto" onclick="closeModal('modalSettings')" aria-label="Fechar">✕</button>
+    </div>
+    <div class="set-body">
+      <section class="set-group">
+        <h4 data-i18n="setGrpGeneral">Geral</h4>
+        <div class="set-row"><div><b data-i18n="setLang">Idioma</b><small data-i18n="setLangHint">Textos da HUD e dos relatórios</small></div>
+          <div class="set-seg" id="setLang"><button type="button" data-val="pt-BR">PT-BR</button><button type="button" data-val="en">EN</button></div></div>
+        <div class="set-row"><div><b data-i18n="setTutorial">Guia inicial</b><small data-i18n="setTutorialHint">Mostra de novo o cartão de primeiros passos</small></div>
+          <button type="button" class="set-btn" id="setTutorialBtn" data-i18n="setTutorialBtn">Mostrar guia</button></div>
+      </section>
+      <section class="set-group">
+        <h4 data-i18n="setGrpAlerts">Alertas</h4>
+        <div class="set-row"><div><b data-i18n="setToast">Aviso de ataque na tela</b><small data-i18n="setToastHint">Faixa vermelha quando uma província sua é atacada</small></div>
+          <div class="set-seg" id="setToast"><button type="button" data-val="on">ON</button><button type="button" data-val="off">OFF</button></div></div>
+        <div class="set-row"><div><b data-i18n="setBrowser">Notificações do navegador</b><small id="setBrowserHint" data-i18n="setBrowserHint">Avisa de ataques mesmo com a aba em segundo plano</small></div>
+          <div class="set-seg" id="setBrowser"><button type="button" data-val="on">ON</button><button type="button" data-val="off">OFF</button></div></div>
+      </section>
+      <section class="set-group">
+        <h4 data-i18n="setGrpAudio">Som</h4>
+        <div class="set-row"><div><b data-i18n="setSound">Sinal sonoro</b><small data-i18n="setSoundHint">Toca em alertas de ataque e mensagens recebidas</small></div>
+          <div class="set-seg" id="setSound"><button type="button" data-val="on">ON</button><button type="button" data-val="off">OFF</button></div></div>
+        <div class="set-row"><div><b data-i18n="setVolume">Volume</b><small id="setVolumeVal" class="mono">60%</small></div>
+          <div class="set-inline"><input type="range" id="setVolume" min="0" max="100" step="5"><button type="button" class="set-btn" id="setSoundTest" data-i18n="setSoundTest">Testar</button></div></div>
+      </section>
+      <section class="set-group">
+        <h4 data-i18n="setGrpMap">Mapa</h4>
+        <div class="set-row"><div><b data-i18n="setUnitScale">Escala das unidades</b><small data-i18n="setUnitScaleHint">Tamanho dos marcadores de exército sobre o mapa</small></div>
+          <div class="set-seg" id="setUnitScale"><button type="button" data-val="0.75">75%</button><button type="button" data-val="1">100%</button><button type="button" data-val="1.25">125%</button><button type="button" data-val="1.5">150%</button></div></div>
+      </section>
+    </div>
+    <div class="war-modal-ftr">
+      <button type="button" class="set-btn" id="setReset" data-i18n="setReset">Restaurar padrões</button>
+      <span data-i18n="setSaved">Salvo neste navegador</span>
+    </div>
+  </div>
+</div>
+
 <!-- Modal War Room: Relatório de Vitória (Avaliação Final) -->
 <div class="modal-bg victory-bg" id="modalVictory">
   <div class="modal war-modal victory-modal" role="dialog" aria-modal="true" aria-labelledby="vicTitle">
@@ -2762,6 +2839,7 @@
     <div class="vic-tabs" id="vicTabs">
       <button type="button" class="active" data-vic-tab="summary" data-i18n="vicTabSummary">Resumo</button>
       <button type="button" data-vic-tab="standings" data-i18n="vicTabStandings">Placar final</button>
+      <button type="button" data-vic-tab="campaign" data-i18n="vicTabCampaign">Campanha</button>
       <button type="button" data-vic-tab="log" data-i18n="vicTabLog">Registro de combate</button>
       <span id="vicStamp" class="mono">---</span>
     </div>
@@ -2936,7 +3014,7 @@ const I18N = {
     tdAck: 'Ciente & continuar', tdViewMap: 'Ver no mapa estratégico', tdEmpty: 'Nenhum evento nesta categoria',
     tdLinkOn: 'Link seguro ativo', tdLinkOff: 'Sem conexão', tdSpeed: '{s}x · {ms} ms/tick',
     vicCampaignDone: 'Campanha encerrada', vicReport: 'Relatório de Vitória', vicKicker: 'Comando Conjunto // Avaliação Final',
-    vicScoreLbl: 'Pontos de vitória', vicRankLbl: 'Posição', vicTabSummary: 'Resumo', vicTabStandings: 'Placar final', vicTabLog: 'Registro de combate',
+    vicScoreLbl: 'Pontos de vitória', vicRankLbl: 'Posição', vicTabSummary: 'Resumo', vicTabStandings: 'Placar final', vicTabLog: 'Registro de combate', vicTabCampaign: 'Campanha', setTitle: 'Configurações', setKicker: 'Sistema // Preferências do comandante', setGrpGeneral: 'Geral', setLang: 'Idioma', setLangHint: 'Textos da HUD e dos relatórios', setTutorial: 'Guia inicial', setTutorialHint: 'Mostra de novo o cartão de primeiros passos', setTutorialBtn: 'Mostrar guia', setGrpAlerts: 'Alertas', setToast: 'Aviso de ataque na tela', setToastHint: 'Faixa vermelha quando uma província sua é atacada', setBrowser: 'Notificações do navegador', setBrowserHint: 'Avisa de ataques mesmo com a aba em segundo plano', setBrowserDenied: 'Permissão negada no navegador; libere nas configurações do site', setGrpAudio: 'Som', setSound: 'Sinal sonoro', setSoundHint: 'Toca em alertas de ataque e mensagens recebidas', setVolume: 'Volume', setSoundTest: 'Testar', setGrpMap: 'Mapa', setUnitScale: 'Escala das unidades', setUnitScaleHint: 'Tamanho dos marcadores de exército sobre o mapa', setReset: 'Restaurar padrões', setSaved: 'Salvo neste navegador', vicCampaignTitle: 'VP por nação ao longo da campanha', vicCampaignSub: 'amostra a cada {n} ticks', vicCampaignLoading: 'Carregando histórico…', vicCampaignEmpty: 'Sem histórico de VP para esta partida', vicCampaignErr: 'Falha ao carregar histórico: {e}', vicGoalLine: 'META {g}', vicOthers: 'Demais nações',
     vicAssessment: 'Avaliação do comando', vicContinue: 'Voltar ao mapa estratégico', vicNewOp: 'Nova operação',
     vicWinTitle: 'Vitória decisiva', vicLossTitle: 'Derrota estratégica', vicDrawTitle: 'Campanha empatada',
     vicWinVerdict: 'Exemplar', vicLossVerdict: 'Superado', vicDrawVerdict: 'Impasse',
@@ -3203,7 +3281,7 @@ const I18N = {
     tdAck: 'Acknowledge & continue', tdViewMap: 'View on strategic map', tdEmpty: 'No events in this category',
     tdLinkOn: 'Secure link active', tdLinkOff: 'Disconnected', tdSpeed: '{s}x · {ms} ms/tick',
     vicCampaignDone: 'Campaign complete', vicReport: 'Victory Report', vicKicker: 'Joint Command // Final Assessment',
-    vicScoreLbl: 'Victory points', vicRankLbl: 'Rank', vicTabSummary: 'Summary', vicTabStandings: 'Final standings', vicTabLog: 'Combat log',
+    vicScoreLbl: 'Victory points', vicRankLbl: 'Rank', vicTabSummary: 'Summary', vicTabStandings: 'Final standings', vicTabLog: 'Combat log', vicTabCampaign: 'Campaign', setTitle: 'Settings', setKicker: 'System // Commander preferences', setGrpGeneral: 'General', setLang: 'Language', setLangHint: 'HUD and report text', setTutorial: 'Getting-started guide', setTutorialHint: 'Shows the first-steps card again', setTutorialBtn: 'Show guide', setGrpAlerts: 'Alerts', setToast: 'On-screen attack warning', setToastHint: 'Red banner when one of your provinces is attacked', setBrowser: 'Browser notifications', setBrowserHint: 'Warns of attacks even with the tab in the background', setBrowserDenied: 'Permission denied by the browser; allow it in site settings', setGrpAudio: 'Sound', setSound: 'Audio cue', setSoundHint: 'Plays on attack alerts and incoming messages', setVolume: 'Volume', setSoundTest: 'Test', setGrpMap: 'Map', setUnitScale: 'Unit scale', setUnitScaleHint: 'Size of army markers on the map', setReset: 'Restore defaults', setSaved: 'Saved in this browser', vicCampaignTitle: 'VP per nation across the campaign', vicCampaignSub: 'sampled every {n} ticks', vicCampaignLoading: 'Loading history…', vicCampaignEmpty: 'No VP history for this match', vicCampaignErr: 'Failed to load history: {e}', vicGoalLine: 'GOAL {g}', vicOthers: 'Other nations',
     vicAssessment: 'Command assessment', vicContinue: 'Continue to strategic map', vicNewOp: 'New operation',
     vicWinTitle: 'Decisive victory', vicLossTitle: 'Strategic defeat', vicDrawTitle: 'Campaign drawn',
     vicWinVerdict: 'Exemplary', vicLossVerdict: 'Outmatched', vicDrawVerdict: 'Stalemate',
@@ -3637,6 +3715,24 @@ let shortcutToastTimer = null;
 let lastAttackAlertTick = 0;
 let attackToastTimer = null;
 let browserAlertsEnabled = false;
+// S9: preferências do comandante, salvas em localStorage('gw_settings').
+const SETTINGS_DEFAULTS = Object.freeze({ attackToast: true, browserAlerts: false, sound: true, volume: 60, unitScale: 1 });
+const UNIT_SCALE_STEPS = [0.75, 1, 1.25, 1.5];
+function loadSettings() {
+  let raw = {};
+  try { raw = JSON.parse(localStorage.getItem('gw_settings') || '{}') || {}; } catch { raw = {}; }
+  const vol = Number(raw.volume);
+  const scale = Number(raw.unitScale);
+  return {
+    attackToast: typeof raw.attackToast === 'boolean' ? raw.attackToast : SETTINGS_DEFAULTS.attackToast,
+    browserAlerts: raw.browserAlerts === true,
+    sound: typeof raw.sound === 'boolean' ? raw.sound : SETTINGS_DEFAULTS.sound,
+    volume: Number.isFinite(vol) ? Math.max(0, Math.min(100, Math.round(vol))) : SETTINGS_DEFAULTS.volume,
+    unitScale: UNIT_SCALE_STEPS.includes(scale) ? scale : SETTINGS_DEFAULTS.unitScale,
+  };
+}
+let settings = loadSettings();
+const ALERT_SOUND_MAX_AGE_TICKS = 3; // só toca para alertas recentes, não ao carregar histórico antigo
 let hasCenteredOnMatch = false;
 let activeTab = 'province';
 let mobileDrawerOpen = false;
@@ -4828,11 +4924,14 @@ function renderIntel() {
   const latestAlert = reports.slice().reverse().find(r => r.category === 'Alerta de Ataque');
   if (latestAlert && latestAlert.tick > lastAttackAlertTick) {
     lastAttackAlertTick = latestAlert.tick;
-    const toast = $('attackToast');
-    toast.textContent = `⚠ ${t('attackAlertTitle')} (T:${latestAlert.tick}): ${latestAlert.detail}`;
-    toast.style.display = 'block';
-    if (attackToastTimer) clearTimeout(attackToastTimer);
-    attackToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 6500);
+    if (settings.attackToast) {
+      const toast = $('attackToast');
+      toast.textContent = `⚠ ${t('attackAlertTitle')} (T:${latestAlert.tick}): ${latestAlert.detail}`;
+      toast.style.display = 'block';
+      if (attackToastTimer) clearTimeout(attackToastTimer);
+      attackToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 6500);
+    }
+    if ((state?.tick ?? 0) - latestAlert.tick <= ALERT_SOUND_MAX_AGE_TICKS) playAlertTone('attack');
     if (browserAlertsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try { new Notification(`${t('brandTitle')} — ${t('attackAlertTitle')}`, { body: latestAlert.detail }); } catch {}
     }
@@ -4958,7 +5057,7 @@ function getUnitScale() {
   if (!map) return 1;
   const z = map.getZoom();
   // Três níveis legíveis: mapa-múndi (~0.62), continente (~0.88), regional (~1.12)
-  return Math.max(0.58, Math.min(1.15, 0.42 + z * 0.15));
+  return Math.max(0.58, Math.min(1.15, 0.42 + z * 0.15)) * (settings.unitScale || 1);
 }
 
 function updateUnitZoom() {
@@ -5913,11 +6012,7 @@ $('topResearchPill').onclick = () => {
   else { openModal('modalResearch'); renderWarResearchModal(); }
 };
 $('btnLegendToggle').onclick = () => $('terrainLegend').classList.toggle('mob-open');
-$('langSelect').onchange = () => {
-  currentLang = $('langSelect').value === 'en' ? 'en' : 'pt-BR';
-  localStorage.setItem('gw_lang', currentLang);
-  applyStaticI18n();
-};
+$('langSelect').onchange = () => setLanguage($('langSelect').value);
 $('dipSearch').oninput = () => { if (state) renderDiplomacy(); };
 document.querySelectorAll('#eventFilters .event-filter').forEach(btn => {
   btn.onclick = () => {
@@ -5987,27 +6082,118 @@ $('btnCreateMatchConfirm').onclick = async () => {
   }
 };
 
-$('btnNotifyToggle').onclick = async () => {
-  if (typeof Notification === 'undefined') {
-    logMsg(t('evAlertsUnsupported'), true);
-    return;
-  }
-  if (!browserAlertsEnabled) {
+async function setBrowserAlerts(on) {
+  if (on) {
+    if (typeof Notification === 'undefined') {
+      logMsg(t('evAlertsUnsupported'), true);
+      return;
+    }
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-    if (perm === 'granted') {
-      browserAlertsEnabled = true;
-      $('btnNotifyToggle').textContent = t('alertsOn');
-      $('btnNotifyToggle').classList.add('active-mode');
-      logMsg(t('evAlertsEnabled'));
-    } else {
+    if (perm !== 'granted') {
       logMsg(t('evAlertsDenied'), true);
+      browserAlertsEnabled = false;
+    } else {
+      browserAlertsEnabled = true;
+      logMsg(t('evAlertsEnabled'));
     }
   } else {
     browserAlertsEnabled = false;
-    $('btnNotifyToggle').textContent = t('alertsOff');
-    $('btnNotifyToggle').classList.remove('active-mode');
   }
+  saveSettings({ browserAlerts: browserAlertsEnabled });
+  $('btnNotifyToggle').textContent = browserAlertsEnabled ? t('alertsOn') : t('alertsOff');
+  $('btnNotifyToggle').classList.toggle('active-mode', browserAlertsEnabled);
+  renderSettings();
+}
+$('btnNotifyToggle').onclick = () => setBrowserAlerts(!browserAlertsEnabled);
+
+// ---- S9: Configurações ----
+let audioCtx = null;
+function saveSettings(patchObj) {
+  settings = Object.assign({}, settings, patchObj);
+  try { localStorage.setItem('gw_settings', JSON.stringify(settings)); } catch (e) { logMsg(String(e.message || e), true); }
+}
+function playAlertTone(kind, force = false) {
+  if ((!settings.sound && !force) || settings.volume <= 0) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    audioCtx = audioCtx || new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const gain = audioCtx.createGain();
+    gain.connect(audioCtx.destination);
+    const peak = 0.25 * (settings.volume / 100);
+    const notes = kind === 'attack' ? [[880, 0], [660, 0.16]] : [[1320, 0]];
+    notes.forEach(([freq, at]) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = kind === 'attack' ? 'square' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + at);
+      osc.connect(gain);
+      osc.start(now + at);
+      osc.stop(now + at + 0.14);
+    });
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + (kind === 'attack' ? 0.32 : 0.16));
+  } catch (e) {
+    // Navegadores podem bloquear áudio antes de uma interação; o alerta visual continua.
+  }
+}
+function setSegActive(id, val) {
+  document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.val === String(val)));
+}
+function renderSettings() {
+  if (!$('modalSettings')) return;
+  setSegActive('setLang', currentLang);
+  setSegActive('setToast', settings.attackToast ? 'on' : 'off');
+  setSegActive('setBrowser', browserAlertsEnabled ? 'on' : 'off');
+  setSegActive('setSound', settings.sound ? 'on' : 'off');
+  setSegActive('setUnitScale', settings.unitScale);
+  $('setVolume').value = String(settings.volume);
+  $('setVolumeVal').textContent = `${settings.volume}%`;
+  const unsupported = typeof Notification === 'undefined';
+  const denied = !unsupported && Notification.permission === 'denied';
+  document.querySelector('#setBrowser [data-val="on"]').disabled = unsupported || denied;
+  $('setBrowserHint').textContent = unsupported ? t('evAlertsUnsupported') : (denied ? t('setBrowserDenied') : t('setBrowserHint'));
+  $('setTutorialBtn').disabled = !onboardDismissed;
+}
+function openSettings() {
+  renderSettings();
+  openModal('modalSettings');
+}
+function setLanguage(lang) {
+  currentLang = lang === 'en' ? 'en' : 'pt-BR';
+  localStorage.setItem('gw_lang', currentLang);
+  applyStaticI18n();
+  renderSettings();
+}
+$('btnSettings').onclick = openSettings;
+document.querySelectorAll('#setLang button').forEach(b => { b.onclick = () => setLanguage(b.dataset.val); });
+document.querySelectorAll('#setToast button').forEach(b => { b.onclick = () => { saveSettings({ attackToast: b.dataset.val === 'on' }); if (!settings.attackToast) $('attackToast').style.display = 'none'; renderSettings(); }; });
+document.querySelectorAll('#setBrowser button').forEach(b => { b.onclick = () => setBrowserAlerts(b.dataset.val === 'on'); });
+document.querySelectorAll('#setSound button').forEach(b => { b.onclick = () => { saveSettings({ sound: b.dataset.val === 'on' }); renderSettings(); }; });
+document.querySelectorAll('#setUnitScale button').forEach(b => { b.onclick = () => { saveSettings({ unitScale: Number(b.dataset.val) }); updateUnitZoom(); renderSettings(); }; });
+$('setVolume').oninput = () => { saveSettings({ volume: Number($('setVolume').value) }); $('setVolumeVal').textContent = `${settings.volume}%`; };
+$('setSoundTest').onclick = () => playAlertTone('attack', true);
+$('setTutorialBtn').onclick = () => {
+  onboardDismissed = false;
+  localStorage.removeItem('gw_onboard_dismissed');
+  updateOnboarding();
+  renderSettings();
 };
+$('setReset').onclick = () => {
+  saveSettings(Object.assign({}, SETTINGS_DEFAULTS));
+  browserAlertsEnabled = false;
+  $('btnNotifyToggle').textContent = t('alertsOff');
+  $('btnNotifyToggle').classList.remove('active-mode');
+  updateUnitZoom();
+  renderSettings();
+};
+// Restaura alertas do navegador salvos, desde que a permissão continue concedida.
+if (settings.browserAlerts && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+  browserAlertsEnabled = true;
+  $('btnNotifyToggle').classList.add('active-mode');
+}
 
 $('btnSelectAllProv').onclick = () => {
   if (selProv == null || !state) return;
@@ -6759,6 +6945,7 @@ function recordComms(m) {
   if (commsLog.length > COMMS_MAX) commsLog.splice(0, commsLog.length - COMMS_MAX);
   if ($('modalComms')?.classList.contains('open')) renderComms();
   else if (m.from_player !== me()) commsUnread++;
+  if (m.from_player !== me()) playAlertTone('message');
   updateCommsBadge();
 }
 function updateCommsBadge() {
@@ -7015,6 +7202,101 @@ function openTurnDrawer() {
 
 // ---- Modal: Relatório de Vitória ----
 let vicTab = 'summary';
+// S8: histórico de VP vindo de GET /api/matches/{id}/vp_history (cache por partida + tick).
+let vpHistoryCache = { key: '', data: null, error: '', loading: false };
+
+async function loadVpHistory() {
+  const key = `${currentMatchId}|${state?.tick ?? 0}`;
+  if (!currentMatchId || vpHistoryCache.loading || vpHistoryCache.key === key) return;
+  vpHistoryCache = { key, data: vpHistoryCache.data, error: '', loading: true };
+  try {
+    const data = await api(`/api/matches/${encodeURIComponent(currentMatchId)}/vp_history`);
+    vpHistoryCache = { key, data, error: '', loading: false };
+  } catch (e) {
+    vpHistoryCache = { key, data: null, error: e.message || String(e), loading: false };
+  }
+  if (vicTab === 'campaign' && $('modalVictory')?.classList.contains('open')) renderVictoryModal();
+}
+
+const VP_CHART_TOP = 8;
+function vpChartSeries(data) {
+  const last = data.samples[data.samples.length - 1]?.vp || {};
+  const ranked = data.players.slice().sort((a, b) => (last[b.id] || 0) - (last[a.id] || 0) || a.id - b.id);
+  const myId = me();
+  const top = new Set(ranked.slice(0, VP_CHART_TOP).map(p => p.id));
+  if (myId != null) top.add(myId);
+  return ranked.map(p => ({
+    id: p.id, name: p.name, top: top.has(p.id),
+    color: p.id === myId ? '#38bdf8' : (p.id === data.winner ? '#f0bd54' : (factionOf(p.id)?.color || '#9aa5b4')),
+    points: data.samples.map(s => [s.tick, s.vp[p.id] || 0]),
+  }));
+}
+
+function renderVictoryCampaign(main) {
+  const d = vpHistoryCache.data;
+  const head = (sub) => `<div class="vic-section-title"><span>${escHtml(t('vicCampaignTitle'))}</span><small>${escHtml(sub)}</small></div>`;
+  loadVpHistory();
+  if (!d || !d.samples?.length) {
+    const msg = vpHistoryCache.error ? t('vicCampaignErr', { e: vpHistoryCache.error })
+      : (vpHistoryCache.loading || !d ? t('vicCampaignLoading') : t('vicCampaignEmpty'));
+    main.innerHTML = `<div class="vic-section" style="margin-top:0">${head('—')}<div class="vic-empty">${escHtml(msg)}</div></div>`;
+    return;
+  }
+  const data = Object.assign({}, d, { winner: state.winner });
+  const series = vpChartSeries(data);
+  const W = 720, H = 300, L = 40, R = 12, T = 12, B = 24;
+  const t0 = d.samples[0].tick, t1 = Math.max(t0 + 1, d.samples[d.samples.length - 1].tick);
+  const maxVp = Math.max(d.victory_points_goal || 0, ...series.flatMap(s => s.points.map(p => p[1])), 1);
+  const x = tk => L + ((tk - t0) / (t1 - t0)) * (W - L - R);
+  const y = vp => T + (1 - vp / maxVp) * (H - T - B);
+  const grid = [0, .25, .5, .75, 1].map(f => {
+    const v = Math.round(maxVp * f);
+    return `<line class="ax" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax-lbl" x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+  }).join('');
+  const xt = [0, .5, 1].map(f => {
+    const tk = Math.round(t0 + (t1 - t0) * f);
+    return `<text class="ax-lbl" x="${x(tk)}" y="${H - 6}" text-anchor="${f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}">T:${tk}</text>`;
+  }).join('');
+  const goal = d.victory_points_goal
+    ? `<line class="goal" x1="${L}" x2="${W - R}" y1="${y(d.victory_points_goal)}" y2="${y(d.victory_points_goal)}"/><text class="goal-lbl" x="${W - R}" y="${y(d.victory_points_goal) - 4}" text-anchor="end">${escHtml(t('vicGoalLine', { g: d.victory_points_goal }))}</text>`
+    : '';
+  const myId = me();
+  const ordered = series.filter(s => !s.top).concat(series.filter(s => s.top && s.id !== myId), series.filter(s => s.id === myId));
+  const lines = ordered.map(s => {
+    const pts = s.points.map(([tk, vp]) => `${x(tk).toFixed(1)},${y(vp).toFixed(1)}`).join(' ');
+    const cls = `ln${s.top ? '' : ' dim'}${s.id === myId ? ' me' : ''}`;
+    return `<polyline class="${cls}" style="stroke:${s.color}" points="${pts}"/>`;
+  }).join('');
+  const legend = series.filter(s => s.top).map(s => `<span><i style="background:${s.color}"></i>${flagHtmlForPlayer(s.id, 'sm')}${escHtml(s.name)}</span>`).join('')
+    + (series.some(s => !s.top) ? `<span><i style="background:#3a444d"></i>${escHtml(t('vicOthers'))}</span>` : '');
+  main.innerHTML = `<div class="vic-section" style="margin-top:0">${head(t('vicCampaignSub', { n: d.interval }))}
+    <div class="vic-chart" id="vicChart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${escHtml(t('vicCampaignTitle'))}">
+      ${grid}${goal}${lines}${xt}<line class="cross" id="vicCross" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/></svg>
+      <div class="vic-chart-tip" id="vicChartTip"></div></div>
+    <div class="vic-legend">${legend}</div></div>`;
+  bindVictoryChartHover(series.filter(s => s.top), d.samples, { W, L, R, x });
+}
+
+function bindVictoryChartHover(series, samples, geo) {
+  const box = $('vicChart'), svg = box?.querySelector('svg'), tip = $('vicChartTip'), cross = $('vicCross');
+  if (!svg) return;
+  svg.onmouseleave = () => { tip.style.display = 'none'; cross.style.display = 'none'; };
+  svg.onmousemove = (ev) => {
+    const rect = svg.getBoundingClientRect();
+    const vx = ((ev.clientX - rect.left) / rect.width) * geo.W;
+    let idx = 0, best = Infinity;
+    samples.forEach((s, i) => { const dd = Math.abs(geo.x(s.tick) - vx); if (dd < best) { best = dd; idx = i; } });
+    const s = samples[idx];
+    const cx = geo.x(s.tick);
+    cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.style.display = '';
+    const rows = series.map(se => ({ se, vp: s.vp[se.id] || 0 })).sort((a, b) => b.vp - a.vp)
+      .map(r => `<div><span style="color:${r.se.color}">${escHtml(r.se.name)}</span><span>${r.vp}</span></div>`).join('');
+    tip.innerHTML = `<b>TICK ${s.tick}</b>${rows}`;
+    tip.style.display = 'block';
+    const px = (cx / geo.W) * rect.width;
+    tip.style.left = px > rect.width / 2 ? `${Math.max(0, px - tip.offsetWidth - 4)}px` : `${px + 16}px`;
+  };
+}
 let vicAutoShownFor = '';
 function victoryRanking() {
   return Object.values(state.players || {}).slice()
@@ -7092,6 +7374,8 @@ function renderVictoryModal() {
   } else if (vicTab === 'standings') {
     main.innerHTML = `<div class="vic-section" style="margin-top:0"><div class="vic-section-title"><span>${escHtml(t('vicTabStandings'))}</span><small>${escHtml(t('vicNations', { n: ranking.length }))}</small></div>
       <div class="vic-bars">${ranking.map((p, i) => barRow(p, i, goal)).join('')}</div></div>`;
+  } else if (vicTab === 'campaign') {
+    renderVictoryCampaign(main);
   } else {
     const combat = unifiedEvents.filter(ev => ev.kind === 'attack');
     main.innerHTML = `<div class="vic-section" style="margin-top:0"><div class="vic-section-title"><span>${escHtml(t('vicLogTitle'))}</span><small>${combat.length}</small></div>

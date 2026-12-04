@@ -6,6 +6,7 @@ mod migrations;
 mod ratelimit;
 mod storage;
 mod troops;
+mod vp_history;
 
 use accounts::AccountStore;
 use axum::{
@@ -356,6 +357,7 @@ fn build_router(state: AppState) -> Router {
         .route("/api/matches", get(list_matches).post(create_match))
         .route("/api/matches/:id/join", post(join_match))
         .route("/api/matches/:id/replay", get(export_replay))
+        .route("/api/matches/:id/vp_history", get(get_vp_history))
         .route("/api/admin/stats", get(admin_stats))
         .route("/api/admin/matches/:id/stop", post(admin_stop_match))
         .route("/ws", get(ws_handler))
@@ -839,6 +841,18 @@ async fn export_replay(
             .into_response();
     }
     (StatusCode::OK, Json(room.export_replay())).into_response()
+}
+
+/// Série de VP por nação (S8). Pública como `GET /api/matches`: VP não é informação sob névoa.
+async fn get_vp_history(Path(id): Path<String>, State(s): State<AppState>) -> impl IntoResponse {
+    match s.matches.get(&id) {
+        Some(room) => (StatusCode::OK, Json(room.vp_history_response())).into_response(),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Partida não encontrada" })),
+        )
+            .into_response(),
+    }
 }
 
 // ---------- WebSocket autenticado com Fog of War, Deltas, Chat e Rate Limiting ----------

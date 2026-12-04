@@ -2,6 +2,7 @@ use crate::accounts::AccountStore;
 use crate::crypto::{random_bytes, random_token};
 use crate::metrics::Metrics;
 use crate::migrations::CURRENT_SCHEMA_VERSION;
+use crate::vp_history::{VpHistory, VpHistoryResponse, VpPlayer};
 use game_core::{
     apply, decide_bot_commands, state_hash, tick, Command, CommandError, GameConfig, GameState,
     MatchReplay, PlayerId, RecordedCommand, Scenario, World,
@@ -58,6 +59,14 @@ fn default_tick_ms() -> u64 {
     DEFAULT_TICK_MS
 }
 
+/// Meta de VP da partida: alvo explícito do cenário ou % de controle sobre o VP total.
+fn vp_goal_of(g: &GameState) -> u32 {
+    g.victory_points_target.unwrap_or_else(|| {
+        let total_vp = g.total_victory_points();
+        ((total_vp as u64 * g.config.victory_control_percent as u64).div_ceil(100)) as u32
+    })
+}
+
 /// Dados persistíveis de uma partida (versão de schema + velocidade + cenário + bots + estado + sessões + replay).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchRecord {
@@ -75,6 +84,9 @@ pub struct MatchRecord {
     pub tokens: BTreeMap<String, PlayerSession>,
     #[serde(default)]
     pub replay_commands: Vec<RecordedCommand>,
+    /// Histórico de VP por nação (S8); registros antigos carregam vazio.
+    #[serde(default)]
+    pub vp_history: VpHistory,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -157,6 +169,8 @@ pub struct MatchRoom {
     bot_takeover_idle_ticks: AtomicU64,
     last_attack_alert_tick: Arc<Mutex<BTreeMap<PlayerId, u64>>>,
     pub replay_commands: Arc<Mutex<Vec<RecordedCommand>>>,
+    /// Amostras de VP por nação para o gráfico de campanha (S8). Lock sempre depois de `state`.
+    vp_history: Mutex<VpHistory>,
     pub tx: broadcast::Sender<MatchEvent>,
     tick_handle: Mutex<Option<JoinHandle<()>>>,
     result_recorded: AtomicBool,
@@ -172,6 +186,8 @@ impl MatchRoom {
         }
         let (tx, _) = broadcast::channel(64);
         let tick_ms = record.tick_ms.max(10);
+        let mut vp_history = record.vp_history;
+        vp_history.ensure_started(&record.state);
         Arc::new(Self {
             id: record.id,
             name: record.name,
@@ -188,6 +204,7 @@ impl MatchRoom {
             bot_takeover_idle_ticks: AtomicU64::new(DEFAULT_BOT_TAKEOVER_IDLE_TICKS),
             last_attack_alert_tick: Arc::new(Mutex::new(BTreeMap::new())),
             replay_commands: Arc::new(Mutex::new(record.replay_commands)),
+            vp_history: Mutex::new(vp_history),
             tx,
             tick_handle: Mutex::new(None),
             result_recorded: AtomicBool::new(already_finished),
@@ -380,6 +397,11 @@ impl MatchRoom {
             }
         }
 
+        self.vp_history
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .record_if_due(&g);
+
         let finished_winner = if g.finished { Some(g.winner) } else { None };
         (finished_winner, new_alerts)
     }
@@ -494,6 +516,33 @@ impl MatchRoom {
             state: state_g.clone(),
             tokens: tokens_g.clone(),
             replay_commands: replay_g.clone(),
+            vp_history: self
+                .vp_history
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
+        }
+    }
+
+    /// Série de VP por nação para o gráfico de campanha (S8). Dado público: o VP já sai em `summary`.
+    pub fn vp_history_response(&self) -> VpHistoryResponse {
+        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let hist = self.vp_history.lock().unwrap_or_else(|e| e.into_inner());
+        VpHistoryResponse {
+            match_id: self.id.clone(),
+            tick: g.tick,
+            finished: g.finished,
+            victory_points_goal: vp_goal_of(&g),
+            interval: hist.interval,
+            players: g
+                .players
+                .values()
+                .map(|p| VpPlayer {
+                    id: p.id,
+                    name: p.name.clone(),
+                })
+                .collect(),
+            samples: hist.samples.clone(),
         }
     }
 
@@ -513,10 +562,7 @@ impl MatchRoom {
         let tokens = self.tokens.lock().unwrap();
         let bots = self.bot_players.lock().unwrap();
         let auto_bots = self.auto_bot_players.lock().unwrap();
-        let total_vp = g.total_victory_points();
-        let vp_goal = g.victory_points_target.unwrap_or_else(|| {
-            ((total_vp as u64 * g.config.victory_control_percent as u64).div_ceil(100)) as u32
-        });
+        let vp_goal = vp_goal_of(&g);
         let players: Vec<PlayerSlotInfo> = g
             .players
             .values()
@@ -849,6 +895,7 @@ impl MatchManager {
             state,
             tokens: BTreeMap::new(),
             replay_commands: Vec::new(),
+            vp_history: VpHistory::default(),
         };
         let room = MatchRoom::from_record(record);
         if start_ticks {
@@ -1060,7 +1107,37 @@ mod tests {
             state,
             tokens: BTreeMap::new(),
             replay_commands: Vec::new(),
+            vp_history: VpHistory::default(),
         })
+    }
+
+    #[test]
+    fn historico_de_vp_amostra_por_intervalo_e_sobrevive_ao_registro() {
+        let room = speed_test_room("vp", 1000);
+        for _ in 0..25 {
+            room.step_tick();
+        }
+        let resp = room.vp_history_response();
+        let ticks: Vec<u64> = resp.samples.iter().map(|s| s.tick).collect();
+        assert_eq!(ticks, vec![0, 10, 20]);
+        assert_eq!(resp.tick, 25);
+        assert!(!resp.players.is_empty());
+        let total_now: u32 = resp
+            .players
+            .iter()
+            .map(|p| room.state.lock().unwrap().player_victory_points(p.id))
+            .sum();
+        let total_last: u32 = resp.samples.last().unwrap().vp.values().sum();
+        assert_eq!(
+            total_last, total_now,
+            "VP só muda com conquista; sem combate a soma se mantém"
+        );
+        for p in &resp.players {
+            assert!(resp.samples[0].vp.contains_key(&p.id));
+        }
+
+        let restored = MatchRoom::from_record(room.to_record());
+        assert_eq!(restored.vp_history_response().samples, resp.samples);
     }
 
     #[test]
@@ -1138,6 +1215,7 @@ mod tests {
                 state,
                 tokens: BTreeMap::new(),
                 replay_commands: Vec::new(),
+                vp_history: VpHistory::default(),
             })
         };
 

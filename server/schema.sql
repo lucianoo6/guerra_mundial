@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS matches (
     state JSONB NOT NULL,
     tokens JSONB NOT NULL,
     replay_commands JSONB NOT NULL DEFAULT '[]'::jsonb,
+    vp_history JSONB NOT NULL DEFAULT '{}'::jsonb,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -19,6 +20,7 @@ ALTER TABLE matches ADD COLUMN IF NOT EXISTS tick_ms BIGINT NOT NULL DEFAULT 100
 ALTER TABLE matches ADD COLUMN IF NOT EXISTS scenario TEXT NOT NULL DEFAULT 'south_america';
 ALTER TABLE matches ADD COLUMN IF NOT EXISTS bot_players JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE matches ADD COLUMN IF NOT EXISTS replay_commands JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS vp_history JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS accounts (
     username TEXT PRIMARY KEY,

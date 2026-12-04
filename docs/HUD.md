@@ -59,6 +59,8 @@ de fundo; ícones de linha 24×24 com `stroke-width 1.7` e `linecap square`.
 | S3 | Central de Comunicações | launcher compacto `#btnOpenComms` (badge = não lidas) → drawer `#modalComms` | mensagens `Chat` do WebSocket (Global/Aliados), envio pelo mesmo comando `Chat`; o chat da aba lateral continua funcionando |
 | S7 | Perfil do Comandante & Ranking | botões Conta/Ranking do header → `#modalCommander` (substitui os modais antigos) | `/api/auth/login`, `/register`, `/logout`, `/me` e `/api/ranking`: pontuação, V/D, partidas, aproveitamento, posição global, partida vinculada à conta |
 | S6 | Velocidade real | `#speedCtl` na topbar (⏸ 1x 2x 5x 10x) | mensagem WebSocket `SetSpeed { speed, paused }` → `MatchRoom::set_speed`; o servidor transmite `Speed` a todos. **Regra:** só o único comandante humano da sala pode alterar (salas com 2+ humanos ficam travadas, com o motivo no tooltip). A velocidade nova é salva; a pausa não sobrevive a um reinício do servidor |
+| S8 | Gráfico de campanha | aba **Campanha** do `#modalVictory` | `GET /api/matches/{id}/vp_history`: o servidor amostra o VP de cada nação a cada 10 ticks e no tick final (`server/src/vp_history.rs`). Acima de 240 amostras guarda uma a cada duas e dobra o intervalo. Persistido no `MatchRecord` (arquivo) e na coluna `vp_history` (Postgres). Partidas salvas antes disso começam o histórico no tick em que foram carregadas. Linhas: top 8 nações + a sua (cyan); vencedor em dourado; meta de VP tracejada; tooltip por tick |
+| S9 | Configurações | botão de engrenagem `#btnSettings` no header → `#modalSettings` | só client, salvo em `localStorage('gw_settings')`: idioma (mesmo efeito do `#langSelect`), guia inicial de novo, aviso de ataque na tela, notificações do navegador (pede permissão; desabilitado se negada), sinal sonoro WebAudio em alertas de ataque e mensagens recebidas + volume e botão Testar, escala das unidades 75–150% (multiplica `getUnitScale`), restaurar padrões |
 
 Atalhos: `M` mover, `A` atacar, `R` rota, `H` fortificar, `S` dividir, `P` pausar, `X` parar,
 `B` recuar, `O` ordem de batalha, `ESC` fecha overlays.
@@ -69,13 +71,13 @@ Ficaram fora para não virar placeholder:
 
 - **Barra "Organization"** do painel de unidade: o motor não modela organização. O painel usa Integridade e Suprimento.
 - **Postura "Aggressive"**: só existem `Normal` e `Fortified` em `ArmyStance`.
-- **Rating S, Score de comandante, Commendations e gráfico de poder por turno** do relatório de vitória:
-  o motor não guarda histórico de pontuação nem medalhas.
+- **Rating S, Score de comandante e Commendations** do relatório de vitória: o motor não tem medalhas
+  nem nota de desempenho. (O gráfico por turno virou a aba Campanha, com VP real — S8.)
 - **Operações de inteligência com % de progresso** (Nightglass etc.): espionagem é instantânea (`DeploySpy`).
 
 ## 4. Telas e botões sugeridos
 
-S1–S7 já foram implementados (ver §2). S8 e S9 aguardam aprovação.
+S1–S9 já foram implementados (ver §2). Novas telas entram aqui como proposta antes de serem feitas.
 Ordenados por valor para o jogador. Cada um diz o que precisaria de backend.
 
 | # | Tela ou botão | O que faz | Backend necessário |
@@ -87,7 +89,5 @@ Ordenados por valor para o jogador. Cada um diz o que precisaria de backend.
 | S5 | ~~Fila de Produção & Obras~~ | **implementado** | — |
 | S6 | ~~Controle de velocidade real~~ | **implementado** (`SetSpeed`) | — |
 | S7 | ~~Perfil do Comandante / Ranking~~ | **implementado** | — |
-| S8 | **Gráfico de campanha** no relatório de vitória | VP por tick de cada nação | histórico de VP por tick no servidor |
-| S9 | **Configurações** (idioma, alertas, escala de unidades, som) | consolida os toggles espalhados | nenhum |
-
-S9 pode ser feita só no client; S8 precisa de histórico de VP por tick no servidor.
+| S8 | ~~Gráfico de campanha~~ | **implementado** (`/vp_history`) | — |
+| S9 | ~~Configurações~~ | **implementado** | — |
