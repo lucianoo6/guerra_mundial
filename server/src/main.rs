@@ -46,6 +46,7 @@ struct AppState {
     admin_token: Option<Arc<String>>,
     geojson: Bytes,
     countries_geojson: Bytes,
+    world_graph: Bytes,
     troops: Arc<TroopStore>,
     auth_limiter: Arc<Mutex<RateLimiter>>,
     match_create_limiter: Arc<Mutex<RateLimiter>>,
@@ -180,6 +181,14 @@ async fn main() {
 
     let world: World = read_json("data/world.json");
     let expected_provinces = world.provinces.len();
+    let world_graph_map: std::collections::BTreeMap<u32, Vec<u32>> = world
+        .provinces
+        .iter()
+        .map(|p| (p.id, p.neighbors.iter().map(|n| n.id).collect()))
+        .collect();
+    let world_graph = Bytes::from(
+        serde_json::to_vec(&world_graph_map).expect("falha ao serializar grafo do mundo"),
+    );
     let scenario: Scenario = read_json("data/scenario.json");
     let config: GameConfig = load_config("data/config.json", "data/techs.json");
     let mut mgr_builder = MatchManager::new(
@@ -298,6 +307,7 @@ async fn main() {
         admin_token,
         geojson: Bytes::from(read_text("data/world.geojson")),
         countries_geojson: Bytes::from(countries_geojson),
+        world_graph,
         troops,
         auth_limiter: Arc::new(Mutex::new(RateLimiter::new(15.0, 2.0))),
         match_create_limiter: Arc::new(Mutex::new(RateLimiter::new(10.0, 1.0))),
@@ -343,6 +353,7 @@ fn build_router(state: AppState) -> Router {
         .route("/metrics", get(prometheus_metrics))
         .route("/world.geojson", get(geojson))
         .route("/countries.geojson", get(countries_geojson))
+        .route("/world-graph.json", get(world_graph))
         .route("/assets/flags/flags.css", get(flags_css))
         .route("/assets/flags/flags.png", get(flags_png))
         .route("/troops-admin", get(troops_admin))
@@ -432,6 +443,17 @@ async fn geojson(State(s): State<AppState>) -> impl IntoResponse {
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
         s.geojson.clone(),
+    )
+}
+
+async fn world_graph(State(s): State<AppState>) -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        s.world_graph.clone(),
     )
 }
 

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "server",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set SAVES_DIR=C:\\Users\\atnet\\AppData\\Local\\Temp\\claude\\s\\379168406965\\scratchpad\\preview-saves&& cargo run --bin server --target-dir target/preview"],
+      "port": 3001
+    }
+  ]
+}
