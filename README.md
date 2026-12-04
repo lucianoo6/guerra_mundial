@@ -80,6 +80,7 @@ Medições obtidas com o teste automatizado `e1_teste_de_carga_50_nacoes_com_bot
 - `GET /troops-admin` — painel para cadastrar cinco imagens-base e gerar outras três direções por espelhamento
 - `GET /api/troops`, `GET /troops/:id/:direction` — catálogo visual e imagens direcionais das tropas
 - `GET /world.geojson`, `GET /countries.geojson` — geometria, terrenos e fronteiras nacionais do mapa
+- `GET /assets/flags/flags.css`, `GET /assets/flags/flags.png` — sprites locais de bandeiras nacionais (`flat` 32px, [World-Flag-Sprites](https://github.com/lukaswhite/World-Flag-Sprites), licença MIT em `client/assets/flags/LICENSE.txt`)
 - `GET /api/matches`, `POST /api/matches` (`{ name, speed: 1|2|5|10, scenario: "south_america"|"world_50", fill_bots: true|false }`), `POST /api/matches/:id/join`, `GET /api/matches/:id/replay` — partidas, tokens, bots e exportação de replay
 - `GET /ws?match=<id>&token=<token>` — WebSocket autenticado (`Snapshot`, `Delta`, `Chat` e comandos)
 - `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` — contas de jogador

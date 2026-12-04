@@ -296,6 +296,8 @@ fn build_router(state: AppState) -> Router {
         .route("/metrics", get(prometheus_metrics))
         .route("/world.geojson", get(geojson))
         .route("/countries.geojson", get(countries_geojson))
+        .route("/assets/flags/flags.css", get(flags_css))
+        .route("/assets/flags/flags.png", get(flags_png))
         .route("/troops-admin", get(troops_admin))
         .route("/troops/:id/:direction", get(troop_image))
         .route("/api/troops", get(list_troops))
@@ -378,6 +380,26 @@ async fn countries_geojson(State(s): State<AppState>) -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "application/geo+json")],
         s.countries_geojson.as_ref().clone(),
+    )
+}
+
+async fn flags_css() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        include_str!("../../client/assets/flags/flags.css"),
+    )
+}
+
+async fn flags_png() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        include_bytes!("../../client/assets/flags/flags.png").as_slice(),
     )
 }
 

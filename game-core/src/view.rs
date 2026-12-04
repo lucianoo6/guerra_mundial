@@ -24,6 +24,9 @@ pub struct PlayerPublicInfo {
     /// Pontos de Vitória atualmente controlados por este jogador (público para placar E3).
     #[serde(default)]
     pub victory_points: u32,
+    /// Primeira província núcleo (capital) do jogador, usada pelo cliente para identificar a bandeira nacional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_province: Option<ProvinceId>,
     /// Relatórios táticos recentes de espionagem/aéreo/mísseis (apenas próprio jogador).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intel_reports: Option<Vec<IntelReport>>,
@@ -256,6 +259,7 @@ impl GameState {
                         active_research: is_me.then(|| pl.active_research.clone()),
                         stability: is_me.then(|| self.player_stability(pl.id)),
                         victory_points: self.player_victory_points(pl.id),
+                        home_province: pl.core_provinces.iter().next().copied(),
                         intel_reports: is_me.then(|| pl.intel_reports.clone()),
                     },
                 )
