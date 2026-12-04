@@ -285,14 +285,34 @@ impl GameState {
         let visible_set = self.visible_provinces_for(viewer);
         let mut friendly_owners = self.allies_of(viewer);
         friendly_owners.insert(viewer);
-        let force_is_visible = |owner: PlayerId, location: ProvinceId| {
-            self.are_allied(owner, viewer)
-                || self
+        let force_is_visible =
+            |owner: PlayerId, location: ProvinceId, movement: Option<&Movement>| {
+                if self.are_allied(owner, viewer)
+                    || self
+                        .provinces
+                        .get(&location)
+                        .and_then(|province| province.owner)
+                        .is_some_and(|province_owner| friendly_owners.contains(&province_owner))
+                {
+                    return true;
+                }
+
+                // Durante uma invasão, revela a força assim que a animação cruza
+                // a metade da aresta (a fronteira), antes de chegar ao ponto de conquista.
+                let Some(movement) = movement else {
+                    return false;
+                };
+                let Some(next) = movement.path.front() else {
+                    return false;
+                };
+                let entering_friendly_territory = self
                     .provinces
-                    .get(&location)
+                    .get(next)
                     .and_then(|province| province.owner)
-                    .is_some_and(|province_owner| friendly_owners.contains(&province_owner))
-        };
+                    .is_some_and(|province_owner| friendly_owners.contains(&province_owner));
+                let crossed_border = movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
+                entering_friendly_territory && crossed_border
+            };
 
         let players = self
             .players
@@ -349,7 +369,7 @@ impl GameState {
         let units = self
             .units
             .iter()
-            .filter(|(_, u)| force_is_visible(u.owner, u.location))
+            .filter(|(_, u)| force_is_visible(u.owner, u.location, u.movement.as_ref()))
             .map(|(&id, u)| {
                 let mut cloned = u.clone();
                 cloned.movement =
@@ -361,7 +381,7 @@ impl GameState {
         let armies = self
             .armies
             .iter()
-            .filter(|(_, a)| force_is_visible(a.owner, a.location))
+            .filter(|(_, a)| force_is_visible(a.owner, a.location, a.movement.as_ref()))
             .map(|(&id, a)| {
                 let mut cloned = a.clone();
                 cloned.movement =
@@ -850,6 +870,47 @@ mod tests {
 
         assert!(s.visible_for(1).armies.contains_key(&enemy));
         assert!(s.visible_for(1).units.contains_key(&20));
+    }
+
+    #[test]
+    fn invasor_aparece_ao_cruzar_fronteira_antes_do_ponto_de_conquista() {
+        let mut s = GameState::demo();
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 21,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let mut path = VecDeque::new();
+        path.push_back(1);
+        let before_border = Movement::new(path, 10, false);
+        s.armies.get_mut(&enemy).unwrap().movement = Some(before_border.clone());
+        s.units.get_mut(&21).unwrap().movement = Some(before_border);
+
+        assert!(!s.visible_for(1).armies.contains_key(&enemy));
+
+        s.armies
+            .get_mut(&enemy)
+            .unwrap()
+            .movement
+            .as_mut()
+            .unwrap()
+            .ticks_left = 5;
+        s.units
+            .get_mut(&21)
+            .unwrap()
+            .movement
+            .as_mut()
+            .unwrap()
+            .ticks_left = 5;
+
+        let after_crossing = s.visible_for(1);
+        assert!(after_crossing.armies.contains_key(&enemy));
+        assert!(after_crossing.units.contains_key(&21));
+        assert_eq!(after_crossing.armies[&enemy].location, 2);
     }
 
     #[test]
