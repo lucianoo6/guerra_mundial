@@ -6,6 +6,7 @@ mod migrations;
 mod ratelimit;
 mod storage;
 mod troops;
+mod vp_history;
 
 use accounts::AccountStore;
 use axum::{
@@ -356,6 +357,7 @@ fn build_router(state: AppState) -> Router {
         .route("/api/matches", get(list_matches).post(create_match))
         .route("/api/matches/:id/join", post(join_match))
         .route("/api/matches/:id/replay", get(export_replay))
+        .route("/api/matches/:id/vp_history", get(get_vp_history))
         .route("/api/admin/stats", get(admin_stats))
         .route("/api/admin/matches/:id/stop", post(admin_stop_match))
         .route("/ws", get(ws_handler))
@@ -766,7 +768,7 @@ async fn create_match(
                 match_id = %room.id,
                 name = %room.name,
                 scenario = %room.scenario,
-                tick_ms = room.tick_ms,
+                tick_ms = room.tick_ms(),
                 "partida criada"
             );
             (StatusCode::CREATED, Json(serde_json::json!(room.summary()))).into_response()
@@ -841,6 +843,18 @@ async fn export_replay(
     (StatusCode::OK, Json(room.export_replay())).into_response()
 }
 
+/// Série de VP por nação (S8). Pública como `GET /api/matches`: VP não é informação sob névoa.
+async fn get_vp_history(Path(id): Path<String>, State(s): State<AppState>) -> impl IntoResponse {
+    match s.matches.get(&id) {
+        Some(room) => (StatusCode::OK, Json(room.vp_history_response())).into_response(),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Partida não encontrada" })),
+        )
+            .into_response(),
+    }
+}
+
 // ---------- WebSocket autenticado com Fog of War, Deltas, Chat e Rate Limiting ----------
 
 #[derive(Deserialize)]
@@ -848,6 +862,13 @@ struct WsQuery {
     #[serde(rename = "match")]
     match_id: String,
     token: String,
+}
+
+#[derive(Deserialize)]
+struct SetSpeedInput {
+    speed: u32,
+    #[serde(default)]
+    paused: bool,
 }
 
 #[derive(Deserialize)]
@@ -897,7 +918,8 @@ async fn handle_socket(
     };
     let initial = serde_json::json!({
         "type": "Snapshot",
-        "tick_ms": room.tick_ms,
+        "tick_ms": room.tick_ms(),
+        "paused": room.is_paused(),
         "state": &last_view,
     })
     .to_string();
@@ -946,6 +968,15 @@ async fn handle_socket(
                         }
                     }
                 }
+                Ok(MatchEvent::Speed(sp)) => {
+                    let payload = serde_json::json!({
+                        "type": "Speed",
+                        "speed": sp,
+                    }).to_string();
+                    if socket.send(Message::Text(payload)).await.is_err() {
+                        break;
+                    }
+                }
                 Err(broadcast::error::RecvError::Lagged(_)) => {
                     last_view = {
                         let g = room.state.lock().unwrap();
@@ -953,7 +984,8 @@ async fn handle_socket(
                     };
                     let payload = serde_json::json!({
                         "type": "Snapshot",
-                        "tick_ms": room.tick_ms,
+                        "tick_ms": room.tick_ms(),
+                        "paused": room.is_paused(),
                         "state": &last_view,
                     }).to_string();
                     if socket.send(Message::Text(payload)).await.is_err() {
@@ -993,6 +1025,31 @@ async fn handle_socket(
                                 Ok(ci) => match room.send_chat(&token, &ci.channel, &ci.text) {
                                     Ok(()) => {
                                         metrics.record_command(true);
+                                        serde_json::json!({ "ok": true })
+                                    }
+                                    Err(e) => {
+                                        metrics.record_command(false);
+                                        serde_json::json!({ "error": e })
+                                    }
+                                },
+                                Err(e) => {
+                                    metrics.record_command(false);
+                                    serde_json::json!({ "error": e.to_string() })
+                                }
+                            }
+                        }
+                        Ok(val) if val.get("type").and_then(|t| t.as_str()) == Some("SetSpeed") => {
+                            match serde_json::from_value::<SetSpeedInput>(val) {
+                                Ok(si) => match room.set_speed(&token, si.speed, si.paused) {
+                                    Ok(_) => {
+                                        metrics.record_command(true);
+                                        tracing::info!(
+                                            match_id = %room.id,
+                                            player_id = session.player_id,
+                                            speed = si.speed,
+                                            paused = si.paused,
+                                            "velocidade da partida alterada"
+                                        );
                                         serde_json::json!({ "ok": true })
                                     }
                                     Err(e) => {

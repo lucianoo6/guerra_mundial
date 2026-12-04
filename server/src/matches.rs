@@ -2,6 +2,7 @@ use crate::accounts::AccountStore;
 use crate::crypto::{random_bytes, random_token};
 use crate::metrics::Metrics;
 use crate::migrations::CURRENT_SCHEMA_VERSION;
+use crate::vp_history::{VpHistory, VpHistoryResponse, VpPlayer};
 use game_core::{
     apply, decide_bot_commands, state_hash, tick, Command, CommandError, GameConfig, GameState,
     MatchReplay, PlayerId, RecordedCommand, Scenario, World,
@@ -12,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, Notify};
 use tokio::task::JoinHandle;
 
 /// Ticks sem conexão humana antes do bot temporário assumir a nação (padrão: 120 ticks = 2 min a 1x).
@@ -58,6 +59,14 @@ fn default_tick_ms() -> u64 {
     DEFAULT_TICK_MS
 }
 
+/// Meta de VP da partida: alvo explícito do cenário ou % de controle sobre o VP total.
+fn vp_goal_of(g: &GameState) -> u32 {
+    g.victory_points_target.unwrap_or_else(|| {
+        let total_vp = g.total_victory_points();
+        ((total_vp as u64 * g.config.victory_control_percent as u64).div_ceil(100)) as u32
+    })
+}
+
 /// Dados persistíveis de uma partida (versão de schema + velocidade + cenário + bots + estado + sessões + replay).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchRecord {
@@ -75,6 +84,9 @@ pub struct MatchRecord {
     pub tokens: BTreeMap<String, PlayerSession>,
     #[serde(default)]
     pub replay_commands: Vec<RecordedCommand>,
+    /// Histórico de VP por nação (S8); registros antigos carregam vazio.
+    #[serde(default)]
+    pub vp_history: VpHistory,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -85,6 +97,7 @@ pub struct MatchSummary {
     pub tick: u64,
     pub tick_ms: u64,
     pub speed: u32,
+    pub paused: bool,
     pub finished: bool,
     pub winner: Option<PlayerId>,
     pub bots_count: usize,
@@ -115,6 +128,17 @@ pub struct JoinResponse {
 pub enum MatchEvent {
     Tick,
     Chat(ChatBroadcast),
+    /// Velocidade ou pausa da sala alterada (S6): repassada a todos os clientes conectados.
+    Speed(SpeedBroadcast),
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SpeedBroadcast {
+    pub tick_ms: u64,
+    pub speed: u32,
+    pub paused: bool,
+    pub by_player: PlayerId,
+    pub tick: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,7 +154,12 @@ pub struct MatchRoom {
     pub id: String,
     pub name: String,
     pub scenario: String,
-    pub tick_ms: u64,
+    /// Duração atual do tick em ms; mutável em partida via `set_speed` (S6).
+    tick_ms: AtomicU64,
+    /// Sala pausada: o loop de ticks continua acordando, mas não avança a simulação.
+    paused: AtomicBool,
+    /// Acorda o loop de ticks quando a velocidade muda, sem esperar o intervalo antigo.
+    speed_changed: Notify,
     pub state: Arc<Mutex<GameState>>,
     pub tokens: Arc<Mutex<BTreeMap<String, PlayerSession>>>,
     pub bot_players: Arc<Mutex<BTreeSet<PlayerId>>>,
@@ -140,6 +169,8 @@ pub struct MatchRoom {
     bot_takeover_idle_ticks: AtomicU64,
     last_attack_alert_tick: Arc<Mutex<BTreeMap<PlayerId, u64>>>,
     pub replay_commands: Arc<Mutex<Vec<RecordedCommand>>>,
+    /// Amostras de VP por nação para o gráfico de campanha (S8). Lock sempre depois de `state`.
+    vp_history: Mutex<VpHistory>,
     pub tx: broadcast::Sender<MatchEvent>,
     tick_handle: Mutex<Option<JoinHandle<()>>>,
     result_recorded: AtomicBool,
@@ -155,11 +186,15 @@ impl MatchRoom {
         }
         let (tx, _) = broadcast::channel(64);
         let tick_ms = record.tick_ms.max(10);
+        let mut vp_history = record.vp_history;
+        vp_history.ensure_started(&record.state);
         Arc::new(Self {
             id: record.id,
             name: record.name,
             scenario: record.scenario,
-            tick_ms,
+            tick_ms: AtomicU64::new(tick_ms),
+            paused: AtomicBool::new(false),
+            speed_changed: Notify::new(),
             state: Arc::new(Mutex::new(record.state)),
             tokens: Arc::new(Mutex::new(record.tokens)),
             bot_players: Arc::new(Mutex::new(record.bot_players)),
@@ -169,6 +204,7 @@ impl MatchRoom {
             bot_takeover_idle_ticks: AtomicU64::new(DEFAULT_BOT_TAKEOVER_IDLE_TICKS),
             last_attack_alert_tick: Arc::new(Mutex::new(BTreeMap::new())),
             replay_commands: Arc::new(Mutex::new(record.replay_commands)),
+            vp_history: Mutex::new(vp_history),
             tx,
             tick_handle: Mutex::new(None),
             result_recorded: AtomicBool::new(already_finished),
@@ -219,6 +255,59 @@ impl MatchRoom {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(player_id, now_tick);
+    }
+
+    pub fn tick_ms(&self) -> u64 {
+        self.tick_ms.load(Ordering::SeqCst)
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+
+    /// Altera velocidade (1x/2x/5x/10x) e pausa da sala em andamento.
+    /// Só o único comandante humano da sala pode fazê-lo: com dois ou mais humanos
+    /// ninguém altera o ritmo dos demais sozinho.
+    pub fn set_speed(
+        &self,
+        token: &str,
+        speed: u32,
+        paused: bool,
+    ) -> Result<SpeedBroadcast, String> {
+        let session = self
+            .authenticate(token)
+            .ok_or_else(|| "Unauthorized".to_string())?;
+        let new_ms = tick_ms_for_speed(speed)?;
+        let current_tick = {
+            let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if g.finished {
+                return Err("Partida encerrada".to_string());
+            }
+            g.tick
+        };
+        let other_humans = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .any(|s| s.player_id != session.player_id);
+        if other_humans {
+            return Err(
+                "Só o único comandante humano da sala pode alterar a velocidade".to_string(),
+            );
+        }
+        self.tick_ms.store(new_ms, Ordering::SeqCst);
+        self.paused.store(paused, Ordering::SeqCst);
+        self.speed_changed.notify_one();
+        let ev = SpeedBroadcast {
+            tick_ms: new_ms,
+            speed: speed_for_tick_ms(new_ms),
+            paused,
+            by_player: session.player_id,
+            tick: current_tick,
+        };
+        let _ = self.tx.send(MatchEvent::Speed(ev.clone()));
+        Ok(ev)
     }
 
     pub fn is_finished(&self) -> bool {
@@ -308,6 +397,11 @@ impl MatchRoom {
             }
         }
 
+        self.vp_history
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .record_if_due(&g);
+
         let finished_winner = if g.finished { Some(g.winner) } else { None };
         (finished_winner, new_alerts)
     }
@@ -321,19 +415,35 @@ impl MatchRoom {
         if guard.is_some() {
             return;
         }
-        let tick_duration = Duration::from_millis(self.tick_ms.max(10));
         let webhook_url = std::env::var("ATTACK_WEBHOOK_URL")
             .ok()
             .filter(|s| !s.trim().is_empty());
         let room = Arc::clone(self);
         let handle = tokio::spawn(async move {
-            let mut interval = tokio::time::interval_at(
-                tokio::time::Instant::now() + tick_duration,
-                tick_duration,
-            );
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let make_interval = |d: Duration| {
+                let mut iv = tokio::time::interval_at(tokio::time::Instant::now() + d, d);
+                iv.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                iv
+            };
+            let mut cur_ms = room.tick_ms().max(10);
+            let mut tick_duration = Duration::from_millis(cur_ms);
+            let mut interval = make_interval(tick_duration);
             loop {
-                interval.tick().await;
+                tokio::select! {
+                    _ = interval.tick() => {}
+                    _ = room.speed_changed.notified() => {}
+                }
+                // Velocidade alterada em partida: recria o intervalo com a nova duração.
+                let ms = room.tick_ms().max(10);
+                if ms != cur_ms {
+                    cur_ms = ms;
+                    tick_duration = Duration::from_millis(ms);
+                    interval = make_interval(tick_duration);
+                    continue;
+                }
+                if room.is_paused() {
+                    continue;
+                }
                 let t0 = Instant::now();
                 let (finished_winner, new_alerts) = room.step_tick();
                 if let Some(ref m) = metrics {
@@ -400,12 +510,39 @@ impl MatchRoom {
             schema_version: CURRENT_SCHEMA_VERSION,
             id: self.id.clone(),
             name: self.name.clone(),
-            tick_ms: self.tick_ms,
+            tick_ms: self.tick_ms(),
             scenario: self.scenario.clone(),
             bot_players: bots_g.clone(),
             state: state_g.clone(),
             tokens: tokens_g.clone(),
             replay_commands: replay_g.clone(),
+            vp_history: self
+                .vp_history
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
+        }
+    }
+
+    /// Série de VP por nação para o gráfico de campanha (S8). Dado público: o VP já sai em `summary`.
+    pub fn vp_history_response(&self) -> VpHistoryResponse {
+        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let hist = self.vp_history.lock().unwrap_or_else(|e| e.into_inner());
+        VpHistoryResponse {
+            match_id: self.id.clone(),
+            tick: g.tick,
+            finished: g.finished,
+            victory_points_goal: vp_goal_of(&g),
+            interval: hist.interval,
+            players: g
+                .players
+                .values()
+                .map(|p| VpPlayer {
+                    id: p.id,
+                    name: p.name.clone(),
+                })
+                .collect(),
+            samples: hist.samples.clone(),
         }
     }
 
@@ -425,10 +562,7 @@ impl MatchRoom {
         let tokens = self.tokens.lock().unwrap();
         let bots = self.bot_players.lock().unwrap();
         let auto_bots = self.auto_bot_players.lock().unwrap();
-        let total_vp = g.total_victory_points();
-        let vp_goal = g.victory_points_target.unwrap_or_else(|| {
-            ((total_vp as u64 * g.config.victory_control_percent as u64).div_ceil(100)) as u32
-        });
+        let vp_goal = vp_goal_of(&g);
         let players: Vec<PlayerSlotInfo> = g
             .players
             .values()
@@ -450,8 +584,9 @@ impl MatchRoom {
             name: self.name.clone(),
             scenario: self.scenario.clone(),
             tick: g.tick,
-            tick_ms: self.tick_ms,
-            speed: speed_for_tick_ms(self.tick_ms),
+            tick_ms: self.tick_ms(),
+            speed: speed_for_tick_ms(self.tick_ms()),
+            paused: self.is_paused(),
             finished: g.finished,
             winner: g.winner,
             bots_count: bots.len() + auto_bots.len(),
@@ -760,6 +895,7 @@ impl MatchManager {
             state,
             tokens: BTreeMap::new(),
             replay_commands: Vec::new(),
+            vp_history: VpHistory::default(),
         };
         let room = MatchRoom::from_record(record);
         if start_ticks {
@@ -958,6 +1094,108 @@ mod tests {
         assert_eq!(speed_for_tick_ms(100), 10);
     }
 
+    fn speed_test_room(id: &str, tick_ms: u64) -> Arc<MatchRoom> {
+        let (w, sc) = test_world();
+        let state = GameState::from_data_with_config(&w, &sc, GameConfig::default()).unwrap();
+        MatchRoom::from_record(MatchRecord {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            id: id.into(),
+            name: id.into(),
+            tick_ms,
+            scenario: "south_america".into(),
+            bot_players: BTreeSet::new(),
+            state,
+            tokens: BTreeMap::new(),
+            replay_commands: Vec::new(),
+            vp_history: VpHistory::default(),
+        })
+    }
+
+    #[test]
+    fn historico_de_vp_amostra_por_intervalo_e_sobrevive_ao_registro() {
+        let room = speed_test_room("vp", 1000);
+        for _ in 0..25 {
+            room.step_tick();
+        }
+        let resp = room.vp_history_response();
+        let ticks: Vec<u64> = resp.samples.iter().map(|s| s.tick).collect();
+        assert_eq!(ticks, vec![0, 10, 20]);
+        assert_eq!(resp.tick, 25);
+        assert!(!resp.players.is_empty());
+        let total_now: u32 = resp
+            .players
+            .iter()
+            .map(|p| room.state.lock().unwrap().player_victory_points(p.id))
+            .sum();
+        let total_last: u32 = resp.samples.last().unwrap().vp.values().sum();
+        assert_eq!(
+            total_last, total_now,
+            "VP só muda com conquista; sem combate a soma se mantém"
+        );
+        for p in &resp.players {
+            assert!(resp.samples[0].vp.contains_key(&p.id));
+        }
+
+        let restored = MatchRoom::from_record(room.to_record());
+        assert_eq!(restored.vp_history_response().samples, resp.samples);
+    }
+
+    #[test]
+    fn comandante_solo_altera_velocidade_e_pausa() {
+        let room = speed_test_room("solo", 1000);
+        let j1 = room.join(Some(1), None, None).unwrap();
+        let mut rx = room.tx.subscribe();
+
+        let ev = room.set_speed(&j1.token, 5, false).unwrap();
+        assert_eq!(ev.tick_ms, 200);
+        assert_eq!(room.tick_ms(), 200);
+        assert!(!room.is_paused());
+        assert!(matches!(rx.try_recv(), Ok(MatchEvent::Speed(sp)) if sp.speed == 5 && !sp.paused));
+
+        room.set_speed(&j1.token, 5, true).unwrap();
+        let summary = room.summary();
+        assert_eq!(summary.speed, 5);
+        assert!(summary.paused);
+        // A velocidade alterada é persistida no registro da partida.
+        assert_eq!(room.to_record().tick_ms, 200);
+    }
+
+    #[test]
+    fn velocidade_rejeita_token_invalido_valor_invalido_e_partida_com_dois_humanos() {
+        let room = speed_test_room("multi", 1000);
+        let j1 = room.join(Some(1), None, None).unwrap();
+        assert!(room.set_speed("token-falso", 2, false).is_err());
+        assert!(room.set_speed(&j1.token, 3, false).is_err());
+
+        room.join(Some(2), None, None).unwrap();
+        let err = room.set_speed(&j1.token, 2, false).unwrap_err();
+        assert!(err.contains("único comandante"), "{err}");
+        assert_eq!(room.tick_ms(), 1000);
+        assert!(!room.is_paused());
+    }
+
+    #[tokio::test]
+    async fn pausa_congela_ticks_e_retomar_volta_a_avancar() {
+        let room = speed_test_room("pausa", 1000);
+        let j1 = room.join(Some(1), None, None).unwrap();
+        room.start_loop(None, None);
+        // Troca para 10x (100 ms) já pausado: o loop deve acordar e não avançar.
+        room.set_speed(&j1.token, 10, true).unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let frozen = room.state.lock().unwrap().tick;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(room.state.lock().unwrap().tick, frozen);
+
+        room.set_speed(&j1.token, 10, false).unwrap();
+        tokio::time::sleep(Duration::from_millis(450)).await;
+        let resumed = room.state.lock().unwrap().tick;
+        room.stop_loop();
+        assert!(
+            resumed >= frozen + 2,
+            "esperava ticks após retomar: {frozen} -> {resumed}"
+        );
+    }
+
     #[tokio::test]
     async fn mesma_partida_em_velocidades_diferentes_gera_mesmo_hash() {
         let (w, sc) = test_world();
@@ -977,6 +1215,7 @@ mod tests {
                 state,
                 tokens: BTreeMap::new(),
                 replay_commands: Vec::new(),
+                vp_history: VpHistory::default(),
             })
         };
 

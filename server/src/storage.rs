@@ -520,15 +520,20 @@ impl Storage for PostgresStorage {
             .map_err(|e| format!("serializar replay: {e}"))?;
         let bots_json = serde_json::to_string(&record.bot_players)
             .map_err(|e| format!("serializar bots: {e}"))?;
-        let total_bytes =
-            (state_json.len() + tokens_json.len() + replay_json.len() + bots_json.len()) as u64;
+        let vp_json = serde_json::to_string(&record.vp_history)
+            .map_err(|e| format!("serializar histórico de VP: {e}"))?;
+        let total_bytes = (state_json.len()
+            + tokens_json.len()
+            + replay_json.len()
+            + bots_json.len()
+            + vp_json.len()) as u64;
         let sql = format!(
-            "INSERT INTO matches (id, name, schema_version, tick_ms, scenario, bot_players, state, tokens, replay_commands, updated_at) \
-             VALUES ({id}, {name}, {ver}, {tick_ms}, {scenario}, {bots}::jsonb, {state}::jsonb, {tokens}::jsonb, {replay}::jsonb, NOW()) \
+            "INSERT INTO matches (id, name, schema_version, tick_ms, scenario, bot_players, state, tokens, replay_commands, vp_history, updated_at) \
+             VALUES ({id}, {name}, {ver}, {tick_ms}, {scenario}, {bots}::jsonb, {state}::jsonb, {tokens}::jsonb, {replay}::jsonb, {vp}::jsonb, NOW()) \
              ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, schema_version = EXCLUDED.schema_version, \
              tick_ms = EXCLUDED.tick_ms, scenario = EXCLUDED.scenario, bot_players = EXCLUDED.bot_players, \
              state = EXCLUDED.state, tokens = EXCLUDED.tokens, \
-             replay_commands = EXCLUDED.replay_commands, updated_at = NOW();",
+             replay_commands = EXCLUDED.replay_commands, vp_history = EXCLUDED.vp_history, updated_at = NOW();",
             id = pg_dollar_quote(&record.id),
             name = pg_dollar_quote(&record.name),
             ver = record.schema_version,
@@ -538,6 +543,7 @@ impl Storage for PostgresStorage {
             state = pg_dollar_quote(&state_json),
             tokens = pg_dollar_quote(&tokens_json),
             replay = pg_dollar_quote(&replay_json),
+            vp = pg_dollar_quote(&vp_json),
         );
         self.query(&sql).await?;
         Ok(total_bytes)
@@ -546,13 +552,13 @@ impl Storage for PostgresStorage {
     async fn load_matches(&self) -> Result<Vec<MatchRecord>, String> {
         let rows = self
             .query(
-                "SELECT id, name, schema_version, tick_ms, scenario, bot_players::text, state::text, tokens::text, replay_commands::text \
+                "SELECT id, name, schema_version, tick_ms, scenario, bot_players::text, state::text, tokens::text, replay_commands::text, vp_history::text \
                  FROM matches ORDER BY id;",
             )
             .await?;
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            if row.len() < 9 {
+            if row.len() < 10 {
                 continue;
             }
             let id = row[0].clone().unwrap_or_default();
@@ -577,6 +583,8 @@ impl Storage for PostgresStorage {
             let replay_val: serde_json::Value =
                 serde_json::from_str(row[8].as_deref().unwrap_or("[]"))
                     .map_err(|e| format!("replay inválido no PG para {id}: {e}"))?;
+            let vp_val: serde_json::Value = serde_json::from_str(row[9].as_deref().unwrap_or("{}"))
+                .map_err(|e| format!("histórico de VP inválido no PG para {id}: {e}"))?;
             let combined = serde_json::json!({
                 "schema_version": schema_version,
                 "id": id,
@@ -587,6 +595,7 @@ impl Storage for PostgresStorage {
                 "state": state_val,
                 "tokens": tokens_val,
                 "replay_commands": replay_val,
+                "vp_history": vp_val,
             })
             .to_string();
             let rec = crate::migrations::deserialize_and_migrate(&combined)
