@@ -55,6 +55,10 @@ de fundo; ícones de linha 24×24 com `stroke-width 1.7` e `linecap square`.
 | S1 | Sala de Operações (lobby) | `#btnLobby` no header → `#modalLobby` | `GET /api/matches` (salas, nações, bots, VP, meta, vencedor), `POST /api/matches/{id}/join`, `POST /api/matches` via modal Nova Sala. Abre sozinho quando não há partida conectada (desktop). No desktop os selects antigos do header ficam ocultos; no mobile continuam. |
 | S2 | Dossiê de Província | `#provPanel` (inferior-esquerdo, só com província selecionada e sem exército) | terreno DEF/MOV, moral, VP, província-chave, renda, ocupação, construções com HP (ou "Sem inteligência" sob névoa), fila local de produção/obras com ETA; ações Mobilizar/Construir (aba Província), Míssil, Espionar/Sabotar (`DeploySpy`) e Centralizar, com o mesmo estado habilitado dos botões originais |
 | S4 | Ordem de Batalha | launcher `#btnOpenOob` (badge = nº de exércitos) → `#modalOob`, atalho `O` | todos os exércitos próprios: composição, posição, status (em marcha/ETA, pausado, ataque, missão aérea, bombardeio, fortificado, sem suprimento), integridade, ATK/DEF; filtros; clique seleciona e centraliza |
+| S5 | Fila de Produção & Obras | launcher compacto `#btnOpenQueue` (badge = ordens próprias) → `#modalQueue` | `state.production`, `state.constructions` e `state.missiles` (próprios e hostis): progresso (ticks totais vêm de `build_ticks` / `ticks_total`), ETA em ticks e tempo real; filtros; clique abre o dossiê da província |
+| S3 | Central de Comunicações | launcher compacto `#btnOpenComms` (badge = não lidas) → drawer `#modalComms` | mensagens `Chat` do WebSocket (Global/Aliados), envio pelo mesmo comando `Chat`; o chat da aba lateral continua funcionando |
+| S7 | Perfil do Comandante & Ranking | botões Conta/Ranking do header → `#modalCommander` (substitui os modais antigos) | `/api/auth/login`, `/register`, `/logout`, `/me` e `/api/ranking`: pontuação, V/D, partidas, aproveitamento, posição global, partida vinculada à conta |
+| S6 | Velocidade real | `#speedCtl` na topbar (⏸ 1x 2x 5x 10x) | mensagem WebSocket `SetSpeed { speed, paused }` → `MatchRoom::set_speed`; o servidor transmite `Speed` a todos. **Regra:** só o único comandante humano da sala pode alterar (salas com 2+ humanos ficam travadas, com o motivo no tooltip). A velocidade nova é salva; a pausa não sobrevive a um reinício do servidor |
 
 Atalhos: `M` mover, `A` atacar, `R` rota, `H` fortificar, `S` dividir, `P` pausar, `X` parar,
 `B` recuar, `O` ordem de batalha, `ESC` fecha overlays.
@@ -63,8 +67,6 @@ Atalhos: `M` mover, `A` atacar, `R` rota, `H` fortificar, `S` dividir, `P` pausa
 
 Ficaram fora para não virar placeholder:
 
-- **Controle de velocidade (pausa/1x/2x/3x)**: o servidor não tem comando para mudar a velocidade
-  de uma partida em andamento; hoje a velocidade é fixada ao criar a sala. O bloco TICK só mostra a velocidade.
 - **Barra "Organization"** do painel de unidade: o motor não modela organização. O painel usa Integridade e Suprimento.
 - **Postura "Aggressive"**: só existem `Normal` e `Fortified` em `ArmyStance`.
 - **Rating S, Score de comandante, Commendations e gráfico de poder por turno** do relatório de vitória:
@@ -73,19 +75,19 @@ Ficaram fora para não virar placeholder:
 
 ## 4. Telas e botões sugeridos
 
-S1, S2 e S4 já foram implementados (ver §2). Os demais aguardam aprovação.
+S1–S7 já foram implementados (ver §2). S8 e S9 aguardam aprovação.
 Ordenados por valor para o jogador. Cada um diz o que precisaria de backend.
 
 | # | Tela ou botão | O que faz | Backend necessário |
 |---|---|---|---|
 | S1 | ~~Lobby / Sala de Operações~~ | **implementado** | — |
 | S2 | ~~Dossiê de Província~~ | **implementado** | — |
-| S3 | **Central de Comunicações** (chat em modal/drawer) | canais Global/Aliados no estilo do drawer de turno | nenhum |
+| S3 | ~~Central de Comunicações~~ | **implementado** | — |
 | S4 | ~~Painel de Exércitos (Order of Battle)~~ | **implementado** | — |
-| S5 | **Fila de Produção & Obras** | timeline das filas com ETA e barra de progresso | nenhum |
-| S6 | **Controle de velocidade real** (pausa/1x/2x/5x) | votação ou host altera a velocidade da sala | comando `SetMatchSpeed` (host) |
-| S7 | **Perfil do Comandante / Ranking** no estilo do relatório de vitória | substitui os modais Conta e Ranking | nenhum |
+| S5 | ~~Fila de Produção & Obras~~ | **implementado** | — |
+| S6 | ~~Controle de velocidade real~~ | **implementado** (`SetSpeed`) | — |
+| S7 | ~~Perfil do Comandante / Ranking~~ | **implementado** | — |
 | S8 | **Gráfico de campanha** no relatório de vitória | VP por tick de cada nação | histórico de VP por tick no servidor |
 | S9 | **Configurações** (idioma, alertas, escala de unidades, som) | consolida os toggles espalhados | nenhum |
 
-As telas sem backend novo (S1–S5, S7, S9) podem ser feitas só no client.
+S9 pode ser feita só no client; S8 precisa de histórico de VP por tick no servidor.

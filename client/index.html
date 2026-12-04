@@ -1288,7 +1288,7 @@
       left: 12px;
       bottom: 14px;
       width: 368px;
-      max-height: min(460px, calc(100% - 148px));
+      max-height: min(460px, calc(100% - var(--launch-clear, 148px) - 14px));
       z-index: 15;
       background: var(--panel);
       border: 1px solid #343e49;
@@ -1343,11 +1343,12 @@
   .top-turn small { font: 600 9px var(--font-display); color: var(--muted); letter-spacing: .1em; }
   .top-turn b { grid-row: span 2; font: 22px/28px var(--font-mono); }
   .top-turn span { font: 9px var(--font-mono); color: #65717e; }
+  .top-turn.paused span, .top-turn.paused b { color: var(--gold); }
 
   /* ---- Painel de unidade selecionada (inferior-esquerdo) ---- */
   #unitPanel { left: 12px; bottom: 14px; width: 368px; height: 186px; z-index: 16; display: grid; grid-template-columns: 136px 1fr; grid-template-rows: 27px 1fr 42px; }
   #unitPanel .hud-panel-title { grid-column: 1 / -1; }
-  body.has-unit-panel aside#sideDrawer { bottom: 210px; max-height: min(400px, calc(100% - 340px)); }
+  body.has-unit-panel aside#sideDrawer { bottom: 210px; max-height: min(400px, calc(100% - 210px - var(--launch-clear, 130px))); }
   .up-visual { position: relative; overflow: hidden; border-right: 1px solid var(--border); background: linear-gradient(145deg, rgba(56,189,248,.04), transparent); }
   .up-grid { position: absolute; inset: 0; opacity: .3; background-image: linear-gradient(rgba(112,137,148,.25) 1px, transparent 1px), linear-gradient(90deg, rgba(112,137,148,.25) 1px, transparent 1px); background-size: 12px 12px; transform: perspective(130px) rotateX(56deg) scale(1.4); transform-origin: 50% 100%; }
   .up-tank { position: absolute; width: 138px; left: -2px; bottom: 4px; filter: drop-shadow(0 6px 6px #000); }
@@ -1573,7 +1574,7 @@
 
   /* ---- S2: Dossiê de Província ---- */
   #provPanel { left: 12px; bottom: 14px; width: 368px; z-index: 16; display: flex; flex-direction: column; }
-  body.has-prov-panel aside#sideDrawer { bottom: var(--prov-panel-offset, 300px); max-height: min(360px, calc(100% - var(--prov-panel-offset, 300px) - 140px)); }
+  body.has-prov-panel aside#sideDrawer { bottom: var(--prov-panel-offset, 300px); max-height: min(360px, calc(100% - var(--prov-panel-offset, 300px) - var(--launch-clear, 140px))); }
   .pd-head { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-bottom: 1px solid var(--border); background: linear-gradient(105deg, rgba(56,189,248,.05), transparent); }
   .pd-flag { min-width: 30px; display: grid; place-items: center; }
   .pd-head-copy { flex: 1; min-width: 0; }
@@ -1647,6 +1648,99 @@
     .oob-table-hdr { display: none; }
     .oob-row { grid-template-columns: 40px 1fr; padding: 6px 10px; }
     .oob-row > :nth-child(n+4) { grid-column: 2; }
+  }
+
+  /* ---- S6: controle de velocidade ---- */
+  .top-speed { display: flex; align-items: stretch; border-right: 1px solid var(--border); }
+  .top-speed button { min-width: 34px; display: grid; place-items: center; padding: 0 6px; color: #6f7c88; background: transparent; border: 0; border-radius: 0; font: 11px var(--font-mono); }
+  .top-speed button:hover:not(:disabled) { color: var(--text); background: rgba(56,189,248,.05); }
+  .top-speed button.active { color: var(--accent); box-shadow: inset 0 -2px var(--accent); background: rgba(56,189,248,.06); }
+  .top-speed button.active[data-speed="pause"] { color: var(--gold); box-shadow: inset 0 -2px var(--gold); background: rgba(245,158,11,.08); }
+  .top-speed button:disabled { color: #3d4751; cursor: not-allowed; }
+  .top-speed button.active:disabled { color: #4f7f95; box-shadow: inset 0 -2px #31566a; }
+
+  /* ---- Launchers compactos (Filas / Comms) ---- */
+  .war-launch-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .war-launch-btn.mini { min-width: 0; height: 36px; gap: 6px; padding: 0 7px; }
+  .war-launch-btn.mini b { font-size: 10.5px; }
+
+  /* ---- S5: Fila de Produção & Obras ---- */
+  .q-table-hdr, .q-row { display: grid; grid-template-columns: 110px minmax(160px, 1.2fr) minmax(150px, 1fr) minmax(170px, 1fr) 130px; align-items: center; gap: 12px; padding: 0 14px; }
+  .q-table-hdr { color: #56616d; border-bottom: 1px solid var(--border); background: #11161c; font: 700 9px var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
+  .q-row { width: 100%; min-height: 48px; color: #9fadb8; text-align: left; background: transparent; border: 0; border-bottom: 1px solid #222a32; border-left: 2px solid var(--accent); border-radius: 0; }
+  .q-row:hover { background: #151d24; }
+  .q-row.bldg { border-left-color: var(--gold); }
+  .q-row.missile { border-left-color: #c084fc; }
+  .q-row.hostile { border-left-color: var(--red); background: rgba(239,68,68,.04); }
+  .q-type { font: 700 9.5px var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+  .q-row.bldg .q-type { color: var(--gold); }.q-row.missile .q-type { color: #c084fc; }.q-row.hostile .q-type { color: var(--red); }
+  .q-item { color: var(--text); font: 600 12px var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+  .q-prog { display: grid; grid-template-columns: 1fr 38px; align-items: center; gap: 6px; }
+  .q-prog i { display: block; height: 4px; background: #26303a; }
+  .q-prog u { display: block; height: 100%; background: var(--accent); text-decoration: none; }
+  .q-row.bldg .q-prog u { background: var(--gold); }.q-row.missile .q-prog u { background: #c084fc; }.q-row.hostile .q-prog u { background: var(--red); }
+  .q-prog b, .q-eta { color: #aab5bd; font: 10px var(--font-mono); }
+  .q-eta small { display: block; color: #5c6974; font-size: 9px; }
+
+  /* ---- S3: Central de Comunicações ---- */
+  .turn-drawer.comms-drawer { grid-template-rows: 74px 38px 1fr 54px; }
+  .comms-filters { grid-template-columns: repeat(3, 1fr); }
+  .cm-msg { padding: 8px 12px 9px; border-bottom: 1px solid #222a32; border-left: 2px solid #3e4a54; background: #12181e; }
+  .cm-msg.allies { border-left-color: var(--green); }
+  .cm-msg.mine { border-left-color: var(--accent); background: #131c23; }
+  .cm-msg .cm-head { display: flex; align-items: center; gap: 7px; }
+  .cm-msg .cm-head b { color: var(--text); font: 700 11px var(--font-display); letter-spacing: .05em; text-transform: uppercase; }
+  .cm-msg .cm-head i { padding: 0 4px; color: #8b98a4; border: 1px solid #3a4651; font: normal 8.5px var(--font-mono); text-transform: uppercase; }
+  .cm-msg.allies header i { color: var(--green); border-color: #315b4c; }
+  .cm-msg .cm-head time { margin-left: auto; color: #5c6974; font: 9px var(--font-mono); }
+  .cm-msg p { margin: 4px 0 0; color: #b8c1c7; font: 12px/1.4 var(--font-ui); overflow-wrap: anywhere; }
+  .comms-form { display: grid; grid-template-columns: 92px 1fr auto; gap: 6px; align-items: center; padding: 0 10px; border-top: 1px solid #38424c; background: #11161c; }
+  .comms-form select, .comms-form input { height: 32px; }
+  .comms-form button { height: 32px; padding: 0 13px; color: #d9f5ff; background: #24617b; border: 1px solid #3c8bae; border-radius: 0; font: 700 10px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+  .comms-form button:hover { background: #2c7493; }
+
+  /* ---- S7: Perfil do Comandante & Ranking ---- */
+  .war-modal.cmd-modal { width: min(920px, calc(100vw - 44px)); height: min(620px, calc(100vh - 64px)); }
+  .cmd-body { min-height: 0; overflow: hidden; background: #0d1217; }
+  .cmd-pane { height: 100%; min-height: 0; overflow-y: auto; }
+  .cmd-login { max-width: 380px; margin: 40px auto; padding: 18px; display: grid; gap: 9px; background: #11161c; border: 1px solid var(--border); border-left: 2px solid var(--accent); }
+  .cmd-login h3 { margin: 0; padding: 0; border: 0; font: 700 16px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+  .cmd-login p { margin: 0 0 4px; color: #7d8a96; font-size: 12px; }
+  .cmd-login-actions { display: flex; gap: 6px; }
+  .cmd-msg { min-height: 16px; color: var(--gold); font: 10.5px var(--font-mono); }
+  .cmd-card { padding: 18px 22px; display: grid; gap: 14px; }
+  .cmd-hero { display: flex; align-items: center; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+  .cmd-hero .cmd-insignia { width: 64px; height: 64px; display: grid; place-items: center; color: var(--accent); border: 1px solid #37677c; background: rgba(56,189,248,.06); font: 700 22px var(--font-display); }
+  .cmd-hero small { display: block; color: #687885; font: 600 9.5px var(--font-display); letter-spacing: .12em; text-transform: uppercase; }
+  .cmd-hero h3 { margin: 2px 0 0; padding: 0; border: 0; font: 700 26px/1 var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+  .cmd-hero .cmd-rating { margin-left: auto; text-align: right; }
+  .cmd-hero .cmd-rating b { display: block; color: var(--gold); font: 30px/1 var(--font-mono); }
+  .cmd-metrics { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--border); }
+  .cmd-metrics div { padding: 10px 12px; border-right: 1px solid var(--border); }
+  .cmd-metrics div:last-child { border: 0; }
+  .cmd-metrics small { display: block; color: #64717c; font: 600 9px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+  .cmd-metrics b { display: block; margin-top: 4px; font: 18px var(--font-mono); }
+  .cmd-bar { height: 5px; background: #26303a; }
+  .cmd-bar u { display: block; height: 100%; background: var(--green); text-decoration: none; }
+  .cmd-current { display: flex; justify-content: space-between; padding: 10px 12px; color: #9fadb8; background: #11161c; border: 1px solid var(--border); font: 11px var(--font-mono); }
+  .cmd-logout { justify-self: start; height: 30px; padding: 0 14px; color: #f18686; background: transparent; border: 1px solid #7b3d42; border-radius: 0; font: 700 10px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+  .cmd-rank-hdr, .cmd-rank-row { display: grid; grid-template-columns: 50px 1fr 90px 90px 90px 140px; align-items: center; gap: 10px; padding: 0 16px; }
+  .cmd-rank-hdr { position: sticky; top: 0; height: 32px; color: #56616d; border-bottom: 1px solid var(--border); background: #11161c; font: 700 9px var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
+  .cmd-rank-row { min-height: 40px; color: #9fadb8; border-bottom: 1px solid #222a32; border-left: 2px solid transparent; font: 11px var(--font-mono); }
+  .cmd-rank-row.me { border-left-color: var(--accent); background: linear-gradient(90deg, rgba(56,189,248,.1), transparent); }
+  .cmd-rank-row.top b:first-child { color: var(--gold); }
+  .cmd-rank-row span:nth-child(2) { color: var(--text); font: 600 12px var(--font-display); letter-spacing: .05em; text-transform: uppercase; }
+  .cmd-rank-row .wr { display: grid; grid-template-columns: 1fr 34px; align-items: center; gap: 6px; }
+  .cmd-rank-row .wr i { height: 4px; background: #26303a; }
+  .cmd-rank-row .wr u { display: block; height: 100%; background: var(--green); text-decoration: none; }
+
+  @media (max-width: 900px) {
+    .top-speed { display: none; }
+    .cmd-metrics { grid-template-columns: repeat(2, 1fr); }
+    .q-table-hdr, .cmd-rank-hdr { display: none; }
+    .q-row { grid-template-columns: 1fr 1fr; padding: 6px 10px; }
+    .cmd-rank-row { grid-template-columns: 40px 1fr 70px; }
+    .cmd-rank-row > :nth-child(n+4) { display: none; }
   }
 
   @media (max-width: 1250px) {
@@ -1954,6 +2048,13 @@
   <button id="turnBlock" class="top-turn" type="button" data-i18n-title="hudOpenLog" title="Abrir registro de operações">
     <small>TICK</small><b id="turnTick">0</b><span id="turnSub">1x</span>
   </button>
+  <div class="top-speed" id="speedCtl" role="group" data-i18n-title="speedTitle" title="Velocidade da partida">
+    <button type="button" data-speed="pause" aria-label="Pausar"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M8 5v14M16 5v14"/></svg></button>
+    <button type="button" data-speed="1">1x</button>
+    <button type="button" data-speed="2">2x</button>
+    <button type="button" data-speed="5">5x</button>
+    <button type="button" data-speed="10">10x</button>
+  </div>
 </div>
 
 <main>
@@ -1982,6 +2083,18 @@
         <span><small data-i18n="oobKicker">Estado-maior</small><b data-i18n="oobTitle">Ordem de Batalha</b></span>
         <i id="oobBadge" class="launch-badge show">0</i>
       </button>
+      <div class="war-launch-row">
+        <button id="btnOpenQueue" class="war-launch-btn mini" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M4 6h10M4 12h16M4 18h7"/><path d="M17 3v6M20 15v6"/></svg>
+          <span><small data-i18n="qKicker">Logística</small><b data-i18n="qShort">Filas</b></span>
+          <i id="queueBadge" class="launch-badge">0</i>
+        </button>
+        <button id="btnOpenComms" class="war-launch-btn mini" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>
+          <span><small data-i18n="commsKickerShort">Rádio</small><b data-i18n="commsShort">Comms</b></span>
+          <i id="commsBadge" class="launch-badge">0</i>
+        </button>
+      </div>
       <button id="btnOpenVictory" class="war-launch-btn victory-launch" type="button" style="display:none">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M8 4h8v4c0 3-1.5 5-4 6-2.5-1-4-3-4-6V4Z"/><path d="M8 6H4v2c0 2 1.5 3 4 3M16 6h4v2c0 2-1.5 3-4 3M12 14v4M8 20h8"/></svg>
         <span><small data-i18n="vicCampaignDone">Campanha encerrada</small><b data-i18n="vicReport">Relatório de Vitória</b></span>
@@ -2357,33 +2470,6 @@
   </div>
 </div>
 
-<!-- Modal Conta -->
-<div class="modal-bg" id="modalAccount">
-  <div class="modal">
-    <h3><span data-i18n="modalAccountTitle">Conta de Comandante</span> <button class="sm" onclick="closeModal('modalAccount')">✕</button></h3>
-    <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
-      <input id="accUser" data-i18n-placeholder="phUser" placeholder="Usuário (3-24 caracteres)">
-      <input id="accPass" type="password" data-i18n-placeholder="phPass" placeholder="Senha (mín. 6 caracteres)">
-      <div class="row">
-        <button id="btnLogin" class="primary" data-i18n="btnLogin">Entrar</button>
-        <button id="btnRegister" data-i18n="btnRegister">Criar Conta</button>
-        <button id="btnLogout" class="danger" style="margin-left:auto" data-i18n="btnLogout">Sair</button>
-      </div>
-      <div id="accMsg" class="muted"></div>
-    </div>
-  </div>
-</div>
-
-<!-- Modal Ranking -->
-<div class="modal-bg" id="modalRanking">
-  <div class="modal">
-    <h3><span data-i18n="modalRankingTitle">Ranking Global</span> <button class="sm" onclick="closeModal('modalRanking')">✕</button></h3>
-    <table class="rank">
-      <thead><tr><th>#</th><th data-i18n="thCommander">Comandante</th><th data-i18n="thPoints">Pontos</th><th data-i18n="thWL">V / D</th></tr></thead>
-      <tbody id="rankBody"><tr><td colspan="4" class="muted" data-i18n="loading">Carregando...</td></tr></tbody>
-    </table>
-  </div>
-</div>
 
 <!-- Modal War Room: Árvore de Pesquisa & Tecnologia -->
 <div class="modal-bg" id="modalResearch">
@@ -2522,6 +2608,111 @@
     <div class="war-modal-ftr">
       <span>ORDER OF BATTLE // GENERAL STAFF</span>
       <span>O · ESC TO CLOSE</span>
+    </div>
+  </div>
+</div>
+
+<!-- Modal War Room: Fila de Produção & Obras (S5) -->
+<div class="modal-bg" id="modalQueue">
+  <div class="modal war-modal oob-modal" role="dialog" aria-modal="true" aria-labelledby="queueTitleH">
+    <div class="war-modal-hdr">
+      <div class="war-modal-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M4 6h10M4 12h16M4 18h7"/><path d="M17 3v6M20 15v6"/></svg></div>
+      <div><small data-i18n="qHdrKicker">Logística // Linhas de produção</small><h2 id="queueTitleH" data-i18n="qTitle">Fila de Produção &amp; Obras</h2></div>
+      <div class="war-modal-stats">
+        <span><small data-i18n="qUnits">Produção</small><b id="qStatUnits">0</b></span>
+        <span><small data-i18n="qBldgs">Obras</small><b id="qStatBldgs">0</b></span>
+        <span><small data-i18n="qMissiles">Mísseis</small><b id="qStatMissiles">0</b></span>
+      </div>
+      <button class="sm" type="button" onclick="closeModal('modalQueue')" aria-label="Fechar">✕</button>
+    </div>
+    <div class="war-modal-bar" style="padding:0 14px 0 0">
+      <div class="oob-filters" id="queueFilters">
+        <button type="button" class="active" data-q-filter="all"><span data-i18n="evAll">Todos</span><i id="qCntAll">0</i></button>
+        <button type="button" data-q-filter="unit"><span data-i18n="qUnits">Produção</span><i id="qCntUnit">0</i></button>
+        <button type="button" data-q-filter="bldg"><span data-i18n="qBldgs">Obras</span><i id="qCntBldg">0</i></button>
+        <button type="button" data-q-filter="missile"><span data-i18n="qMissiles">Mísseis</span><i id="qCntMissile">0</i></button>
+      </div>
+      <span class="mono" style="font-size:10px;color:#56616d" data-i18n="qHint">Clique numa linha para abrir a província</span>
+    </div>
+    <div class="oob-body">
+      <div class="q-table-hdr"><span data-i18n="qType">Tipo</span><span data-i18n="qItem">Item</span><span data-i18n="oobLocation">Posição</span><span data-i18n="tdProgress">Progresso</span><span>ETA</span></div>
+      <div class="oob-rows" id="queueRows"></div>
+    </div>
+    <div class="war-modal-ftr">
+      <span>LOGISTICS COMMAND // PRODUCTION LINES</span>
+      <span>ESC TO CLOSE</span>
+    </div>
+  </div>
+</div>
+
+<!-- Drawer War Room: Central de Comunicações (S3) -->
+<div class="modal-bg turn-drawer-bg" id="modalComms">
+  <aside class="turn-drawer comms-drawer" role="dialog" aria-modal="true" aria-labelledby="commsTitle">
+    <header class="td-hdr">
+      <div class="td-seal"><span id="commsCount">0</span><small>MSG</small></div>
+      <div class="td-hdr-copy"><small data-i18n="commsKicker">Rede de comunicações seguras</small><h2 id="commsTitle" data-i18n="commsTitle">Central de Comunicações</h2><span id="commsSub" class="mono">---</span></div>
+      <button class="sm" type="button" onclick="closeModal('modalComms')" aria-label="Fechar">✕</button>
+    </header>
+    <div class="td-filters comms-filters" id="commsFilters" role="tablist">
+      <button type="button" class="active" data-comms-filter="all"><span data-i18n="evAll">Todos</span><i id="commsCntAll">0</i></button>
+      <button type="button" data-comms-filter="global"><span data-i18n="chanGlobal">Global</span><i id="commsCntGlobal">0</i></button>
+      <button type="button" data-comms-filter="allies"><span data-i18n="chanAllies">Aliados</span><i id="commsCntAllies">0</i></button>
+    </div>
+    <div class="td-feed" id="commsFeed"></div>
+    <form class="comms-form" id="commsForm">
+      <select id="commsChan" aria-label="Canal"><option value="global" data-i18n="chanGlobal">Global</option><option value="allies" data-i18n="chanAllies">Aliados</option></select>
+      <input id="commsInput" maxlength="240" data-i18n-placeholder="chatPh" placeholder="Enviar mensagem..." autocomplete="off">
+      <button type="submit" data-i18n="commsSend">Enviar</button>
+    </form>
+  </aside>
+</div>
+
+<!-- Modal War Room: Perfil do Comandante & Ranking (S7) -->
+<div class="modal-bg" id="modalCommander">
+  <div class="modal war-modal cmd-modal" role="dialog" aria-modal="true" aria-labelledby="cmdTitle">
+    <div class="war-modal-hdr">
+      <div class="war-modal-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></div>
+      <div><small data-i18n="cmdKicker">Dossiê do comandante</small><h2 id="cmdTitle">---</h2></div>
+      <div class="war-modal-stats">
+        <span><small data-i18n="thPoints">Pontos</small><b id="cmdRatingStat">—</b></span>
+        <span><small data-i18n="vicRankLbl">Posição</small><b id="cmdRankStat">—</b></span>
+        <span><small data-i18n="thWL">V / D</small><b id="cmdWlStat">—</b></span>
+      </div>
+      <button class="sm" type="button" onclick="closeModal('modalCommander')" aria-label="Fechar">✕</button>
+    </div>
+    <div class="war-modal-bar" style="padding:0 14px 0 0">
+      <div class="oob-filters" id="cmdTabs">
+        <button type="button" class="active" data-cmd-tab="profile"><span data-i18n="cmdProfileTab">Perfil</span></button>
+        <button type="button" data-cmd-tab="ranking"><span data-i18n="modalRankingTitle">Ranking Global</span></button>
+      </div>
+      <span class="mono" style="font-size:10px;color:#56616d" id="cmdStatusLine">---</span>
+    </div>
+    <div class="cmd-body">
+      <section class="cmd-pane" id="cmdProfile">
+        <div class="cmd-login" id="cmdGuest">
+          <h3 data-i18n="cmdLoginTitle">Credenciais de comando</h3>
+          <p data-i18n="cmdLoginTxt">Entre ou crie uma conta para registrar vitórias, derrotas e sua posição no ranking global.</p>
+          <input id="accUser" data-i18n-placeholder="phUser" placeholder="Usuário (3-24 caracteres)" autocomplete="username">
+          <input id="accPass" type="password" data-i18n-placeholder="phPass" placeholder="Senha (mín. 6 caracteres)" autocomplete="current-password">
+          <div class="cmd-login-actions">
+            <button id="btnLogin" type="button" class="primary" data-i18n="btnLogin">Entrar</button>
+            <button id="btnRegister" type="button" data-i18n="btnRegister">Criar Conta</button>
+          </div>
+          <div id="accMsg" class="cmd-msg"></div>
+        </div>
+        <div class="cmd-card" id="cmdCard" style="display:none">
+          <div id="cmdCardBody"></div>
+          <button id="btnLogout" type="button" class="cmd-logout" data-i18n="btnLogout">Sair</button>
+        </div>
+      </section>
+      <section class="cmd-pane" id="cmdRanking" style="display:none">
+        <div class="cmd-rank-hdr"><span>#</span><span data-i18n="thCommander">Comandante</span><span data-i18n="thPoints">Pontos</span><span data-i18n="thWL">V / D</span><span data-i18n="cmdMatches">Partidas</span><span data-i18n="cmdWinRate">Aproveitamento</span></div>
+        <div class="cmd-rank-rows" id="rankBody"></div>
+      </section>
+    </div>
+    <div class="war-modal-ftr">
+      <span>COMMAND PERSONNEL // SERVICE RECORD</span>
+      <span>ESC TO CLOSE</span>
     </div>
   </div>
 </div>
@@ -2774,6 +2965,20 @@ const I18N = {
     pdCenter: 'Centralizar', pdSpy: 'Espionar', pdSabotage: 'Sabotar', pdMissile: 'Míssil', pdKeyProv: 'Província-chave',
     pdOwnerOf: 'Território de {n}', pdQueueUnit: 'Produção', pdQueueBldg: 'Obra',
     pdFogged: 'Sem inteligência — espione para revelar',
+    speedTitle: 'Velocidade da partida', speedLocked: 'Só o único comandante humano da sala altera a velocidade',
+    speedFinished: 'Partida encerrada', speedPausedSub: 'PAUSADO · {s}x', evSpeedSet: 'Velocidade da partida: {s}x', evPaused: 'Partida pausada', evResumed: 'Partida retomada a {s}x',
+    qKicker: 'Logística', qShort: 'Filas', qHdrKicker: 'Logística // Linhas de produção', qTitle: 'Fila de Produção & Obras',
+    qUnits: 'Produção', qBldgs: 'Obras', qMissiles: 'Mísseis', qHint: 'Clique numa linha para abrir a província',
+    qType: 'Tipo', qItem: 'Item', qEmpty: 'Nenhuma ordem nesta fila', qMissileOwn: 'Míssil tático', qMissileHostile: 'Míssil hostil',
+    qFromTo: '{a} → {b}',
+    commsKickerShort: 'Rádio', commsShort: 'Comms', commsKicker: 'Rede de comunicações seguras', commsTitle: 'Central de Comunicações',
+    commsSend: 'Enviar', commsSub: '{n} mensagens · {u} não lidas', commsEmpty: 'Nenhuma transmissão neste canal', commsYou: 'Você',
+    cmdKicker: 'Dossiê do comandante', cmdProfileTab: 'Perfil', cmdLoginTitle: 'Credenciais de comando',
+    cmdLoginTxt: 'Entre ou crie uma conta para registrar vitórias, derrotas e sua posição no ranking global.',
+    cmdMatches: 'Partidas', cmdWinRate: 'Aproveitamento', cmdWins: 'Vitórias', cmdLosses: 'Derrotas', cmdRankPos: 'Posição global',
+    cmdGuest: 'Convidado', cmdRatingLbl: 'Pontuação', cmdCurrent: 'Partida atual', cmdNoCurrent: 'Sem partida vinculada a esta conta',
+    cmdStatusGuest: 'Sessão de convidado — resultados não contam no ranking', cmdStatusIn: 'Conta autenticada · {n} comandantes no ranking',
+    cmdOutside: 'Fora do top {n}', cmdNoRank: 'Nenhum comandante ranqueado ainda',
     slotFree: '[Livre]',
     slotClaimed: '[Ocupado]',
     slotBot: '[BOT — Assumir]',
@@ -3027,6 +3232,20 @@ const I18N = {
     pdCenter: 'Center', pdSpy: 'Spy', pdSabotage: 'Sabotage', pdMissile: 'Missile', pdKeyProv: 'Key province',
     pdOwnerOf: 'Territory of {n}', pdQueueUnit: 'Production', pdQueueBldg: 'Construction',
     pdFogged: 'No intel — spy to reveal',
+    speedTitle: 'Match speed', speedLocked: 'Only the single human commander in the room can change the speed',
+    speedFinished: 'Match ended', speedPausedSub: 'PAUSED · {s}x', evSpeedSet: 'Match speed: {s}x', evPaused: 'Match paused', evResumed: 'Match resumed at {s}x',
+    qKicker: 'Logistics', qShort: 'Queues', qHdrKicker: 'Logistics // Production lines', qTitle: 'Production & Construction Queue',
+    qUnits: 'Production', qBldgs: 'Construction', qMissiles: 'Missiles', qHint: 'Click a row to open the province',
+    qType: 'Type', qItem: 'Item', qEmpty: 'No orders in this queue', qMissileOwn: 'Tactical missile', qMissileHostile: 'Hostile missile',
+    qFromTo: '{a} → {b}',
+    commsKickerShort: 'Radio', commsShort: 'Comms', commsKicker: 'Secure communications network', commsTitle: 'Communications Center',
+    commsSend: 'Send', commsSub: '{n} messages · {u} unread', commsEmpty: 'No transmissions on this channel', commsYou: 'You',
+    cmdKicker: 'Commander dossier', cmdProfileTab: 'Profile', cmdLoginTitle: 'Command credentials',
+    cmdLoginTxt: 'Sign in or create an account to record wins, losses and your global ranking.',
+    cmdMatches: 'Matches', cmdWinRate: 'Win rate', cmdWins: 'Wins', cmdLosses: 'Losses', cmdRankPos: 'Global rank',
+    cmdGuest: 'Guest', cmdRatingLbl: 'Rating', cmdCurrent: 'Current match', cmdNoCurrent: 'No match linked to this account',
+    cmdStatusGuest: 'Guest session — results do not count toward the ranking', cmdStatusIn: 'Authenticated · {n} ranked commanders',
+    cmdOutside: 'Outside top {n}', cmdNoRank: 'No ranked commanders yet',
     slotFree: '[Open]',
     slotClaimed: '[Occupied]',
     slotBot: '[BOT — Take Over]',
@@ -3391,6 +3610,7 @@ let missileFromProv = null;
 let routeWaypoints = [];
 let checkedUnits = new Set();
 let matchTickMs = 1000;
+let matchPaused = false;
 let lastTickAt = performance.now();
 let moveRafId = null;
 let lastRosterSig = '';
@@ -3579,6 +3799,7 @@ function addChat(m) {
   d.textContent = `${tag} ${m.from_name}: ${m.text}`;
   $('chatBox').appendChild(d);
   $('chatBox').scrollTop = $('chatBox').scrollHeight;
+  recordComms(m);
 }
 
 function openModal(id) { $(id).classList.add('open'); }
@@ -4284,6 +4505,8 @@ async function joinSelectedMatch() {
     lastFilterCountry = null;
     lastDipSig = '';
     $('chatBox').replaceChildren();
+    commsLog = [];
+    commsUnread = 0;
     unifiedEvents = [];
     unreadEvents = 0;
     updateEventBadges();
@@ -4346,6 +4569,7 @@ function connectWs() {
       state.constructions ||= [];
       state.missiles ||= [];
       if (m.tick_ms) matchTickMs = Math.max(10, Number(m.tick_ms));
+      matchPaused = Boolean(m.paused);
       lastTickAt = performance.now();
       appliedVisual.clear();
       lastRosterSig = '';
@@ -4390,6 +4614,8 @@ function connectWs() {
       }
     } else if (m.type === 'Chat') {
       addChat(m.message);
+    } else if (m.type === 'Speed' && m.speed) {
+      onSpeedChanged(m.speed);
     } else if (m.error) {
       logMsg(m.error, true);
     } else if (m.ok) {
@@ -4815,7 +5041,7 @@ function getArmyPosition(army, now) {
   const total = Math.max(1, mv.ticks_total || mv.ticks_left || 1);
   const left = Math.max(0, mv.ticks_left || 0);
   const elapsedTicks = Math.max(0, total - left);
-  const subTick = army.paused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
+  const subTick = army.paused || matchPaused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
   const frac = Math.max(0, Math.min(1, (elapsedTicks + subTick) / total));
   return interpLonLat(from, to, frac);
 }
@@ -4897,7 +5123,7 @@ function updateRoutesAndPositions(now) {
     anyMoving = true;
     const total = Math.max(1, ms.ticks_total || ms.ticks_left || 1);
     const elapsed = Math.max(0, total - (ms.ticks_left || 0));
-    const subTick = Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
+    const subTick = matchPaused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
     const frac = Math.max(0, Math.min(1, (elapsed + subTick) / total));
     const curPos = interpLonLat(fromC, toC, frac);
     features.push({
@@ -5453,7 +5679,9 @@ function render() {
   $('speedBadge').textContent = `${spd}x`;
   $('speedBadge').title = `${spd}x (${matchTickMs} ms/tick)`;
   $('turnTick').textContent = String(state.tick);
-  $('turnSub').textContent = t('tdSpeed', { s: spd, ms: matchTickMs });
+  $('turnSub').textContent = matchPaused ? t('speedPausedSub', { s: spd }) : t('tdSpeed', { s: spd, ms: matchTickMs });
+  $('turnBlock').classList.toggle('paused', matchPaused);
+  syncSpeedCtl();
 
   renderTopResourceBar();
   updateOnboarding();
@@ -5912,7 +6140,7 @@ $('chatForm').onsubmit = ev => {
   $('chatInput').value = '';
 };
 
-$('btnAccount').onclick = () => { $('accMsg').textContent = ''; openModal('modalAccount'); };
+$('btnAccount').onclick = () => openCommander('profile');
 $('btnLogin').onclick = async () => {
   try {
     const res = await api('/api/auth/login', {
@@ -5921,8 +6149,9 @@ $('btnLogin').onclick = async () => {
     });
     accountToken = res.token;
     localStorage.setItem('gw_acc_token', accountToken);
-    await refreshAccount();
-    closeModal('modalAccount');
+    await Promise.all([refreshAccount(), loadRanking()]);
+    $('accPass').value = '';
+    renderCommander();
     logMsg(t('evLoginOk', { u: res.profile.username }));
   } catch (e) { $('accMsg').textContent = e.message; }
 };
@@ -5934,8 +6163,9 @@ $('btnRegister').onclick = async () => {
     });
     accountToken = res.token;
     localStorage.setItem('gw_acc_token', accountToken);
-    await refreshAccount();
-    closeModal('modalAccount');
+    await Promise.all([refreshAccount(), loadRanking()]);
+    $('accPass').value = '';
+    renderCommander();
     logMsg(t('evRegisterOk', { u: res.profile.username }));
   } catch (e) { $('accMsg').textContent = e.message; }
 };
@@ -5945,42 +6175,11 @@ $('btnLogout').onclick = async () => {
   }
   accountToken = '';
   localStorage.removeItem('gw_acc_token');
-  refreshAccount();
-  closeModal('modalAccount');
+  await Promise.all([refreshAccount(), loadRanking()]);
+  renderCommander();
 };
 
-$('btnRanking').onclick = async () => {
-  openModal('modalRanking');
-  const tbody = $('rankBody');
-  const setSingleRow = msg => {
-    tbody.replaceChildren();
-    const tr = document.createElement('tr');
-    const td = document.createElement('td');
-    td.colSpan = 4;
-    td.className = 'muted';
-    td.textContent = msg;
-    tr.appendChild(td);
-    tbody.appendChild(tr);
-  };
-  setSingleRow(t('loading'));
-  try {
-    const list = await api('/api/ranking');
-    tbody.replaceChildren();
-    if (!list.length) {
-      setSingleRow(t('noCommanders'));
-      return;
-    }
-    list.forEach((p, idx) => {
-      const tr = document.createElement('tr');
-      const td1 = document.createElement('td'); td1.textContent = String(idx + 1);
-      const td2 = document.createElement('td'); td2.textContent = p.username;
-      const td3 = document.createElement('td'); td3.className = 'mono'; td3.textContent = String(p.rating);
-      const td4 = document.createElement('td'); td4.className = 'mono'; td4.textContent = `${p.wins} / ${p.losses}`;
-      tr.append(td1, td2, td3, td4);
-      tbody.appendChild(tr);
-    });
-  } catch (e) { setSingleRow(e.message || 'Error'); }
-};
+$('btnRanking').onclick = () => openCommander('ranking');
 
 // ---------- War Room Tactical HUD (Modais, Camadas, Alertas e Atalhos) ----------
 function showShortcutFeedback(text) {
@@ -6040,6 +6239,15 @@ function syncWarHud() {
   renderProvPanel();
   const oobBadge = $('oobBadge');
   if (oobBadge) oobBadge.textContent = String(myArmies().length);
+  const qBadge = $('queueBadge');
+  if (qBadge) {
+    const nq = queueItems().filter(q => !q.hostile).length;
+    qBadge.textContent = String(nq);
+    qBadge.classList.toggle('show', nq > 0);
+  }
+  updateCommsBadge();
+  const launchers = document.querySelector('.war-launchers');
+  if (launchers) document.documentElement.style.setProperty('--launch-clear', `${launchers.offsetTop + launchers.offsetHeight + 12}px`);
   updateLobbyButton();
   drawMinimap();
   syncVictory();
@@ -6050,6 +6258,7 @@ function syncWarHud() {
   if ($('modalTurnLog')?.classList.contains('open')) renderTurnDrawer();
   if ($('modalVictory')?.classList.contains('open')) renderVictoryModal();
   if ($('modalOob')?.classList.contains('open')) renderOob();
+  if ($('modalQueue')?.classList.contains('open')) renderQueue();
 }
 
 // ---- Postura (barra de ações) ----
@@ -6440,6 +6649,223 @@ function openOob() {
   oobSig = '';
   openModal('modalOob');
   renderOob();
+}
+
+// ---- S6: velocidade real da partida (comando SetSpeed no servidor) ----
+function currentMatchSummary() {
+  return matchesList.find(x => x.id === currentMatchId) || null;
+}
+function speedLockReason() {
+  if (!state || !matchToken) return t('evJoinFirst');
+  if (state.finished) return t('speedFinished');
+  const m = currentMatchSummary();
+  if (m && (m.players || []).some(p => p.claimed && p.id !== state.viewer)) return t('speedLocked');
+  return '';
+}
+function syncSpeedCtl() {
+  const box = $('speedCtl');
+  if (!box) return;
+  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
+  const lock = speedLockReason();
+  box.title = lock || t('speedTitle');
+  box.querySelectorAll('button').forEach(b => {
+    const v = b.dataset.speed;
+    b.classList.toggle('active', v === 'pause' ? matchPaused : !matchPaused && Number(v) === spd);
+    b.disabled = Boolean(lock);
+  });
+}
+function requestSpeed(v) {
+  if (speedLockReason()) { logMsg(speedLockReason(), true); return; }
+  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
+  if (v === 'pause') send({ type: 'SetSpeed', speed: [1, 2, 5, 10].includes(spd) ? spd : 1, paused: !matchPaused });
+  else send({ type: 'SetSpeed', speed: Number(v), paused: false });
+}
+function onSpeedChanged(sp) {
+  const wasPaused = matchPaused;
+  matchTickMs = Math.max(10, Number(sp.tick_ms) || matchTickMs);
+  matchPaused = Boolean(sp.paused);
+  lastTickAt = performance.now();
+  const m = currentMatchSummary();
+  if (m) { m.tick_ms = matchTickMs; m.speed = sp.speed; m.paused = matchPaused; }
+  if (matchPaused) logMsg(t('evPaused'));
+  else if (wasPaused) logMsg(t('evResumed', { s: sp.speed }));
+  else logMsg(t('evSpeedSet', { s: sp.speed }));
+  render();
+}
+
+// ---- S5: Fila de produção & obras ----
+let queueFilter = 'all', queueSig = '';
+function queueItems() {
+  if (!state) return [];
+  const myId = me();
+  const pname = id => state.provinces?.[id]?.name || `#${id}`;
+  const items = [];
+  (state.production || []).filter(o => o.owner === myId).forEach(o => {
+    const total = Math.max(o.ticks_left, state.config?.units?.[o.kind]?.build_ticks || o.ticks_left);
+    items.push({ type: 'unit', label: t('qUnits'), item: unitLabel(o.kind), where: pname(o.province), province: o.province, left: o.ticks_left, total });
+  });
+  (state.constructions || []).filter(c => c.owner === myId).forEach(c => {
+    const total = Math.max(c.ticks_left, state.config?.buildings?.[c.kind]?.build_ticks || c.ticks_left);
+    items.push({ type: 'bldg', label: t('qBldgs'), item: bldgLabel(c.kind), where: pname(c.province), province: c.province, left: c.ticks_left, total });
+  });
+  (state.missiles || []).forEach(ms => {
+    const hostile = ms.owner !== myId;
+    items.push({
+      type: 'missile', hostile, label: hostile ? t('qMissileHostile') : t('qMissileOwn'), item: `#${ms.id}`,
+      where: t('qFromTo', { a: pname(ms.from), b: pname(ms.target) }), province: ms.target,
+      left: ms.ticks_left, total: Math.max(ms.ticks_left, ms.ticks_total || ms.ticks_left),
+    });
+  });
+  return items.sort((x, y) => x.left - y.left);
+}
+function renderQueue() {
+  const items = queueItems();
+  const cnt = k => items.filter(q => q.type === k).length;
+  $('qStatUnits').textContent = String(cnt('unit'));
+  $('qStatBldgs').textContent = String(cnt('bldg'));
+  $('qStatMissiles').textContent = String(cnt('missile'));
+  $('qCntAll').textContent = String(items.length);
+  $('qCntUnit').textContent = String(cnt('unit'));
+  $('qCntBldg').textContent = String(cnt('bldg'));
+  $('qCntMissile').textContent = String(cnt('missile'));
+  const shown = items.filter(q => queueFilter === 'all' || q.type === queueFilter);
+  const html = shown.length ? shown.map(q => {
+    const pct = q.total > 0 ? Math.round(((q.total - q.left) / q.total) * 100) : 0;
+    return `<button type="button" class="q-row ${q.type}${q.hostile ? ' hostile' : ''}" data-q-prov="${q.province}">
+      <span class="q-type">${escHtml(q.label)}</span>
+      <span class="q-item">${escHtml(q.item)}</span>
+      <span class="oob-loc">${escHtml(q.where)}</span>
+      <span class="q-prog"><i><u style="width:${Math.max(0, Math.min(100, pct))}%"></u></i><b>${pct}%</b></span>
+      <span class="q-eta">${q.left}t<small>${escHtml(formatEta(q.left))}</small></span>
+    </button>`;
+  }).join('') : `<div class="lobby-empty">${escHtml(t('qEmpty'))}</div>`;
+  if (html !== queueSig) {
+    $('queueRows').innerHTML = html;
+    queueSig = html;
+  }
+}
+function openQueue() {
+  if (!state) return;
+  queueSig = '';
+  openModal('modalQueue');
+  renderQueue();
+}
+
+// ---- S3: Central de comunicações ----
+let commsLog = [], commsUnread = 0, commsFilter = 'all';
+const COMMS_MAX = 300;
+function recordComms(m) {
+  commsLog.push(m);
+  if (commsLog.length > COMMS_MAX) commsLog.splice(0, commsLog.length - COMMS_MAX);
+  if ($('modalComms')?.classList.contains('open')) renderComms();
+  else if (m.from_player !== me()) commsUnread++;
+  updateCommsBadge();
+}
+function updateCommsBadge() {
+  const b = $('commsBadge');
+  if (!b) return;
+  b.textContent = String(commsUnread);
+  b.classList.toggle('show', commsUnread > 0);
+}
+function renderComms() {
+  const myId = me();
+  const n = ch => commsLog.filter(m => m.channel === ch).length;
+  $('commsCount').textContent = String(commsLog.length);
+  $('commsCntAll').textContent = String(commsLog.length);
+  $('commsCntGlobal').textContent = String(n('global'));
+  $('commsCntAllies').textContent = String(n('allies'));
+  $('commsSub').textContent = t('commsSub', { n: commsLog.length, u: commsUnread });
+  const shown = commsLog.filter(m => commsFilter === 'all' || m.channel === commsFilter);
+  const feed = $('commsFeed');
+  feed.innerHTML = shown.length ? shown.map(m => {
+    const mine = m.from_player === myId;
+    const chan = m.channel === 'allies' ? t('chanAllies') : t('chanGlobal');
+    return `<article class="cm-msg ${m.channel === 'allies' ? 'allies' : ''}${mine ? ' mine' : ''}">
+      <div class="cm-head"><b>${escHtml(mine ? t('commsYou') : m.from_name)}</b><i>${escHtml(chan)}</i><time>T:${escHtml(m.tick)}</time></div>
+      <p>${escHtml(m.text)}</p>
+    </article>`;
+  }).join('') : `<div class="td-empty">${escHtml(t('commsEmpty'))}</div>`;
+  feed.scrollTop = feed.scrollHeight;
+}
+function openComms() {
+  openModal('modalComms');
+  commsUnread = 0;
+  updateCommsBadge();
+  renderComms();
+  setTimeout(() => $('commsInput')?.focus(), 30);
+}
+
+// ---- S7: Perfil do comandante & ranking ----
+let cmdTab = 'profile', rankingCache = null;
+async function loadRanking() {
+  try {
+    rankingCache = await api('/api/ranking');
+  } catch (e) {
+    rankingCache = null;
+    $('accMsg').textContent = e.message || 'Error';
+  }
+}
+function commanderRankPos() {
+  if (!accountProfile || !rankingCache) return null;
+  const idx = rankingCache.findIndex(r => r.username === accountProfile.username);
+  return idx >= 0 ? idx + 1 : null;
+}
+function winRate(p) {
+  const total = (p.wins || 0) + (p.losses || 0);
+  return total ? Math.round(((p.wins || 0) / total) * 100) : 0;
+}
+function renderCommander() {
+  const p = accountProfile;
+  const pos = commanderRankPos();
+  const ranked = rankingCache?.length || 0;
+  $('cmdTitle').textContent = p ? p.username : t('cmdGuest');
+  $('cmdRatingStat').textContent = p ? String(p.rating) : '—';
+  $('cmdRankStat').textContent = pos ? `#${pos}` : '—';
+  $('cmdWlStat').textContent = p ? `${p.wins} / ${p.losses}` : '—';
+  $('cmdStatusLine').textContent = p ? t('cmdStatusIn', { n: ranked }) : t('cmdStatusGuest');
+  document.querySelectorAll('#cmdTabs button').forEach(b => b.classList.toggle('active', b.dataset.cmdTab === cmdTab));
+  $('cmdProfile').style.display = cmdTab === 'profile' ? 'block' : 'none';
+  $('cmdRanking').style.display = cmdTab === 'ranking' ? 'block' : 'none';
+  $('cmdGuest').style.display = p ? 'none' : 'grid';
+  $('cmdCard').style.display = p ? 'grid' : 'none';
+  if (p) {
+    const wr = winRate(p);
+    const cur = matchesList.find(m => (m.players || []).some(pl => pl.account === p.username));
+    const curSlot = cur ? cur.players.find(pl => pl.account === p.username) : null;
+    $('cmdCardBody').innerHTML = `
+      <div class="cmd-hero">
+        <span class="cmd-insignia">${escHtml(lobbyInitials(p.username))}</span>
+        <div><small>${escHtml(t('cmdKicker'))}</small><h3>${escHtml(p.username)}</h3></div>
+        <div class="cmd-rating"><small>${escHtml(t('cmdRatingLbl'))}</small><b>${p.rating}</b></div>
+      </div>
+      <div class="cmd-metrics">
+        <div><small>${escHtml(t('cmdMatches'))}</small><b>${p.matches_played ?? (p.wins + p.losses)}</b></div>
+        <div><small>${escHtml(t('cmdWins'))}</small><b style="color:var(--green)">${p.wins}</b></div>
+        <div><small>${escHtml(t('cmdLosses'))}</small><b style="color:var(--red)">${p.losses}</b></div>
+        <div><small>${escHtml(t('cmdWinRate'))}</small><b>${wr}%</b></div>
+        <div><small>${escHtml(t('cmdRankPos'))}</small><b>${pos ? `#${pos}` : escHtml(ranked ? t('cmdOutside', { n: ranked }) : '—')}</b></div>
+      </div>
+      <div class="cmd-bar"><u style="width:${wr}%"></u></div>
+      <div class="cmd-current"><span>${escHtml(t('cmdCurrent'))}</span><b>${cur ? escHtml(`${cur.name} · ${curSlot?.name || ''} · T:${cur.tick}`) : escHtml(t('cmdNoCurrent'))}</b></div>`;
+  }
+  const rows = rankingCache || [];
+  $('rankBody').innerHTML = rows.length ? rows.map((r, i) => {
+    const rate = winRate(r);
+    const mine = p && r.username === p.username;
+    return `<div class="cmd-rank-row${mine ? ' me' : ''}${i < 3 ? ' top' : ''}">
+      <b>${i + 1}</b><span>${escHtml(r.username)}</span><b>${r.rating}</b><span>${r.wins} / ${r.losses}</span>
+      <span>${r.matches_played ?? (r.wins + r.losses)}</span>
+      <span class="wr"><i><u style="width:${rate}%"></u></i><b>${rate}%</b></span>
+    </div>`;
+  }).join('') : `<div class="lobby-empty">${escHtml(rankingCache ? t('cmdNoRank') : t('loading'))}</div>`;
+}
+async function openCommander(tab) {
+  cmdTab = tab;
+  $('accMsg').textContent = '';
+  openModal('modalCommander');
+  renderCommander();
+  await Promise.all([loadRanking(), refreshAccount()]);
+  renderCommander();
 }
 
 // ---- Minimapa do teatro (projeção equiretangular dos centróides) ----
@@ -7065,8 +7491,52 @@ $('oobRows')?.addEventListener('click', ev => {
   onArmyClick(army.id);
   if (mapReady && centroids[army.location]) map.easeTo({ center: centroids[army.location], zoom: Math.max(map.getZoom(), 3.4), duration: 400 });
 });
+// S5/S3/S7/S6: filas, comunicações, comandante e velocidade
+$('btnOpenQueue')?.addEventListener('click', openQueue);
+document.querySelectorAll('#queueFilters button').forEach(btn => {
+  btn.onclick = () => {
+    queueFilter = btn.dataset.qFilter;
+    document.querySelectorAll('#queueFilters button').forEach(b => b.classList.toggle('active', b === btn));
+    renderQueue();
+  };
+});
+$('queueRows')?.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-q-prov]');
+  if (!b) return;
+  const pid = Number(b.dataset.qProv);
+  if (!state?.provinces?.[pid]) return;
+  closeModal('modalQueue');
+  selArmy = null;
+  selProv = pid;
+  selCountryIso = provMeta[pid]?.country || null;
+  if (mapReady && centroids[pid]) map.easeTo({ center: centroids[pid], zoom: Math.max(map.getZoom(), 3.4), duration: 400 });
+  render();
+});
+$('btnOpenComms')?.addEventListener('click', openComms);
+document.querySelectorAll('#commsFilters button').forEach(btn => {
+  btn.onclick = () => {
+    commsFilter = btn.dataset.commsFilter;
+    document.querySelectorAll('#commsFilters button').forEach(b => b.classList.toggle('active', b === btn));
+    if (commsFilter !== 'all') $('commsChan').value = commsFilter;
+    renderComms();
+  };
+});
+$('commsForm')?.addEventListener('submit', ev => {
+  ev.preventDefault();
+  const txt = $('commsInput').value.trim();
+  if (!txt) return;
+  send({ type: 'Chat', channel: $('commsChan').value, text: txt });
+  $('commsInput').value = '';
+});
+document.querySelectorAll('#cmdTabs button').forEach(btn => {
+  btn.onclick = () => { cmdTab = btn.dataset.cmdTab; renderCommander(); };
+});
+$('speedCtl')?.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-speed]');
+  if (b && !b.disabled) requestSpeed(b.dataset.speed);
+});
 // Clique fora do modal fecha os modais War Room
-['modalResearch', 'modalDiplomacy', 'modalNewMatch', 'modalAccount', 'modalRanking', 'modalTurnLog', 'modalVictory', 'modalLobby', 'modalOob'].forEach(mid => {
+['modalResearch', 'modalDiplomacy', 'modalNewMatch', 'modalTurnLog', 'modalVictory', 'modalLobby', 'modalOob', 'modalQueue', 'modalComms', 'modalCommander'].forEach(mid => {
   $(mid)?.addEventListener('mousedown', ev => { if (ev.target === $(mid)) closeModal(mid); });
 });
 // Bindings da barra inferior de ações
