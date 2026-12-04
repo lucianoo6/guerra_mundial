@@ -29,6 +29,8 @@ services:
       ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}
     ports:
       - "${PORT:-3000}:3000"
+    volumes:
+      - ./troops:/app/troops
     stop_grace_period: 15s
     restart: unless-stopped
 

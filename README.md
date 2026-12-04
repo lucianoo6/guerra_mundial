@@ -58,6 +58,8 @@ Veja `.env.example`:
 - `GET /` — cliente web Pixel Art
 - `GET /health` — health check (status, storage, uptime, partidas ativas, jogadores conectados)
 - `GET /metrics` — métricas no formato Prometheus (duração média/p95/máx de tick, ticks lentos, partidas, conexões, snapshot bytes, RSS)
+- `GET /troops-admin` — painel para cadastrar cinco imagens-base e gerar outras três direções por espelhamento
+- `GET /api/troops`, `GET /troops/:id/:direction` — catálogo visual e imagens direcionais das tropas
 - `GET /world.geojson` — geometria e terrenos do mapa
 - `GET /api/matches`, `POST /api/matches`, `POST /api/matches/:id/join`, `GET /api/matches/:id/replay` — partidas, tokens e exportação de replay
 - `GET /ws?match=<id>&token=<token>` — WebSocket autenticado (`Snapshot`, `Delta`, `Chat` e comandos)

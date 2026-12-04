@@ -1,0 +1,22 @@
+[
+  {
+    "id": "leopard-2a4",
+    "name": "Leopard 2A4",
+    "category": "tank",
+    "images": {
+      "norte": "tanks/leopard2A4/cima.png",
+      "nordeste": "tanks/leopard2A4/nordeste.png",
+      "leste": "tanks/leopard2A4/direita.png",
+      "sudeste": "tanks/leopard2A4/sudeste.png",
+      "sul": "tanks/leopard2A4/baixo.png",
+      "sudoeste": "tanks/leopard2A4/sudeste.png",
+      "oeste": "tanks/leopard2A4/direita.png",
+      "noroeste": "tanks/leopard2A4/nordeste.png"
+    },
+    "transforms": {
+      "sudoeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "noroeste": "scaleX(-1)"
+    }
+  }
+]
