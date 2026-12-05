@@ -3554,6 +3554,13 @@ function t(key, vars) {
   return s;
 }
 function unitLabel(kind) { return UNIT_LABELS_I18N[currentLang]?.[kind] || kind; }
+function unitModelLabel(unit) {
+  const id = unit && state?.unit_definitions?.[unit.id];
+  return (id && state?.config?.unit_definitions?.[id]?.name) || unitLabel(unit?.kind);
+}
+function productionModelLabel(order) {
+  return (order?.definition_id && state?.config?.unit_definitions?.[order.definition_id]?.name) || unitLabel(order?.kind);
+}
 function bldgLabel(kind) { return BUILDING_LABELS_I18N[currentLang]?.[kind] || kind; }
 function terrainLabel(k) { return TERRAIN_LABELS_I18N[currentLang]?.[k] || k; }
 function techName(tech) {
@@ -4207,7 +4214,7 @@ function detectProgressEvents() {
           tick: state.tick,
           category: t('qUnit'),
           province: prev.province,
-          text: t('evUnitReady', { unit: unitLabel(prev.kind), prov: state.provinces[prev.province]?.name || prev.province }),
+          text: t('evUnitReady', { unit: productionModelLabel(prev), prov: state.provinces[prev.province]?.name || prev.province }),
         });
       }
     }
@@ -5018,6 +5025,7 @@ function applyDelta(d) {
   }
   if (d.units_removed) d.units_removed.forEach(uid => { delete state.units[uid]; checkedUnits.delete(uid); });
   if (d.units_upsert) d.units_upsert.forEach(u => { state.units[u.id] = u; });
+  if (d.unit_definitions !== undefined) state.unit_definitions = d.unit_definitions;
   state.armies ||= {};
   if (d.armies_removed) d.armies_removed.forEach(aid => { delete state.armies[aid]; if (selArmy === aid) { selArmy = null; orderMode = 'idle'; routeWaypoints = []; } });
   if (d.armies_upsert) d.armies_upsert.forEach(a => { state.armies[a.id] = a; });
@@ -5056,13 +5064,22 @@ function renderProductionButtons() {
     isOwnProv,
     Array.from(techs).sort(),
     Object.keys(provBldgs).filter(k => provBldgs[k]?.hp > 0).sort(),
+    Object.keys(state?.config?.unit_definitions || {}).sort(),
   ]);
   if (sig === lastProdSig) return;
   lastProdSig = sig;
   grid.replaceChildren();
 
-  UNIT_ORDER.forEach(kind => {
-    const st = state?.config?.units?.[kind];
+  const definitions = Object.values(state?.config?.unit_definitions || {});
+  const choices = definitions.map(def => ({ kind: def.kind, definitionId: def.id, name: def.name, stats: def.stats }));
+  for (const kind of UNIT_ORDER) {
+    if (!definitions.some(def => def.kind === kind)) {
+      choices.push({ kind, definitionId: null, name: unitLabel(kind), stats: state?.config?.units?.[kind] });
+    }
+  }
+  choices.forEach(choice => {
+    const { kind, definitionId } = choice;
+    const st = choice.stats;
     if (!st) return;
     const costTxt = `$${st.cost.money} M${st.cost.metal} ${t('oilShort')}${st.cost.oil}`;
     const missingTech = st.required_tech && !techs.has(st.required_tech);
@@ -5074,7 +5091,7 @@ function renderProductionButtons() {
     } else if (isOwnProv && missingBldg) {
       reqNote = `${t('reqLabel')}: ${bldgLabel(st.required_building)}`;
     }
-    const uLbl = unitLabel(kind);
+    const uLbl = choice.name;
     const btn = document.createElement('button');
     btn.className = 'prod-btn';
     btn.disabled = Boolean(!isOwnProv || missingTech || missingBldg);
@@ -5082,7 +5099,9 @@ function renderProductionButtons() {
     btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${escHtml(uLbl)}</span><span class="cost">${escHtml(costTxt)}</span>${reqNote ? `<span class="b-req">${escHtml(reqNote)}</span>` : ''}</span>`;
     btn.onclick = () => {
       if (selProv == null) { logMsg(t('evSelectOwnProv'), true); return; }
-      send({ type: 'Produce', province: selProv, kind });
+      send(definitionId
+        ? { type: 'ProduceUnit', province: selProv, definition_id: definitionId }
+        : { type: 'Produce', province: selProv, kind });
     };
     grid.appendChild(btn);
   });
@@ -5940,7 +5959,8 @@ const SPRITE_DEFAULT_DIR = 'sudeste';
 const SPRITE_SAFE_TRANSFORMS = new Set(['scaleX(-1)']);
 const TEAM_TINT_STRENGTH = 0.85;
 const UNIT_KIND_CATEGORY = { Tank: 'tank', Mechanized: 'mechanized', Artillery: 'artillery', Infantry: 'infantry', Aircraft: 'aircraft', Navy: 'navy' };
-let troopByCategory = null; // categoria -> manifesto (prefere os procedurais, que têm máscara)
+let troopByCategory = null; // fallback por categoria
+let troopById = {};
 const spriteCache = new Map(); // chave -> { status: 'loading' | 'ready' | 'error', canvas }
 let spriteRenderQueued = false;
 
@@ -5950,11 +5970,13 @@ async function loadTroopCatalog() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const list = await r.json();
     const byCat = {};
+    troopById = {};
     for (const troop of Array.isArray(list) ? list : []) {
       if (!troop || typeof troop.id !== 'string' || typeof troop.category !== 'string') continue;
       const cur = byCat[troop.category];
       const isProc = troop.id.startsWith('proc-');
       if (!cur || (isProc && !cur.id.startsWith('proc-'))) byCat[troop.category] = troop;
+      troopById[troop.id] = troop;
     }
     troopByCategory = byCat;
   } catch (err) {
@@ -6083,7 +6105,8 @@ function spriteDisplayPx() {
 // Devolve o sprite pronto para o exército (ou null para manter o símbolo SVG).
 function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
   if (!troopByCategory) return null;
-  const troop = troopByCategory[UNIT_KIND_CATEGORY[kind]];
+  const definitionId = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
+  const troop = (definitionId && troopById[definitionId]) || troopByCategory[UNIT_KIND_CATEGORY[kind]];
   if (!troop) return null;
   m.spriteDir = armyScreenDirection(army) || m.spriteDir || SPRITE_DEFAULT_DIR;
   const dir = m.spriteDir;
@@ -6804,7 +6827,7 @@ function renderRoster() {
       sym.style.color = fac.light;
       sym.innerHTML = UNIT_SYMBOLS[u.kind] || '';
       const lbl = document.createElement('span');
-      lbl.textContent = `#${u.id} ${unitLabel(u.kind)}`;
+      lbl.textContent = `#${u.id} ${unitModelLabel(u)}`;
       left.appendChild(sym);
       left.appendChild(lbl);
 
@@ -7014,7 +7037,7 @@ function render() {
   if (activeTab === 'province') {
     const qLines = [];
     (state.production || []).forEach(o => {
-      qLines.push(`[${t('qUnit')}] ${unitLabel(o.kind)} · ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`);
+    qLines.push(`[${t('qUnit')}] ${productionModelLabel(o)} · ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`);
     });
     (state.constructions || []).forEach(c => {
       qLines.push(`[${t('qBuilding')}] ${bldgLabel(c.kind)} · ${state.provinces[c.province]?.name || c.province} (${c.ticks_left}t · ${formatEta(c.ticks_left)})`);
@@ -7698,7 +7721,7 @@ function renderProvPanel() {
 
   const q = [];
   (state.production || []).filter(o => o.province === selProv).forEach(o => {
-    q.push(pdQueueItem(t('pdQueueUnit'), unitLabel(o.kind), o.ticks_left, state.config?.units?.[o.kind]?.build_ticks || o.ticks_left));
+    q.push(pdQueueItem(t('pdQueueUnit'), productionModelLabel(o), o.ticks_left, state.config?.unit_definitions?.[o.definition_id]?.stats?.build_ticks || state.config?.units?.[o.kind]?.build_ticks || o.ticks_left));
   });
   (state.constructions || []).filter(c => c.province === selProv).forEach(c => {
     q.push(pdQueueItem(t('pdQueueBldg'), bldgLabel(c.kind), c.ticks_left, state.config?.buildings?.[c.kind]?.build_ticks || c.ticks_left));

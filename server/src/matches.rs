@@ -5,7 +5,7 @@ use crate::migrations::CURRENT_SCHEMA_VERSION;
 use crate::vp_history::{VpHistory, VpHistoryResponse, VpPlayer};
 use game_core::{
     apply, decide_bot_commands, state_hash, tick, Command, CommandError, GameConfig, GameState,
-    MatchReplay, PlayerId, RecordedCommand, Scenario, World,
+    MatchReplay, PlayerId, RecordedCommand, Scenario, UnitDefinition, World,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -915,6 +915,34 @@ impl MatchManager {
     /// Partidas em andamento preservam a configuração com que foram iniciadas.
     pub fn replace_config(&self, config: GameConfig) {
         *self.config.write().unwrap() = config;
+    }
+
+    pub fn upsert_unit_definition(&self, definition: UnitDefinition) {
+        self.config
+            .write()
+            .unwrap()
+            .unit_definitions
+            .insert(definition.id.clone(), definition);
+    }
+
+    pub fn upsert_unit_model(
+        &self,
+        id: String,
+        name: String,
+        kind: game_core::UnitKind,
+        stats: Option<game_core::UnitStats>,
+    ) {
+        let mut config = self.config.write().unwrap();
+        let stats = stats.unwrap_or_else(|| config.unit(kind).clone());
+        config.unit_definitions.insert(
+            id.clone(),
+            UnitDefinition {
+                id,
+                name,
+                kind,
+                stats,
+            },
+        );
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<MatchRoom>> {

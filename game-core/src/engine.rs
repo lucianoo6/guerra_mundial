@@ -232,7 +232,7 @@ fn economy_and_supply(state: &mut GameState) {
 
     let mut upkeeps: BTreeMap<PlayerId, Resources> = BTreeMap::new();
     for u in state.units.values() {
-        let up = state.config.unit(u.kind).upkeep;
+        let up = state.stats_for_unit(u).upkeep;
         upkeeps.entry(u.owner).or_default().add(up);
     }
 
@@ -335,12 +335,16 @@ fn economy_and_supply(state: &mut GameState) {
         });
         for uid in members {
             in_army.insert(uid);
+            let max_hp = state
+                .units
+                .get(&uid)
+                .map(|unit| state.stats_for_unit(unit).max_hp)
+                .unwrap_or(0);
             if let Some(u) = state.units.get_mut(&uid) {
                 u.supplied = sup;
                 if !sup && attrition > 0 {
                     u.hp -= attrition;
                 } else if sup && can_heal_pos && heal > 0 {
-                    let max_hp = state.config.unit(u.kind).max_hp;
                     let base_ok = match u.kind.domain() {
                         UnitDomain::Land => land_base_ok,
                         UnitDomain::Naval => naval_base_ok,
@@ -438,7 +442,9 @@ fn production(state: &mut GameState) {
     let (ready, pending): (Vec<_>, Vec<_>) = orders.into_iter().partition(|o| o.ticks_left == 0);
     state.production = pending;
     for o in ready {
-        let stats = state.config.unit(o.kind);
+        let stats = state
+            .config
+            .definition_stats(o.definition_id.as_deref(), o.kind);
         let can_spawn = state.provinces.get(&o.province).is_some_and(|p| {
             p.owner == Some(o.owner)
                 && stats
@@ -460,6 +466,9 @@ fn production(state: &mut GameState) {
             movement: None,
             supplied: true,
         };
+        if let Some(definition_id) = o.definition_id {
+            state.unit_definitions.insert(id, definition_id);
+        }
         state.spawn_army_for_unit(unit);
     }
 }
@@ -903,7 +912,16 @@ fn movement(state: &mut GameState) {
         let Some(mv) = unit.movement.as_mut() else {
             continue;
         };
-        if fuel_empty_players.contains(&unit.owner) && config.unit(unit.kind).upkeep.oil > 0 {
+        if fuel_empty_players.contains(&unit.owner)
+            && config
+                .definition_stats(
+                    state.unit_definitions.get(&unit.id).map(String::as_str),
+                    unit.kind,
+                )
+                .upkeep
+                .oil
+                > 0
+        {
             continue;
         }
         if contested.contains(&unit.location) && !mv.retreating {
@@ -1032,14 +1050,14 @@ fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mission: AirM
             if !hostile_ids.is_empty() {
                 let tech_att_pct =
                     100i64 + state.tech_attack_bonus_percent(owner, UnitKind::Aircraft) as i64;
-                let air_stats = state.config.unit(UnitKind::Aircraft).clone();
                 let target_count = (hostile_ids.len() as i64).max(1);
                 for &hid in &hostile_ids {
                     let h = &state.units[&hid];
-                    let bonus = air_stats.bonus_against(h.kind) as i64;
                     let mut total_eff: i64 = 0;
                     for &uid in &members {
                         if let Some(au) = state.units.get(&uid) {
+                            let air_stats = state.stats_for_unit(au);
+                            let bonus = air_stats.bonus_against(h.kind) as i64;
                             let sup = if au.supplied {
                                 100i64
                             } else {
@@ -1050,8 +1068,8 @@ fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mission: AirM
                         }
                     }
                     let total_inc = ((total_eff + target_count / 2) / target_count) as i32;
-                    let def = state.config.unit(h.kind).defense
-                        + state.tech_defense_bonus(h.owner, h.kind);
+                    let def =
+                        state.stats_for_unit(h).defense + state.tech_defense_bonus(h.owner, h.kind);
                     dmg_to_hostiles.push((hid, (total_inc - def).max(1)));
                 }
 
@@ -1072,13 +1090,17 @@ fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mission: AirM
                         let mut total_flak: i64 = 0;
                         for &did in &aa_defenders {
                             let d = &state.units[&did];
-                            let ds = state.config.unit(d.kind);
+                            let ds = state.stats_for_unit(d);
                             let bonus = ds.bonus_against(UnitKind::Aircraft) as i64;
                             total_flak += (ds.attack as i64 * bonus) / 100;
                         }
                         let flak = ((total_flak + air_count / 2) / air_count) as i32;
-                        let air_def =
-                            air_stats.defense + state.tech_defense_bonus(owner, UnitKind::Aircraft);
+                        let air_def = state
+                            .units
+                            .get(&uid)
+                            .map(|unit| state.stats_for_unit(unit).defense)
+                            .unwrap_or(0)
+                            + state.tech_defense_bonus(owner, UnitKind::Aircraft);
                         dmg_to_air.push((uid, (flak - air_def).max(1)));
                     }
                 }
@@ -1257,10 +1279,11 @@ fn passive_aa_defense(state: &mut GameState) {
                 envelope.insert(nb.id);
             }
         }
-        let aa_stats = state.config.unit(UnitKind::AntiAir);
         let total_air_power: i64 = aa_units
             .iter()
-            .map(|_| {
+            .filter_map(|uid| state.units.get(uid))
+            .map(|unit| {
+                let aa_stats = state.stats_for_unit(unit);
                 (aa_stats.attack as i64
                     * aa_stats.bonus_against_armor(UnitKind::AntiAir, ArmorClass::Air) as i64)
                     / 100
@@ -1291,7 +1314,9 @@ fn passive_aa_defense(state: &mut GameState) {
         // 2) Dispara contra mísseis hostis dentro do envelope AA (reduz HP do míssil em voo).
         let total_msl_power: i64 = aa_units
             .iter()
-            .map(|_| {
+            .filter_map(|uid| state.units.get(uid))
+            .map(|unit| {
+                let aa_stats = state.stats_for_unit(unit);
                 (aa_stats.attack as i64
                     * aa_stats.bonus_against_armor(UnitKind::AntiAir, ArmorClass::Missile) as i64)
                     / 100
@@ -1521,7 +1546,7 @@ fn combat(state: &mut GameState) {
                     .iter()
                     .filter(|id| !state.are_allied(state.units[id].owner, att.owner))
                     .count() as i64;
-                let att_stats = state.config.unit(att.kind);
+                let att_stats = state.stats_for_unit(att);
                 let bonus =
                     att_stats.bonus_against_armor(att.kind, target.kind.armor_class()) as i64;
                 let supply_pct = if att.supplied {
@@ -1580,7 +1605,7 @@ fn combat(state: &mut GameState) {
                 } else {
                     0
                 };
-                let raw_def = state.config.unit(target.kind).defense
+                let raw_def = state.stats_for_unit(target).defense
                     + terrain_def
                     + tech_def
                     + fortify_def
@@ -1674,16 +1699,17 @@ fn combat(state: &mut GameState) {
             .filter(|u| u.hp > 0 && u.location == tgt && !state.are_allied(u.owner, owner))
             .map(|u| u.id)
             .collect();
-        let navy_stats = state.config.unit(UnitKind::Navy).clone();
         let tech_att = 100i64 + state.tech_attack_bonus_percent(owner, UnitKind::Navy) as i64;
         if !hostile_ids.is_empty() {
             let cnt = (hostile_ids.len() as i64).max(1);
             for &hid in &hostile_ids {
                 let h = &state.units[&hid];
-                let bonus = navy_stats.bonus_against(h.kind) as i64;
                 let mut total_eff: i64 = 0;
                 for &nid in &navy_members {
-                    let sup = if state.units[&nid].supplied {
+                    let navy = &state.units[&nid];
+                    let navy_stats = state.stats_for_unit(navy);
+                    let bonus = navy_stats.bonus_against(h.kind) as i64;
+                    let sup = if navy.supplied {
                         100i64
                     } else {
                         state.config.unsupplied_attack_percent as i64
@@ -1692,7 +1718,7 @@ fn combat(state: &mut GameState) {
                 }
                 let inc = ((total_eff + cnt / 2) / cnt) as i32;
                 let def =
-                    state.config.unit(h.kind).defense + state.tech_defense_bonus(h.owner, h.kind);
+                    state.stats_for_unit(h).defense + state.tech_defense_bonus(h.owner, h.kind);
                 naval_dmg.push((hid, (inc - def).max(1)));
             }
         }
@@ -1905,6 +1931,42 @@ mod tests {
         let build = s.config.unit(UnitKind::Infantry).build_ticks;
         run(&mut s, build);
         assert_eq!(s.units.len(), 1);
+    }
+
+    #[test]
+    fn unidade_especifica_usa_atributos_proprios_sem_quebrar_categoria() {
+        let mut s = GameState::demo();
+        let mut stats = s.config.unit(UnitKind::Infantry).clone();
+        stats.cost = Resources {
+            money: 7,
+            metal: 0,
+            oil: 0,
+        };
+        stats.max_hp = 333;
+        stats.build_ticks = 1;
+        s.config.unit_definitions.insert(
+            "infantaria-teste".into(),
+            crate::UnitDefinition {
+                id: "infantaria-teste".into(),
+                name: "Infantaria Teste".into(),
+                kind: UnitKind::Infantry,
+                stats,
+            },
+        );
+        apply(
+            &mut s,
+            1,
+            Command::ProduceUnit {
+                province: 1,
+                definition_id: "infantaria-teste".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(s.players[&1].resources.money, 993);
+        tick(&mut s);
+        let unit = s.units.values().find(|unit| unit.hp == 333).unwrap();
+        assert_eq!(unit.kind, UnitKind::Infantry);
+        assert_eq!(s.unit_definition_id(unit.id), Some("infantaria-teste"));
     }
 
     #[test]

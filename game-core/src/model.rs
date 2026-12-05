@@ -435,6 +435,8 @@ pub struct ProductionOrder {
     pub owner: PlayerId,
     pub province: ProvinceId,
     pub kind: UnitKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_id: Option<String>,
     pub ticks_left: u32,
 }
 
@@ -480,6 +482,8 @@ pub struct GameState {
     pub players: BTreeMap<PlayerId, Player>,
     pub units: BTreeMap<UnitId, Unit>,
     #[serde(default)]
+    pub unit_definitions: BTreeMap<UnitId, String>,
+    #[serde(default)]
     pub armies: BTreeMap<ArmyId, Army>,
     pub production: Vec<ProductionOrder>,
     #[serde(default)]
@@ -515,6 +519,15 @@ pub struct GameState {
 }
 
 impl GameState {
+    pub fn unit_definition_id(&self, unit_id: UnitId) -> Option<&str> {
+        self.unit_definitions.get(&unit_id).map(String::as_str)
+    }
+
+    pub fn stats_for_unit(&self, unit: &Unit) -> &crate::config::UnitStats {
+        self.config
+            .definition_stats(self.unit_definition_id(unit.id), unit.kind)
+    }
+
     pub fn army_of_unit(&self, unit: UnitId) -> Option<ArmyId> {
         self.armies
             .values()

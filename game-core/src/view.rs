@@ -101,6 +101,8 @@ pub struct PlayerView {
     pub provinces: BTreeMap<ProvinceId, ProvinceView>,
     /// Apenas unidades em províncias visíveis a `viewer` (rotas inimigas filtradas).
     pub units: BTreeMap<UnitId, Unit>,
+    #[serde(default)]
+    pub unit_definitions: BTreeMap<UnitId, String>,
     /// Apenas exércitos em províncias visíveis a `viewer` (rotas inimigas filtradas).
     #[serde(default)]
     pub armies: BTreeMap<ArmyId, Army>,
@@ -154,6 +156,8 @@ pub struct StateDelta {
     pub units_upsert: Vec<Unit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units_removed: Vec<UnitId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_definitions: Option<BTreeMap<UnitId, String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub armies_upsert: Vec<Army>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -227,8 +231,7 @@ impl GameState {
         for u in self.units.values() {
             if friendly.contains(&u.owner) {
                 let r = self
-                    .config
-                    .unit(u.kind)
+                    .stats_for_unit(u)
                     .vision_range
                     .saturating_add(self.tech_vision_bonus(u.owner, u.kind));
                 max_depth
@@ -310,8 +313,7 @@ impl GameState {
                 })
                 .unwrap_or(unit.location);
             let range = u32::from(
-                self.config
-                    .unit(unit.kind)
+                self.stats_for_unit(unit)
                     .vision_range
                     .saturating_add(self.tech_vision_bonus(unit.owner, unit.kind)),
             ) * VISION_KM_PER_LEVEL;
@@ -455,7 +457,7 @@ impl GameState {
             })
             .collect();
 
-        let units = self
+        let units: BTreeMap<UnitId, Unit> = self
             .units
             .iter()
             .filter(|(_, u)| force_is_visible(u.owner, u.location, u.movement.as_ref()))
@@ -464,6 +466,15 @@ impl GameState {
                 cloned.movement =
                     sanitize_movement(u.movement.as_ref(), u.owner, viewer, self, &visible_set);
                 (id, cloned)
+            })
+            .collect();
+
+        let unit_definitions = units
+            .keys()
+            .filter_map(|id| {
+                self.unit_definitions
+                    .get(id)
+                    .map(|value| (*id, value.clone()))
             })
             .collect();
 
@@ -551,6 +562,7 @@ impl GameState {
             players,
             provinces,
             units,
+            unit_definitions,
             armies,
             production,
             constructions,
@@ -725,6 +737,8 @@ impl StateDelta {
             provinces_changed,
             units_upsert,
             units_removed,
+            unit_definitions: (prev.unit_definitions != next.unit_definitions)
+                .then(|| next.unit_definitions.clone()),
             armies_upsert,
             armies_removed,
             production: (prev.production != next.production).then(|| next.production.clone()),
@@ -782,6 +796,9 @@ impl PlayerView {
         }
         for u in &delta.units_upsert {
             self.units.insert(u.id, u.clone());
+        }
+        if let Some(ref definitions) = delta.unit_definitions {
+            self.unit_definitions = definitions.clone();
         }
         for aid in &delta.armies_removed {
             self.armies.remove(aid);

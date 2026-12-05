@@ -22,7 +22,8 @@ use axum::{
     Json, Router,
 };
 use game_core::{
-    Command, GameConfig, PlayerId, Scenario, StateDelta, TechTreeFile, UnitStats, World,
+    Command, GameConfig, PlayerId, Scenario, StateDelta, TechTreeFile, UnitDefinition, UnitStats,
+    World,
 };
 use matches::{MatchEvent, MatchManager, MatchRoom, PlayerSession};
 use metrics::Metrics;
@@ -194,7 +195,10 @@ async fn main() {
         serde_json::to_vec(&world_graph_map).expect("falha ao serializar grafo do mundo"),
     );
     let scenario: Scenario = read_json("data/scenario.json");
-    let config: GameConfig = load_config("data/config.json", "data/techs.json");
+    let troops_dir = std::env::var("TROOPS_DIR").unwrap_or_else(|_| "troops".to_string());
+    let troops = Arc::new(TroopStore::load(troops_dir).expect("falha ao carregar tropas"));
+    let mut config: GameConfig = load_config("data/config.json", "data/techs.json");
+    config.unit_definitions = troops.definitions(&config);
     let mut mgr_builder = MatchManager::new(
         world,
         scenario,
@@ -297,9 +301,6 @@ async fn main() {
             "ADMIN_TOKEN ausente ou curto (< 16 chars); rotas /api/admin/* desabilitadas (fail-closed)"
         );
     }
-    let troops_dir = std::env::var("TROOPS_DIR").unwrap_or_else(|_| "troops".to_string());
-    let troops = Arc::new(TroopStore::load(troops_dir).expect("falha ao carregar tropas"));
-
     let countries_geojson = std::fs::read_to_string("data/countries.geojson")
         .unwrap_or_else(|_| r#"{"type":"FeatureCollection","features":[]}"#.to_string());
 
@@ -350,6 +351,7 @@ fn build_router(state: AppState) -> Router {
     let troop_upload_routes = Router::new()
         .route("/api/admin/troops", post(admin_create_troop))
         .route("/api/admin/troops/:id", put(admin_update_troop))
+        .route("/api/admin/troops/:id/stats", put(admin_update_troop_stats))
         .route("/api/admin/unit-config", get(admin_get_unit_config))
         .route(
             "/api/admin/unit-config/:kind",
@@ -732,6 +734,14 @@ async fn admin_create_troop(
     }
     match s.troops.create(req) {
         Ok(troop) => {
+            if let Some(kind) = troops::category_kind(&troop.category) {
+                s.matches.upsert_unit_model(
+                    troop.id.clone(),
+                    troop.name.clone(),
+                    kind,
+                    troop.stats.clone(),
+                );
+            }
             tracing::info!(troop_id = %troop.id, "tropa visual registrada");
             (StatusCode::CREATED, Json(serde_json::json!(troop))).into_response()
         }
@@ -758,6 +768,14 @@ async fn admin_update_troop(
     }
     match s.troops.update(&id, req) {
         Ok(troop) => {
+            if let Some(kind) = troops::category_kind(&troop.category) {
+                s.matches.upsert_unit_model(
+                    troop.id.clone(),
+                    troop.name.clone(),
+                    kind,
+                    troop.stats.clone(),
+                );
+            }
             tracing::info!(troop_id = %troop.id, "tropa visual atualizada");
             (StatusCode::OK, Json(serde_json::json!(troop))).into_response()
         }
@@ -769,6 +787,56 @@ async fn admin_update_troop(
         Err(error) => (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": error })),
+        )
+            .into_response(),
+    }
+}
+
+async fn admin_update_troop_stats(
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    State(s): State<AppState>,
+    Json(stats): Json<UnitStats>,
+) -> impl IntoResponse {
+    if !check_admin(&headers, s.admin_token.as_ref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({"error":"Acesso administrativo negado"})),
+        )
+            .into_response();
+    }
+    if let Err(error) = validate_unit_stats(&stats) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error":error})),
+        )
+            .into_response();
+    }
+    match s.troops.update_stats(&id, stats.clone()) {
+        Ok(troop) => {
+            let Some(kind) = troops::category_kind(&troop.category) else {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error":"Categoria de tropa inválida"})),
+                )
+                    .into_response();
+            };
+            s.matches.upsert_unit_definition(UnitDefinition {
+                id: troop.id.clone(),
+                name: troop.name.clone(),
+                kind,
+                stats,
+            });
+            (StatusCode::OK, Json(serde_json::json!(troop))).into_response()
+        }
+        Err(error) if error == "tropa não encontrada" => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error":error})),
+        )
+            .into_response(),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error":error})),
         )
             .into_response(),
     }
@@ -907,6 +975,8 @@ async fn admin_update_unit_config(
                 },
                 Err(_) => config,
             };
+            let mut config = config;
+            config.unit_definitions = s.troops.definitions(&config);
             s.matches.replace_config(config);
             tracing::info!(unit_kind = %kind, "configuração de tropa atualizada");
             (

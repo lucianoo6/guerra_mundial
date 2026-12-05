@@ -158,6 +158,13 @@ pub fn state_hash(state: &GameState) -> String {
         push_i32(&mut buf, u.hp);
         push_u32(&mut buf, u.location);
         buf.push(u8::from(u.supplied));
+        match state.unit_definition_id(u.id) {
+            Some(id) => {
+                buf.push(1);
+                push_string(&mut buf, id);
+            }
+            None => buf.push(0),
+        }
         match &u.movement {
             None => buf.push(0),
             Some(mv) => {
@@ -243,6 +250,13 @@ pub fn state_hash(state: &GameState) -> String {
         push_u32(&mut buf, o.owner);
         push_u32(&mut buf, o.province);
         buf.push(o.kind as u8);
+        match &o.definition_id {
+            Some(id) => {
+                buf.push(1);
+                push_string(&mut buf, id);
+            }
+            None => buf.push(0),
+        }
         push_u32(&mut buf, o.ticks_left);
     }
 
@@ -290,6 +304,11 @@ fn push_i32(buf: &mut Vec<u8>, v: i32) {
 
 fn push_u64(buf: &mut Vec<u8>, v: u64) {
     buf.extend_from_slice(&v.to_le_bytes());
+}
+
+fn push_string(buf: &mut Vec<u8>, value: &str) {
+    push_u64(buf, value.len() as u64);
+    buf.extend_from_slice(value.as_bytes());
 }
 
 fn push_opt_u32(buf: &mut Vec<u8>, v: Option<u32>) {

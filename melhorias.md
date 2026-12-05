@@ -157,3 +157,10 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - As alterações são salvas em `data/config.json`, que continua sendo a fonte de configuração do jogo.
 - O novo balanceamento é aplicado automaticamente às partidas criadas depois da alteração; partidas já em andamento preservam suas regras iniciais.
 - O requisito de tecnologia agora é escolhido em uma lista com as tecnologias disponíveis, sem precisar digitar o identificador manualmente.
+
+## 05/12/2026 — Configuração por modelo de unidade
+
+- Cada tropa cadastrada no arsenal passou a poder ter vida, ataque, defesa, velocidade, visão, custos, manutenção, requisitos e bônus próprios.
+- A categoria genérica continua existindo como base de compatibilidade, domínio e terreno; unidades sem personalização herdam seus valores antigos.
+- O menu de produção das partidas novas mostra os modelos cadastrados pelo nome e produz o modelo escolhido, preservando sua identidade e imagem no mapa.
+- Saves antigos continuam válidos: unidades sem identificador específico usam automaticamente a configuração da categoria.

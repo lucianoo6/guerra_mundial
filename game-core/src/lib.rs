@@ -12,7 +12,8 @@ pub mod view;
 pub use bot::decide_bot_commands;
 pub use commands::{apply, Command, CommandError};
 pub use config::{
-    BuildingStats, GameConfig, TechDef, TechEffect, TechTreeFile, TerrainStats, UnitStats,
+    BuildingStats, GameConfig, TechDef, TechEffect, TechTreeFile, TerrainStats, UnitDefinition,
+    UnitStats,
 };
 pub use engine::tick;
 pub use model::*;
