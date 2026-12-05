@@ -1,0 +1,14 @@
+Guerra Mundial — Aviso de Ativos Procedurais (NOTICE)
+=====================================================
+
+Os sprites de veículos e construções gerados pelo crate `tools/sprite-gen`
+(em `troops/procedural/` e `client/assets/props/`) são desenhos originais,
+genéricos e criados inteiramente por código (SDF / ray marching em CPU).
+
+- Nenhum ativo procedural reproduz marcas, patentes, projetos industriais ou
+  designações comerciais de equipamentos militares reais.
+- Os nomes cadastrados em `troops/registry.json` para ativos procedurais são
+  descritivos e genéricos (ex.: "Carro de Combate Médio", "Blindado 8x8",
+  "Obus Autopropulsado").
+- A geração é 100% determinística e reprodutível a partir do código-fonte em
+  `tools/sprite-gen/`.

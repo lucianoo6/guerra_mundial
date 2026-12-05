@@ -59,6 +59,35 @@ fn validate_scale_level(level: u8) -> Result<u8, String> {
     }
 }
 
+/// Variante de imagem pedida pelo cliente (tamanho reduzido e/ou máscara de equipe).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImageVariant {
+    pub small: bool,
+    pub mask: bool,
+}
+
+/// Caminhos relativos a tentar, em ordem de preferência, para a variante pedida.
+fn variant_paths(relative: &str, variant: ImageVariant) -> Vec<String> {
+    let (dir, file) = match relative.rfind('/') {
+        Some(i) => (&relative[..=i], &relative[i + 1..]),
+        None => ("", relative),
+    };
+    let file = if variant.mask {
+        match file.rfind('.') {
+            Some(i) => format!("{}_mask{}", &file[..i], &file[i..]),
+            None => return Vec::new(),
+        }
+    } else {
+        file.to_string()
+    };
+    let full = format!("{dir}{file}");
+    if variant.small {
+        vec![format!("{dir}128/{file}"), full]
+    } else {
+        vec![full]
+    }
+}
+
 pub struct TroopStore {
     root: PathBuf,
     entries: RwLock<Vec<TroopManifest>>,
@@ -85,21 +114,39 @@ impl TroopStore {
         self.entries.read().expect("troop registry lock").clone()
     }
 
-    pub fn image(&self, id: &str, direction: &str) -> Result<(Vec<u8>, &'static str), String> {
+    /// Lê a imagem de uma direção. `variant` escolhe a versão reduzida (`128/`) e/ou a
+    /// máscara de equipe (`*_mask.png`) gravadas pelo sprite-gen ao lado da imagem registrada.
+    /// Sem versão reduzida no disco, devolve a imagem em tamanho cheio; máscara ausente é erro.
+    pub fn image(
+        &self,
+        id: &str,
+        direction: &str,
+        variant: ImageVariant,
+    ) -> Result<(Vec<u8>, &'static str), String> {
         if !DIRECTIONS.contains(&direction) {
             return Err("direção inválida".into());
         }
-        let entries = self.entries.read().map_err(|_| "registro indisponível")?;
-        let troop = entries
-            .iter()
-            .find(|t| t.id == id)
-            .ok_or("tropa não encontrada")?;
-        let relative = troop.images.get(direction).ok_or("imagem não encontrada")?;
-        let path = safe_join(&self.root, relative)?;
-        let mime = mime_for_path(&path).ok_or("formato de imagem inválido")?;
-        fs::read(path)
-            .map(|bytes| (bytes, mime))
-            .map_err(|_| "imagem não encontrada".into())
+        let relative = {
+            let entries = self.entries.read().map_err(|_| "registro indisponível")?;
+            let troop = entries
+                .iter()
+                .find(|t| t.id == id)
+                .ok_or("tropa não encontrada")?;
+            troop
+                .images
+                .get(direction)
+                .ok_or("imagem não encontrada")?
+                .clone()
+        };
+        let candidates = variant_paths(&relative, variant);
+        for rel in candidates {
+            let path = safe_join(&self.root, &rel)?;
+            let mime = mime_for_path(&path).ok_or("formato de imagem inválido")?;
+            if let Ok(bytes) = fs::read(&path) {
+                return Ok((bytes, mime));
+            }
+        }
+        Err("imagem não encontrada".into())
     }
 
     pub fn create(&self, req: CreateTroop) -> Result<TroopManifest, String> {
@@ -309,6 +356,34 @@ mod tests {
     #[test]
     fn bloqueia_traversal() {
         assert!(safe_join(Path::new("troops"), "../senha").is_err());
+    }
+    #[test]
+    fn variante_reduzida_tenta_128_antes_do_tamanho_cheio() {
+        let v = ImageVariant {
+            small: true,
+            mask: false,
+        };
+        assert_eq!(
+            variant_paths("procedural/t/norte.png", v),
+            vec!["procedural/t/128/norte.png", "procedural/t/norte.png"]
+        );
+    }
+    #[test]
+    fn variante_mascara_usa_sufixo_mask() {
+        let v = ImageVariant {
+            small: true,
+            mask: true,
+        };
+        assert_eq!(
+            variant_paths("procedural/t/sul.png", v),
+            vec!["procedural/t/128/sul_mask.png", "procedural/t/sul_mask.png"]
+        );
+        let full = ImageVariant {
+            small: false,
+            mask: true,
+        };
+        assert_eq!(variant_paths("a.png", full), vec!["a_mask.png"]);
+        assert!(variant_paths("semext", full).is_empty());
     }
     #[test]
     fn cinco_bases_cobrem_oito_direcoes() {
