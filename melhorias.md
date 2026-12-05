@@ -168,3 +168,5 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Missões aéreas agora seguem uma linha direta entre a base e o alvo, tanto na ida quanto no retorno, sem acompanhar a malha de estradas das unidades terrestres.
 - A visão das aeronaves passou a ser mostrada em verde com uma varredura rotativa de radar.
 - Ao selecionar uma aeronave, um círculo branco separado mostra seu alcance máximo real de missão; esse limite não é exibido para tropas terrestres.
+- O radar verde das aeronaves agora aparece somente enquanto elas estão voando; aeronaves paradas na base não exibem a varredura.
+- A animação do radar aéreo recebeu um feixe principal mais definido, rastros graduais e anéis internos para facilitar a leitura sem clarear excessivamente o mapa.

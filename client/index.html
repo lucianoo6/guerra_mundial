@@ -4474,8 +4474,8 @@ async function init() {
       type: 'fill',
       source: 'unit-radar',
       paint: {
-        'fill-color': ['match', ['get', 'sensor'], 'station', '#fde68a', 'aircraft', '#34d399', 'air-range', '#ffffff', '#dff8ff'],
-        'fill-opacity': ['match', ['get', 'sensor'], 'station', 0.10, 'aircraft', 0.075, 'air-range', 0.0, 0.13],
+        'fill-color': ['match', ['get', 'sensor'], 'station', '#fde68a', 'aircraft', '#34d399', 'aircraft-ring', '#34d399', 'air-range', '#ffffff', '#dff8ff'],
+        'fill-opacity': ['match', ['get', 'sensor'], 'station', 0.10, 'aircraft', 0.055, 'aircraft-ring', 0.0, 'air-range', 0.0, 0.13],
       },
     });
     map.addLayer({
@@ -4483,9 +4483,9 @@ async function init() {
       type: 'line',
       source: 'unit-radar',
       paint: {
-        'line-color': ['match', ['get', 'sensor'], 'station', '#fbbf24', 'aircraft', '#4ade80', 'air-range', '#ffffff', '#bae6fd'],
-        'line-width': ['case', ['==', ['get', 'sensor'], 'air-range'], 1.8, 1.4],
-        'line-opacity': ['case', ['==', ['get', 'sensor'], 'air-range'], 0.82, 0.75],
+        'line-color': ['match', ['get', 'sensor'], 'station', '#fbbf24', 'aircraft', '#4ade80', 'aircraft-ring', '#86efac', 'air-range', '#ffffff', '#bae6fd'],
+        'line-width': ['match', ['get', 'sensor'], 'air-range', 1.8, 'aircraft-ring', 0.8, 1.4],
+        'line-opacity': ['match', ['get', 'sensor'], 'air-range', 0.82, 'aircraft-ring', 0.32, 'aircraft', 0.9, 0.75],
       },
     });
     map.addSource('air-radar-sweep', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -4493,13 +4493,13 @@ async function init() {
       id: 'air-radar-sweep-fill',
       type: 'fill',
       source: 'air-radar-sweep',
-      paint: { 'fill-color': '#22c55e', 'fill-opacity': 0.24 },
+      paint: { 'fill-color': '#22c55e', 'fill-opacity': ['coalesce', ['get', 'opacity'], 0.2] },
     });
     map.addLayer({
       id: 'air-radar-sweep-edge',
       type: 'line',
       source: 'air-radar-sweep',
-      paint: { 'line-color': '#86efac', 'line-width': 1.2, 'line-opacity': 0.75 },
+      paint: { 'line-color': '#86efac', 'line-width': ['coalesce', ['get', 'lineWidth'], 1.0], 'line-opacity': ['coalesce', ['get', 'lineOpacity'], 0.6] },
     });
     // 5) Fronteiras finas de províncias (legíveis sobre vegetação e deserto)
     map.addLayer({
@@ -6510,12 +6510,23 @@ function animateAirRadarSweep(now) {
   if (now - airRadarSweepLast >= 55) {
     airRadarSweepLast = now;
     const angle = (now * 0.055) % 360;
-    const features = activeAirRadarSensors.map(sensor => {
+    const trails = [
+      { behind: 0, width: 8, opacity: 0.34, lineOpacity: 0.9, lineWidth: 1.25 },
+      { behind: 8, width: 12, opacity: 0.14, lineOpacity: 0.28, lineWidth: 0.8 },
+      { behind: 20, width: 18, opacity: 0.055, lineOpacity: 0.12, lineWidth: 0.6 },
+    ];
+    const features = activeAirRadarSensors.flatMap(sensor => trails.map((trail, index) => {
       const ring = [sensor.pos];
-      for (let offset = -3; offset <= 27; offset += 5) ring.push(destinationKm(sensor.pos, sensor.radiusKm, angle + offset));
-      ring.push(sensor.pos);
-      return { type:'Feature', geometry:{ type:'Polygon', coordinates:[ring] }, properties:{ id:sensor.id } };
-    });
+      const start = angle - trail.behind - trail.width;
+      const end = angle - trail.behind;
+      for (let bearing = start; bearing <= end; bearing += 3) ring.push(destinationKm(sensor.pos, sensor.radiusKm, bearing));
+      ring.push(destinationKm(sensor.pos, sensor.radiusKm, end), sensor.pos);
+      return {
+        type:'Feature',
+        geometry:{ type:'Polygon', coordinates:[ring] },
+        properties:{ id:`${sensor.id}-${index}`, opacity:trail.opacity, lineOpacity:trail.lineOpacity, lineWidth:trail.lineWidth },
+      };
+    }));
     map.getSource('air-radar-sweep')?.setData({ type:'FeatureCollection', features });
   }
   airRadarSweepRaf = requestAnimationFrame(animateAirRadarSweep);
@@ -6562,6 +6573,8 @@ function renderArmies() {
     const pos = getArmyPosition(a, now);
     if (!pos) continue;
     posById.set(a.id, pos);
+    const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
+    const aircraftInFlight = Boolean(a.air_mission) || moving;
     if (isAlliedOrSelf(a.owner)) {
       const visionRange = units.reduce((range, unit) => {
         const definitionId = state.unit_definitions?.[unit.id];
@@ -6570,15 +6583,16 @@ function renderArmies() {
       }, 0);
       const radiusKm = Math.max(1, visionRange) * VISION_KM_PER_LEVEL;
       const aircraft = units.every(unit => unit.kind === 'Aircraft');
-      const sensorType = aircraft ? 'aircraft' : 'unit';
-      const sensorKey = `${sensorType}|${pos[0].toFixed(3)}|${pos[1].toFixed(3)}`;
-      const current = unitSensorByPosition.get(sensorKey);
-      if (!current || current.radiusKm < radiusKm) {
-        unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id, sensor: sensorType });
+      if (!aircraft || aircraftInFlight) {
+        const sensorType = aircraft ? 'aircraft' : 'unit';
+        const sensorKey = `${sensorType}|${pos[0].toFixed(3)}|${pos[1].toFixed(3)}`;
+        const current = unitSensorByPosition.get(sensorKey);
+        if (!current || current.radiusKm < radiusKm) {
+          unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id, sensor: sensorType });
+        }
       }
       if (aircraft && a.id === selArmy) radarFeatures.push(sensorCircleFeature(pos, state.config?.air_mission_max_km || 2500, 'air-range', a.id));
     }
-    const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
     let slotKey, groupKey;
     if (!moving) {
       slotKey = `S:${a.location}`;
@@ -6599,6 +6613,10 @@ function renderArmies() {
   }
   for (const sensor of unitSensorByPosition.values()) {
     radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm, sensor.sensor, sensor.id));
+    if (sensor.sensor === 'aircraft') {
+      radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm * 0.5, 'aircraft-ring', `${sensor.id}-inner`));
+      radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm * 0.75, 'aircraft-ring', `${sensor.id}-middle`));
+    }
   }
   activeAirRadarSensors = Array.from(unitSensorByPosition.values()).filter(sensor => sensor.sensor === 'aircraft');
   if (!activeAirRadarSensors.length) map.getSource('air-radar-sweep')?.setData({ type:'FeatureCollection', features:[] });
