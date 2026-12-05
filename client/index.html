@@ -812,16 +812,7 @@
     height: var(--sprite-px, 56px);
   }
   .army-sprite::before {
-    content: '';
-    position: absolute;
-    left: 16%;
-    right: 16%;
-    bottom: 12%;
-    height: 24%;
-    border-radius: 50%;
-    background: var(--fac-color, #2563eb);
-    border: 1.5px solid var(--fac-light, #60a5fa);
-    opacity: 0.6;
+    display: none;
   }
   .army-sprite canvas {
     position: relative;
@@ -6228,8 +6219,8 @@ function renderProps() {
   map.getSource(PROP_SOURCE).setData({ type: 'FeatureCollection', features });
 }
 
-const VISION_KM_PER_LEVEL = 450;
-const RADAR_STATION_RANGE_KM = 1800;
+const VISION_KM_PER_LEVEL = 225;
+const RADAR_STATION_RANGE_KM = 900;
 
 function sensorCircleFeature(center, radiusKm, sensor, id) {
   const earthRadiusKm = 6371;
@@ -6279,6 +6270,7 @@ function renderArmies() {
   // evitando dezenas de marcadores duplicados ou filas gigantes cruzando o mapa.
   const posById = new Map();
   const radarFeatures = [];
+  const unitSensorByPosition = new Map();
   for (const province of Object.values(state.provinces || {})) {
     const station = province.buildings?.RadarStation;
     const center = centroids[province.id];
@@ -6298,12 +6290,12 @@ function renderArmies() {
         const base = state.config?.units?.[unit.kind]?.vision_range || 0;
         return Math.max(range, base);
       }, 0);
-      radarFeatures.push(sensorCircleFeature(
-        pos,
-        Math.max(1, visionRange) * VISION_KM_PER_LEVEL,
-        'unit',
-        a.id
-      ));
+      const radiusKm = Math.max(1, visionRange) * VISION_KM_PER_LEVEL;
+      const sensorKey = `${pos[0].toFixed(3)}|${pos[1].toFixed(3)}`;
+      const current = unitSensorByPosition.get(sensorKey);
+      if (!current || current.radiusKm < radiusKm) {
+        unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id });
+      }
     }
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
     let slotKey, groupKey;
@@ -6323,6 +6315,9 @@ function renderArmies() {
       groupBuckets.set(groupKey, g);
     }
     g.armies.push(a);
+  }
+  for (const sensor of unitSensorByPosition.values()) {
+    radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm, 'unit', sensor.id));
   }
 
   // Agrupa os grupos por slot para separar facções diferentes lado a lado (máximo compacto, sem vazar da província)

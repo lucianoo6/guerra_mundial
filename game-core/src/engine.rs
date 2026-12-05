@@ -4066,6 +4066,13 @@ mod tests {
 
         // 3) RadarContact: RadarStation detecta inimigo além do alcance visual como contato não identificado!
         let mut s = GameState::demo();
+        // Com o alcance global reduzido pela metade, quatro trechos de 200 km
+        // permanecem fora da visão direta, mas dentro dos 900 km do radar.
+        for province in s.provinces.values_mut() {
+            for neighbor in &mut province.neighbors {
+                neighbor.km = 200;
+            }
+        }
         s.provinces.get_mut(&1).unwrap().buildings.insert(
             BuildingKind::RadarStation,
             BuildingInstance {
@@ -4077,7 +4084,7 @@ mod tests {
         // Adiciona província 5 ligada à 4 (distância 4 saltos de 1: fora da visão direta de profundidade 3, mas dentro do radar 4!).
         s.provinces.get_mut(&4).unwrap().neighbors.push(Neighbor {
             id: 5,
-            km: 400,
+            km: 200,
             sea: false,
         });
         s.provinces.insert(
@@ -4090,7 +4097,7 @@ mod tests {
                 is_sea: false,
                 neighbors: vec![Neighbor {
                     id: 4,
-                    km: 400,
+                    km: 200,
                     sea: false,
                 }],
                 income: Resources::default(),

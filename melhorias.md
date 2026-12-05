@@ -104,3 +104,11 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Foi adicionado um teste garantindo que a infantaria não revele inimigos além do alcance definido em quilômetros.
 - Os testes de contato de radar, invasão de território e combate continuam passando.
 - Todos os 95 testes do projeto passaram após a correção.
+
+## 05/12/2026 — Visão reduzida e concentração de unidades
+
+- O alcance de visão de todas as unidades foi reduzido em 50%.
+- Cada nível de visão passou de 450 km para 225 km.
+- O alcance das estações de radar passou de 1.800 km para 900 km.
+- Unidades concentradas na mesma posição agora compartilham um único círculo visual, evitando que a sobreposição deixe a área branca.
+- O círculo azul pequeno que ficava diretamente sob o sprite das unidades foi removido.

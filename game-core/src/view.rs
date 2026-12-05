@@ -5,8 +5,8 @@ use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-const VISION_KM_PER_LEVEL: u32 = 450;
-const RADAR_STATION_RANGE_KM: u32 = 1_800;
+const VISION_KM_PER_LEVEL: u32 = 225;
+const RADAR_STATION_RANGE_KM: u32 = 900;
 
 mod double_option {
     use serde::{Deserialize, Deserializer};
@@ -856,7 +856,7 @@ mod tests {
         );
         let v1_recon = s.visible_for(1);
         assert!(v1_recon.provinces[&4].visible);
-        assert!(v1_recon.units.contains_key(&1));
+        assert!(!v1_recon.units.contains_key(&1));
     }
 
     #[test]
@@ -865,7 +865,7 @@ mod tests {
         let friendly = s.spawn_army_for_unit(Unit {
             id: 101,
             owner: 1,
-            kind: UnitKind::Infantry,
+            kind: UnitKind::AntiAir,
             hp: 100,
             location: 2,
             movement: None,
@@ -980,9 +980,8 @@ mod tests {
         assert!(!v1.units.contains_key(&10));
         assert!(!v1.armies.contains_key(&hidden_army));
 
-        // A força dentro do alcance aparece, mas sua rota futura fora da visão é ocultada.
-        assert!(v1.armies.contains_key(&border_army));
-        assert!(v1.armies[&border_army].movement.is_none());
+        // A província pode ser conhecida sem que a tropa distante seja identificada.
+        assert!(!v1.armies.contains_key(&border_army));
 
         // Exército próprio de J1 recebe rota completa [2, 3, 4] e ticks_total.
         let own_mv = v1.armies[&own_army].movement.as_ref().unwrap();
