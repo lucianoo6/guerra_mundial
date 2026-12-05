@@ -173,3 +173,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Para aeronaves em missão, os comandos **Parar** e **Recuar** agora cancelam a ação e ordenam o retorno obrigatório à base de origem.
 - O comando **Pausar** mantém as aeronaves orbitando temporariamente; a espera aérea dura no máximo 30 minutos de jogo e depois inicia o retorno.
 - O reconhecimento aéreo agora funciona como patrulha: a aeronave circula o alvo em um raio equivalente à visão de um tanque antes de voltar à base.
+- O servidor não cria mais uma sala padrão ao iniciar sem partidas salvas; o lobby permanece vazio até um jogador criar uma sala.

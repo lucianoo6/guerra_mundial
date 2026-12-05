@@ -248,16 +248,10 @@ async fn main() {
                     "partidas restauradas com sucesso"
                 );
             } else {
-                let room = manager
-                    .create_match(
-                        Some("default".into()),
-                        Some("Teatro Sul-Americano".into()),
-                        true,
-                    )
-                    .expect("cenário inválido");
-                if let Ok(bytes) = storage.save_match(&room.to_record()).await {
-                    metrics_collector.record_snapshot_bytes(bytes);
-                }
+                tracing::info!(
+                    backend = storage.backend_name(),
+                    "nenhuma partida restaurada; aguardando criação pelo lobby"
+                );
             }
         }
         Err(e) => panic!("falha ao carregar partidas salvas: {e}"),
