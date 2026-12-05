@@ -1717,13 +1717,17 @@ fn combat(state: &mut GameState) {
 }
 
 fn capture(state: &mut GameState) {
-    // Aeronaves nunca conquistam território; zonas marítimas não são capturáveis.
+    // Somente infantaria ocupa e conquista território; as demais armas apenas apoiam.
     let mut owners: BTreeMap<ProvinceId, BTreeSet<PlayerId>> = BTreeMap::new();
+    let mut infantry_owners: BTreeMap<ProvinceId, BTreeSet<PlayerId>> = BTreeMap::new();
     for u in state.units.values() {
-        if u.kind == UnitKind::Aircraft {
-            continue;
-        }
         owners.entry(u.location).or_default().insert(u.owner);
+        if u.kind == UnitKind::Infantry {
+            infantry_owners
+                .entry(u.location)
+                .or_default()
+                .insert(u.owner);
+        }
     }
     let init_morale = state.config.conquest_initial_morale;
     let occ_ticks = state.config.occupation_duration_ticks;
@@ -1739,14 +1743,22 @@ fn capture(state: &mut GameState) {
             }
             continue;
         }
-        let Some(&captor) = set.iter().next() else {
+        let Some(captors) = infantry_owners.get(&pid) else {
+            for a in state.armies.values_mut() {
+                if a.location == pid && a.attack_target == Some(pid) {
+                    a.attack_target = None;
+                }
+            }
+            continue;
+        };
+        let Some(&captor) = captors.iter().next() else {
             continue;
         };
         let already_ally = state
             .provinces
             .get(&pid)
             .and_then(|p| p.owner)
-            .is_some_and(|cur| set.iter().any(|&u_owner| state.are_allied(cur, u_owner)));
+            .is_some_and(|cur| captors.iter().any(|&owner| state.are_allied(cur, owner)));
         if !already_ally {
             let is_core = state
                 .players
@@ -2155,8 +2167,8 @@ mod tests {
         let attacker = s.spawn_army_for_unit(Unit {
             id: 711,
             owner: 1,
-            kind: UnitKind::Tank,
-            hp: 200,
+            kind: UnitKind::Infantry,
+            hp: 100,
             location: 1,
             movement: None,
             supplied: true,
@@ -3119,8 +3131,8 @@ mod tests {
         let a1 = s.spawn_army_for_unit(Unit {
             id: 1,
             owner: 1,
-            kind: UnitKind::Tank,
-            hp: 200,
+            kind: UnitKind::Infantry,
+            hp: 100,
             location: 1,
             movement: None,
             supplied: true,
@@ -3128,8 +3140,9 @@ mod tests {
         s.next_unit_id = 2;
 
         // Conquista província neutra 2 -> entra em ocupação com moral reduzida.
+        let travel_ticks = army_edge_ticks_for_player(&s, 1, 1, 2, &[UnitKind::Infantry]).unwrap();
         apply(&mut s, 1, Command::MoveArmy { army: a1, to: 2 }).unwrap();
-        run(&mut s, 2);
+        run(&mut s, travel_ticks);
         assert_eq!(s.provinces[&2].owner, Some(1));
         assert_eq!(s.provinces[&2].morale, s.config.conquest_initial_morale);
         assert_eq!(
@@ -3138,8 +3151,9 @@ mod tests {
         );
 
         // Retira guarnição e derruba moral abaixo do limite -> revolta devolve a província a neutra!
+        let return_ticks = army_edge_ticks_for_player(&s, 1, 2, 1, &[UnitKind::Infantry]).unwrap();
         apply(&mut s, 1, Command::MoveArmy { army: a1, to: 1 }).unwrap();
-        run(&mut s, 2);
+        run(&mut s, return_ticks);
         s.provinces.get_mut(&2).unwrap().morale = 10;
         tick(&mut s);
         assert_eq!(
@@ -3441,7 +3455,7 @@ mod tests {
         s.spawn_army_for_unit(Unit {
             id: 1,
             owner: 1,
-            kind: UnitKind::Tank,
+            kind: UnitKind::Infantry,
             hp: 250,
             location: 2,
             movement: None,
@@ -3659,8 +3673,8 @@ mod tests {
         s.spawn_army_for_unit(Unit {
             id: 99,
             owner: 2,
-            kind: UnitKind::Tank,
-            hp: 200,
+            kind: UnitKind::Infantry,
+            hp: 100,
             location: 1,
             movement: None,
             supplied: true,
@@ -3736,6 +3750,37 @@ mod tests {
             apply(&mut s, 1, Command::FortifyArmy { army: air_army }),
             Err(CommandError::InvalidTarget)
         );
+    }
+
+    #[test]
+    fn somente_infantaria_conquista_territorio() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        let tank = s.spawn_army_for_unit(Unit {
+            id: 801,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        tick(&mut s);
+        assert_eq!(s.provinces[&2].owner, None);
+
+        s.spawn_army_for_unit(Unit {
+            id: 802,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        tick(&mut s);
+        assert_eq!(s.provinces[&2].owner, Some(1));
+        assert_eq!(s.armies[&tank].location, 2);
     }
 
     #[test]
