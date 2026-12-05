@@ -2387,14 +2387,6 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a5 5 0 0 1 0 10h-3"/></svg>
         <span data-i18n="btnRetreat">Recuar</span>
       </button>
-      <button class="war-act-btn" id="waAirStrike" type="button" style="display:none" title="Ataque Aéreo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 20 14l-6-1.5L12 19l-2-6.5L4 14Z"/></svg>
-        <span data-i18n="btnAirStrike">Aéreo</span>
-      </button>
-      <button class="war-act-btn" id="waNaval" type="button" style="display:none" title="Bombardeio Naval">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v14M8 7h8M6 13c0 4 12 4 12 0"/></svg>
-        <span data-i18n="btnNavalBombard">Naval</span>
-      </button>
       <div class="war-posture">
         <small data-i18n="hudPosture">Postura</small>
         <button id="waPosture" type="button" disabled>
@@ -2519,9 +2511,7 @@
             <button id="btnRetreat" class="danger sm" disabled data-i18n="btnRetreat">Recuar</button>
           </div>
           <div class="row" style="margin-top:5px" id="airNavalRow">
-            <button id="btnAirStrike" class="sm" disabled data-i18n="btnAirStrike">Ataque Aéreo</button>
             <button id="btnAirRecon" class="sm" disabled data-i18n="btnAirRecon">Recon Aéreo</button>
-            <button id="btnNavalBombard" class="sm" disabled data-i18n="btnNavalBombard">Bombardeio Naval</button>
           </div>
         </section>
       </div>
@@ -3057,9 +3047,7 @@ const I18N = {
     btnResume: 'Retomar',
     btnStop: 'Parar',
     btnRetreat: 'Recuar',
-    btnAirStrike: 'Ataque Aéreo',
     btnAirRecon: 'Recon Aéreo',
-    btnNavalBombard: 'Bombardeio Naval',
     hdrResearch: 'Árvore de Pesquisa Tecnológica',
     noResearch: 'Nenhuma pesquisa em andamento.',
     hdrVpBoard: 'Placar de Vitória (Top 5)',
@@ -3324,9 +3312,7 @@ const I18N = {
     btnResume: 'Resume',
     btnStop: 'Stop',
     btnRetreat: 'Retreat',
-    btnAirStrike: 'Air Strike',
     btnAirRecon: 'Air Recon',
-    btnNavalBombard: 'Naval Bombard',
     hdrResearch: 'Technology Research Tree',
     noResearch: 'No research in progress.',
     hdrVpBoard: 'Victory Leaderboard (Top 5)',
@@ -3822,7 +3808,7 @@ let matchToken = sessionStorage.getItem('gw_token') || '';
 let accountToken = localStorage.getItem('gw_acc_token') || '';
 let accountProfile = null;
 let selArmy = null, selProv = null, selCountryIso = null;
-let orderMode = 'idle'; // 'idle' | 'move' | 'retreat' | 'attack' | 'route' | 'air_strike' | 'air_recon' | 'naval_bombard' | 'missile'
+let orderMode = 'idle'; // 'idle' | 'move' | 'retreat' | 'attack' | 'route' | 'air_recon' | 'missile'
 let missileFromProv = null;
 let routeWaypoints = [];
 let checkedUnits = new Set();
@@ -5645,28 +5631,31 @@ function updateOrderPreview(targetId, pt) {
       ? centroids[startId]
       : (getArmyPosition(army, performance.now()) || centroids[army.location]);
 
-    if (orderMode === 'air_strike' || orderMode === 'air_recon') {
-      isAttack = orderMode === 'air_strike';
-      actionLabel = isAttack ? '✈ ATAQUE AÉREO' : '👁 RECON AÉREO';
-      tipCls = isAttack ? 'is-attack' : 'is-recon';
-      cursorCls = isAttack ? 'cursor-attack' : 'cursor-recon';
-      color = isAttack ? '#ef4444' : '#22d3ee';
+    const previewUnits = (army.units || []).map(uid => state.units?.[uid]).filter(Boolean);
+    const attackIsAir = orderMode === 'attack' && previewUnits.length > 0 && previewUnits.every(u => u.kind === 'Aircraft');
+    const attackIsNaval = orderMode === 'attack' && previewUnits.some(u => u.kind === 'Navy') && state.provinces?.[army.location]?.is_sea && !pv?.is_sea;
+
+    if (orderMode === 'air_recon' || attackIsAir) {
+      isAttack = attackIsAir;
+      actionLabel = attackIsAir ? '✈ ATACAR' : '👁 RECON AÉREO';
+      tipCls = attackIsAir ? 'is-attack' : 'is-recon';
+      cursorCls = attackIsAir ? 'cursor-attack' : 'cursor-recon';
+      color = attackIsAir ? '#ef4444' : '#22d3ee';
       const maxR = state.config?.air_range || 4;
       const d = bfsGraphDist(army.location, targetId, maxR + 2);
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
       else if (d > maxR || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxR})`;
       else metaText = `Alcance ${d}/${maxR} províncias`;
-    } else if (orderMode === 'naval_bombard') {
+    } else if (attackIsNaval) {
       isAttack = true;
-      actionLabel = '⚓ BOMBARDEIO NAVAL';
+      actionLabel = '⚓ ATACAR';
       tipCls = 'is-attack';
       cursorCls = 'cursor-attack';
       color = '#ef4444';
       const nbs = worldGraph[army.location] || worldGraph[String(army.location)] || [];
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
-      if (!armyHasKind(army, 'Navy')) blockedReason = 'Exército sem navios';
-      else if (!nbs.includes(targetId) || pv?.is_sea) blockedReason = 'Alvo precisa ser costa adjacente';
+      if (!nbs.includes(targetId)) blockedReason = 'Alvo precisa ser costa adjacente';
       else metaText = 'Costa ao alcance do canhão naval';
     } else if (orderMode === 'retreat') {
       actionLabel = '↩ RECUAR';
@@ -6507,16 +6496,20 @@ function onArmyClick(armyId) {
     return;
   }
   if (army.owner !== me()) {
-    if (selArmy != null) { onProvince(army.location); return; }
-    selProv = army.location;
-    selCountryIso = provMeta[army.location]?.country || null;
-    if (!isMobileViewport()) setActiveTab('province', false);
+    if (selArmy != null && orderMode !== 'idle') { onProvince(army.location); return; }
+    selArmy = army.id;
+    selProv = null;
+    selCountryIso = null;
+    orderMode = 'idle';
+    routeWaypoints = [];
+    checkedUnits.clear();
+    if (!isMobileViewport()) setActiveTab('army', false);
     render();
     return;
   }
   selArmy = army.id;
-  selProv = army.location;
-  selCountryIso = provMeta[army.location]?.country || null;
+  selProv = null;
+  selCountryIso = null;
   orderMode = 'idle';
   routeWaypoints = [];
   checkedUnits.clear();
@@ -6635,22 +6628,15 @@ function updateArmyActionButtons() {
   $('btnRetreat').disabled = !isOwnArmy;
   $('btnRetreat').classList.toggle('active-mode', orderMode === 'retreat');
 
-  // J7: Missões Aéreas (exército puramente de Aviação em Base Aérea) e Bombardeio Naval (Marinha em zona marítima)
+  // Reconhecimento aéreo permanece uma missão própria; ataques usam o botão Atacar.
   const armyUnits = isOwnArmy ? (curArmy.units || []).map(uid => state.units[uid]).filter(Boolean) : [];
   const armyLocProv = isOwnArmy ? state?.provinces?.[curArmy.location] : null;
   const canAirMission = Boolean(
     isOwnArmy && armyUnits.length > 0 && armyUnits.every(u => u.kind === 'Aircraft') &&
     armyLocProv?.buildings?.Airbase?.hp > 0
   );
-  const canNavalBombard = Boolean(
-    isOwnArmy && armyUnits.some(u => u.kind === 'Navy') && armyLocProv?.is_sea
-  );
-  $('btnAirStrike').disabled = !canAirMission;
-  $('btnAirStrike').classList.toggle('active-mode', orderMode === 'air_strike');
   $('btnAirRecon').disabled = !canAirMission;
   $('btnAirRecon').classList.toggle('active-mode', orderMode === 'air_recon');
-  $('btnNavalBombard').disabled = !canNavalBombard;
-  $('btnNavalBombard').classList.toggle('active-mode', orderMode === 'naval_bombard');
 }
 
 function renderRoster() {
@@ -6715,8 +6701,8 @@ function renderRoster() {
     hdr.onclick = () => {
       if (isOwn) {
         selArmy = army.id;
-        selProv = army.location;
-        selCountryIso = provMeta[army.location]?.country || null;
+        selProv = null;
+        selCountryIso = null;
         orderMode = 'idle';
         routeWaypoints = [];
         render();
@@ -6761,7 +6747,8 @@ function renderRoster() {
       item.onclick = () => {
         if (!isOwn) return;
         selArmy = army.id;
-        selProv = army.location;
+        selProv = null;
+        selCountryIso = null;
         if (checkedUnits.has(u.id)) checkedUnits.delete(u.id);
         else checkedUnits.add(u.id);
         render();
@@ -6934,9 +6921,7 @@ function render() {
     }
     if (orderMode === 'retreat') parts.push(t('clickRetreatHint'));
     else if (orderMode === 'attack') parts.push(t('clickAttackHint'));
-    else if (orderMode === 'air_strike') parts.push(t('clickAirStrikeHint'));
     else if (orderMode === 'air_recon') parts.push(t('clickAirReconHint'));
-    else if (orderMode === 'naval_bombard') parts.push(t('clickBombardHint'));
     else if (orderMode === 'route') {
       const wNames = routeWaypoints.map(pid => state.provinces[pid]?.name || pid).join(' → ');
       parts.push(routeWaypoints.length ? t('routeConfirmHint', { w: wNames }) : t('clickRouteHint'));
@@ -6992,20 +6977,13 @@ function onProvince(id) {
       render();
       return;
     }
-    if (orderMode === 'air_strike' || orderMode === 'air_recon') {
+    if (orderMode === 'air_recon') {
       send({
         type: 'LaunchAirMission',
         army: selArmy,
         target: id,
-        mission: orderMode === 'air_strike' ? 'Strike' : 'Recon',
+        mission: 'Recon',
       });
-      orderMode = 'idle';
-      clearOrderPreview();
-      render();
-      return;
-    }
-    if (orderMode === 'naval_bombard') {
-      send({ type: 'NavalBombard', army: selArmy, target: id });
       orderMode = 'idle';
       clearOrderPreview();
       render();
@@ -7015,22 +6993,36 @@ function onProvince(id) {
       if (orderMode === 'retreat') {
         send({ type: 'RetreatArmy', army: selArmy, to: id });
       } else if (orderMode === 'attack') {
-        send({ type: 'AttackProvince', army: selArmy, target: id });
+        const units = (cur.units || []).map(uid => state.units?.[uid]).filter(Boolean);
+        const allAircraft = units.length > 0 && units.every(u => u.kind === 'Aircraft');
+        const hasNavy = units.some(u => u.kind === 'Navy');
+        const fromSea = Boolean(state.provinces?.[cur.location]?.is_sea);
+        const targetLand = !state.provinces?.[id]?.is_sea;
+        if (allAircraft) {
+          send({ type: 'LaunchAirMission', army: selArmy, target: id, mission: 'Strike' });
+        } else if (hasNavy && fromSea && targetLand) {
+          send({ type: 'NavalBombard', army: selArmy, target: id });
+        } else {
+          send({ type: 'AttackProvince', army: selArmy, target: id });
+        }
       } else if (orderMode === 'move') {
         send({ type: 'MoveArmy', army: selArmy, to: id });
       }
       orderMode = 'idle';
       clearOrderPreview();
-      selProv = cur.location;
-      selCountryIso = provMeta[cur.location]?.country || null;
+      selProv = null;
+      selCountryIso = null;
       render();
       return;
     }
   }
-  if (selProv !== id) checkedUnits.clear();
+  selArmy = null;
+  orderMode = 'idle';
+  routeWaypoints = [];
+  checkedUnits.clear();
   selProv = id;
   selCountryIso = provMeta[id]?.isSea ? null : (provMeta[id]?.country || null);
-  if (!isMobileViewport() && activeTab !== 'province' && activeTab !== 'army') setActiveTab('province', false);
+  if (!isMobileViewport()) setActiveTab('province', false);
   render();
 }
 
@@ -7072,6 +7064,7 @@ $('obStepProduce').onclick = () => {
   const ownProv = Object.values(state.provinces || {}).find(p => p.owner === me() && p.buildings?.Barracks?.hp > 0)
     || Object.values(state.provinces || {}).find(p => p.owner === me());
   if (ownProv) {
+    selArmy = null;
     selProv = ownProv.id;
     selCountryIso = provMeta[ownProv.id]?.country || null;
     if (mapReady && centroids[ownProv.id]) map.easeTo({ center: centroids[ownProv.id], zoom: Math.max(map.getZoom(), 3.2), duration: 400 });
@@ -7084,8 +7077,8 @@ $('obStepMove').onclick = () => {
   const ownArmy = Object.values(state.armies || {}).find(a => a.owner === me());
   if (ownArmy) {
     selArmy = ownArmy.id;
-    selProv = ownArmy.location;
-    selCountryIso = provMeta[ownArmy.location]?.country || null;
+    selProv = null;
+    selCountryIso = null;
     orderMode = 'idle';
     if (mapReady && centroids[ownArmy.location]) map.easeTo({ center: centroids[ownArmy.location], zoom: Math.max(map.getZoom(), 3.4), duration: 400 });
   }
@@ -7315,21 +7308,9 @@ $('btnRetreat').onclick = () => {
   routeWaypoints = [];
   render();
 };
-$('btnAirStrike').onclick = () => {
-  if (selArmy == null) return;
-  orderMode = orderMode === 'air_strike' ? 'idle' : 'air_strike';
-  routeWaypoints = [];
-  render();
-};
 $('btnAirRecon').onclick = () => {
   if (selArmy == null) return;
   orderMode = orderMode === 'air_recon' ? 'idle' : 'air_recon';
-  routeWaypoints = [];
-  render();
-};
-$('btnNavalBombard').onclick = () => {
-  if (selArmy == null) return;
-  orderMode = orderMode === 'naval_bombard' ? 'idle' : 'naval_bombard';
   routeWaypoints = [];
   render();
 };
@@ -7430,10 +7411,6 @@ function syncWarHud() {
   const curArmy = selArmy != null ? state.armies?.[selArmy] : null;
   const isOwnArmy = Boolean(curArmy && curArmy.owner === myId);
   const isMoving = Boolean(isOwnArmy && curArmy.movement?.path?.length);
-  const armyUnits = isOwnArmy ? (curArmy.units || []).map(uid => state.units[uid]).filter(Boolean) : [];
-  const armyLocProv = isOwnArmy ? state.provinces?.[curArmy.location] : null;
-  const canAir = Boolean(isOwnArmy && armyUnits.length > 0 && armyUnits.every(u => u.kind === 'Aircraft') && armyLocProv?.buildings?.Airbase?.hp > 0);
-  const canNaval = Boolean(isOwnArmy && armyUnits.some(u => u.kind === 'Navy') && armyLocProv?.is_sea);
 
   $('waMove')?.classList.toggle('active-mode', isOwnArmy && orderMode === 'move');
   if ($('waMove')) $('waMove').disabled = !isOwnArmy;
@@ -7443,8 +7420,6 @@ function syncWarHud() {
   if ($('waPause')) { $('waPause').disabled = !isMoving; $('waPause').classList.toggle('active-mode', Boolean(curArmy?.paused)); }
   if ($('waStop')) $('waStop').disabled = !isMoving;
   if ($('waRetreat')) { $('waRetreat').disabled = !isOwnArmy; $('waRetreat').classList.toggle('active-mode', orderMode === 'retreat'); }
-  if ($('waAirStrike')) { $('waAirStrike').style.display = canAir ? 'flex' : 'none'; $('waAirStrike').classList.toggle('active-mode', orderMode === 'air_strike'); }
-  if ($('waNaval')) { $('waNaval').style.display = canNaval ? 'flex' : 'none'; $('waNaval').classList.toggle('active-mode', orderMode === 'naval_bombard'); }
 
   // Badge de propostas diplomáticas pendentes
   const pendingProps = (state.alliance_proposals || []).filter(([, to]) => to === myId).length;
@@ -8885,8 +8860,6 @@ $('waFortify')?.addEventListener('click', () => $('btnFortify')?.click());
 $('waPause')?.addEventListener('click', () => $('btnPauseArmy')?.click());
 $('waStop')?.addEventListener('click', () => $('btnCancelMove')?.click());
 $('waRetreat')?.addEventListener('click', () => $('btnRetreat')?.click());
-$('waAirStrike')?.addEventListener('click', () => $('btnAirStrike')?.click());
-$('waNaval')?.addEventListener('click', () => $('btnNavalBombard')?.click());
 
 window.addEventListener('keydown', ev => {
   if (ev.key === 'Escape') {

@@ -40,3 +40,25 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - Foram adicionados testes para confirmar que tanques não conquistam províncias e que a chegada da infantaria efetiva a ocupação.
 - Todos os 93 testes passaram após a alteração.
+
+## 05/12/2026 — Seleção independente e comandos de ataque unificados
+
+### Seleção no mapa
+
+- Clicar em uma província seleciona somente a província e não envia ordens para a unidade anteriormente selecionada.
+- Clicar em uma unidade seleciona somente a unidade, sem selecionar simultaneamente a província onde ela está.
+- Uma unidade só recebe uma ordem de deslocamento depois que o jogador escolhe explicitamente **Mover**, **Atacar**, **Rota** ou **Recuar**.
+
+### Ataque unificado
+
+- Os botões redundantes **Ataque Aéreo** e **Bombardeio Naval** foram removidos.
+- O botão **Atacar** identifica automaticamente o tipo da força selecionada.
+- Aeronaves executam ataque aéreo ao usar **Atacar**.
+- Navios em uma zona marítima executam bombardeio naval ao atacar uma costa adjacente.
+- Forças terrestres continuam usando o ataque terrestre normal.
+- O reconhecimento aéreo permanece separado, pois é uma missão de observação e não um ataque.
+
+### Validação
+
+- A sintaxe JavaScript da interface foi validada após a remoção dos controles redundantes.
+- Todos os 93 testes do projeto continuaram passando.
