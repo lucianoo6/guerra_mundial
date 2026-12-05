@@ -149,3 +149,10 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - Foram adicionados testes para encontros terrestres com velocidades diferentes, emboscada com tropa pausada, redirecionamento durante a marcha e conquista de províncias intermediárias.
 - Todos os 99 testes do projeto passaram após as alterações.
+
+## 05/12/2026 — Painel de configuração das tropas
+
+- O painel administrativo passou a editar os atributos reais das sete classes de tropa: infantaria, mecanizada, tanque, artilharia, antiaérea, aeronave e marinha.
+- Podem ser configurados vida, ataque, defesa, velocidade, produção, visão, custos, manutenção, requisitos e bônus contra outras classes.
+- As alterações são salvas em `data/config.json`, que continua sendo a fonte de configuração do jogo.
+- O novo balanceamento é aplicado automaticamente às partidas criadas depois da alteração; partidas já em andamento preservam suas regras iniciais.

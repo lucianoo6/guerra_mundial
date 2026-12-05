@@ -765,7 +765,7 @@ pub struct MatchManager {
     world: Arc<World>,
     scenarios: BTreeMap<String, Arc<Scenario>>,
     default_scenario: String,
-    config: GameConfig,
+    config: std::sync::RwLock<GameConfig>,
     tick_duration: Duration,
     accounts: Option<Arc<AccountStore>>,
     metrics: Option<Arc<Metrics>>,
@@ -787,7 +787,7 @@ impl MatchManager {
             world: Arc::new(world),
             scenarios,
             default_scenario: "south_america".to_string(),
-            config,
+            config: std::sync::RwLock::new(config),
             tick_duration,
             accounts,
             metrics,
@@ -861,8 +861,9 @@ impl MatchManager {
             .get(sc_key)
             .ok_or_else(|| format!("Cenário desconhecido: '{sc_key}'"))?;
         let seed = u64::from_le_bytes(random_bytes::<8>());
-        let state = GameState::from_data_with_config(&self.world, scenario, self.config.clone())?
-            .with_seed(seed);
+        let config = self.config.read().unwrap().clone();
+        let state =
+            GameState::from_data_with_config(&self.world, scenario, config)?.with_seed(seed);
         let bot_players: BTreeSet<PlayerId> = if fill_bots {
             state.players.keys().copied().collect()
         } else {
@@ -908,6 +909,12 @@ impl MatchManager {
         }
         rooms.insert(match_id, Arc::clone(&room));
         Ok(room)
+    }
+
+    /// Atualiza o balanceamento usado apenas pelas próximas partidas criadas.
+    /// Partidas em andamento preservam a configuração com que foram iniciadas.
+    pub fn replace_config(&self, config: GameConfig) {
+        *self.config.write().unwrap() = config;
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<MatchRoom>> {
