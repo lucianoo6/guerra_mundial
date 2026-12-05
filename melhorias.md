@@ -130,6 +130,7 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 ### Encontro na estrada
 
 - Forças terrestres hostis em sentidos opostos da mesma estrada entram em combate quando suas posições se encontram, mesmo que tenham velocidades diferentes.
+- Uma força terrestre mais rápida também não pode ultrapassar um inimigo que esteja seguindo no mesmo sentido ou pausado na estrada.
 - Aeronaves continuam podendo sobrevoar forças terrestres sem iniciar combate automaticamente.
 
 ### Construções
@@ -147,4 +148,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 ### Validação
 
 - Foram adicionados testes para encontros terrestres com velocidades diferentes, emboscada com tropa pausada, redirecionamento durante a marcha e conquista de províncias intermediárias.
-- Todos os 98 testes do projeto passaram após as alterações.
+- Todos os 99 testes do projeto passaram após as alterações.

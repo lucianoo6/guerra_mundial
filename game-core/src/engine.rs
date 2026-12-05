@@ -548,11 +548,14 @@ fn movement(state: &mut GameState) {
             };
             let a_next = 1.0 - (a_step_left as f64 / a_total as f64);
             let b_next = 1.0 - (b_step_left as f64 / b_total as f64);
-            if a_from == b_to
-                && a_to == b_from
-                && !state.are_allied(a_owner, b_owner)
-                && a_next + b_next >= 1.0
-            {
+            let opposite_meeting = a_from == b_to && a_to == b_from && a_next + b_next >= 1.0;
+            let a_current = 1.0 - (a_left as f64 / a_total as f64);
+            let b_current = 1.0 - (b_left as f64 / b_total as f64);
+            let same_direction_meeting = a_from == b_from
+                && a_to == b_to
+                && ((a_current - b_current) * (a_next - b_next) <= 0.0)
+                && (a_current != b_current || a_next != b_next);
+            if !state.are_allied(a_owner, b_owner) && (opposite_meeting || same_direction_meeting) {
                 let battle_province = if a_id < b_id { a_to } else { b_to };
                 crossing_intercepts.insert(a_id, battle_province);
                 crossing_intercepts.insert(b_id, battle_province);
@@ -710,7 +713,11 @@ fn movement(state: &mut GameState) {
             let Some(mv) = army.movement.as_mut() else {
                 continue;
             };
-            if contested.contains(&army.location) && !mv.retreating && !on_air_mission {
+            if contested.contains(&army.location)
+                && !mv.retreating
+                && !on_air_mission
+                && !crossing_intercepts.contains_key(&aid)
+            {
                 continue;
             }
             if crossing_intercepts.contains_key(&aid) {
@@ -3660,6 +3667,42 @@ mod tests {
         assert_eq!(s.armies[&a1].location, s.armies[&a2].location);
         assert!(s.armies[&a1].movement.is_none());
         assert!(s.armies[&a2].movement.is_none());
+    }
+
+    #[test]
+    fn terrestre_mais_rapido_nao_ultrapassa_inimigo_na_mesma_estrada() {
+        let mut s = GameState::demo();
+        let rear = s.spawn_army_for_unit(Unit {
+            id: 907,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let front = s.spawn_army_for_unit(Unit {
+            id: 908,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let mut rear_move = Movement::new(VecDeque::from([2]), 4, false);
+        let mut front_move = Movement::new(VecDeque::from([2]), 8, false);
+        rear_move.ticks_left = 3; // 25%, avança para 50% neste tick.
+        front_move.ticks_left = 5; // 37,5%, fica pausado aguardando emboscada.
+        s.armies.get_mut(&rear).unwrap().movement = Some(rear_move);
+        s.armies.get_mut(&front).unwrap().movement = Some(front_move);
+        s.armies.get_mut(&front).unwrap().paused = true;
+
+        tick(&mut s);
+
+        assert_eq!(s.armies[&rear].location, s.armies[&front].location);
+        assert!(s.armies[&rear].movement.is_none());
+        assert!(s.armies[&front].movement.is_none());
     }
 
     #[test]
