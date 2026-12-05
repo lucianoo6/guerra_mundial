@@ -804,6 +804,38 @@
   .army-badge.shape-shield { border-radius: 3px 3px 11px 11px; }
   .army-badge.shape-hex { clip-path: polygon(14% 0%, 86% 0%, 100% 50%, 86% 100%, 14% 100%, 0% 50%); }
 
+  /* Sprite da tropa (zoom aproximado): PNG pré-gerado + máscara de equipe tingida pela facção */
+  .army-sprite {
+    display: none;
+    position: relative;
+    width: var(--sprite-px, 56px);
+    height: var(--sprite-px, 56px);
+  }
+  .army-sprite::before {
+    content: '';
+    position: absolute;
+    left: 16%;
+    right: 16%;
+    bottom: 12%;
+    height: 24%;
+    border-radius: 50%;
+    background: var(--fac-color, #2563eb);
+    border: 1.5px solid var(--fac-light, #60a5fa);
+    opacity: 0.6;
+  }
+  .army-sprite canvas {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+  }
+  .army-sprite.selected::before { border-color: var(--gold); opacity: 0.85; }
+  .army-sprite.selected canvas { filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 6px rgba(245, 158, 11, 0.8)); }
+  .army-sprite.combat::before { border-color: #f87171; opacity: 0.85; }
+  .army-marker.sprite-mode .army-badge { display: none; }
+  .army-marker.sprite-mode .army-sprite { display: block; }
+
   .army-badge.selected {
     outline: 2px solid var(--gold);
     outline-offset: 1px;
@@ -2304,7 +2336,7 @@
       <div class="up-stats">
         <div><small>ATK</small><b id="upAtk">0</b></div>
         <div><small>DEF</small><b id="upDef">0</b></div>
-        <div><small>KM/T</small><b id="upSpd">0</b></div>
+        <div><small>KM/H</small><b id="upSpd">0</b></div>
         <div><small>HP</small><b id="upHp">0</b></div>
       </div>
     </section>
@@ -3114,7 +3146,7 @@ const I18N = {
     splitPick: 'Marque as unidades a separar na aba Exército',
     upTitle: 'Unidade selecionada', upIntegrity: 'Integridade', upSupply: 'Suprimento', upUnits: '{n} unid.',
     upReady: 'Pronto', upMarching: 'Em marcha', upNoSupply: 'Sem suprimento', upFortified: 'Fortificado', upHostile: 'Hostil', upAllied: 'Aliado',
-    upArmyName: 'Exército #{id}', upAt: 'Em {p}', upTo: '{p} → {d} · ETA {e}t',
+    upArmyName: 'Exército #{id}', upAt: 'Em {p}', upTo: '{p} → {d} · {e}',
     tdKicker: 'Processador de Comando Estratégico', tdTitle: 'Registro de Operações', tdProgress: 'Progresso',
     tdBattles: 'Frentes ativas', tdMoving: 'Exércitos em marcha', tdSupply: 'Alertas de suprimento',
     tdSync: 'Sincronizado', tdUnread: '{n} não lidos', tdStatusSub: '{e} eventos registrados · {u} não lidos',
@@ -3144,7 +3176,7 @@ const I18N = {
     oobMoving: 'Em marcha', oobIdle: 'Parados', oobHint: 'Clique numa linha para selecionar e centralizar',
     oobComposition: 'Composição', oobLocation: 'Posição', oobStatus: 'Status', oobEmpty: 'Nenhum exército neste filtro',
     oobPaused: 'Pausado', oobAir: 'Missão aérea', oobBombard: 'Bombardeio', oobAttack: 'Ataque → {p}', oobIdleSt: 'Em posição',
-    oobEta: 'ETA {e}t → {p}',
+    oobEta: '{e} → {p}',
     pdTitle: 'Dossiê de província', pdMorale: 'Moral', pdTerrain: 'Terreno', pdIncome: 'Renda / ciclo', pdOccupation: 'Ocupação',
     pdOccTicks: '{n} ticks sob ocupação', pdNoBldg: 'Sem construções', pdBuild: 'Construir', pdMobilize: 'Mobilizar',
     pdCenter: 'Centralizar', pdSpy: 'Espionar', pdSabotage: 'Sabotar', pdMissile: 'Míssil', pdKeyProv: 'Província-chave',
@@ -3381,7 +3413,7 @@ const I18N = {
     splitPick: 'Tick the units to detach in the Army tab',
     upTitle: 'Selected unit', upIntegrity: 'Integrity', upSupply: 'Supply', upUnits: '{n} units',
     upReady: 'Ready', upMarching: 'Marching', upNoSupply: 'Unsupplied', upFortified: 'Fortified', upHostile: 'Hostile', upAllied: 'Allied',
-    upArmyName: 'Army #{id}', upAt: 'At {p}', upTo: '{p} → {d} · ETA {e}t',
+    upArmyName: 'Army #{id}', upAt: 'At {p}', upTo: '{p} → {d} · {e}',
     tdKicker: 'Strategic Command Processor', tdTitle: 'Operations Log', tdProgress: 'Progress',
     tdBattles: 'Active fronts', tdMoving: 'Armies marching', tdSupply: 'Supply alerts',
     tdSync: 'Synchronized', tdUnread: '{n} unread', tdStatusSub: '{e} events logged · {u} unread',
@@ -3411,7 +3443,7 @@ const I18N = {
     oobMoving: 'Marching', oobIdle: 'Idle', oobHint: 'Click a row to select and center',
     oobComposition: 'Composition', oobLocation: 'Position', oobStatus: 'Status', oobEmpty: 'No army in this filter',
     oobPaused: 'Paused', oobAir: 'Air mission', oobBombard: 'Bombardment', oobAttack: 'Attack → {p}', oobIdleSt: 'Holding',
-    oobEta: 'ETA {e}t → {p}',
+    oobEta: '{e} → {p}',
     pdTitle: 'Province dossier', pdMorale: 'Morale', pdTerrain: 'Terrain', pdIncome: 'Income / cycle', pdOccupation: 'Occupation',
     pdOccTicks: '{n} ticks under occupation', pdNoBldg: 'No buildings', pdBuild: 'Build', pdMobilize: 'Mobilize',
     pdCenter: 'Center', pdSpy: 'Spy', pdSabotage: 'Sabotage', pdMissile: 'Missile', pdKeyProv: 'Key province',
@@ -3790,7 +3822,7 @@ let matchToken = sessionStorage.getItem('gw_token') || '';
 let accountToken = localStorage.getItem('gw_acc_token') || '';
 let accountProfile = null;
 let selArmy = null, selProv = null, selCountryIso = null;
-let orderMode = 'move'; // 'move' | 'retreat' | 'attack' | 'route' | 'air_strike' | 'air_recon' | 'naval_bombard' | 'missile'
+let orderMode = 'idle'; // 'idle' | 'move' | 'retreat' | 'attack' | 'route' | 'air_strike' | 'air_recon' | 'naval_bombard' | 'missile'
 let missileFromProv = null;
 let routeWaypoints = [];
 let checkedUnits = new Set();
@@ -4010,8 +4042,19 @@ function addChat(m) {
   recordComms(m);
 }
 
-function openModal(id) { $(id).classList.add('open'); }
-function closeModal(id) { $(id).classList.remove('open'); }
+let modalTopZ = 1000;
+function openModal(id) {
+  const el = $(id);
+  if (!el) return;
+  modalTopZ += 1;
+  el.style.zIndex = String(modalTopZ);
+  el.classList.add('open');
+}
+function closeModal(id) {
+  const el = $(id);
+  if (!el) return;
+  el.classList.remove('open');
+}
 
 function computeEconomyRates() {
   const zero = {
@@ -4627,6 +4670,7 @@ async function init() {
     });
 
     map.on('zoom', updateUnitZoom);
+    loadTroopCatalog();
     map.on('move', renderLabels);
     map.on('move', updateMiniViewport);
     map.on('mousemove', e => {
@@ -4826,7 +4870,7 @@ async function joinSelectedMatch() {
     selProv = null;
     selArmy = null;
     selCountryIso = null;
-    orderMode = 'move';
+    orderMode = 'idle';
     missileFromProv = null;
     routeWaypoints = [];
     checkedUnits.clear();
@@ -4976,7 +5020,7 @@ function applyDelta(d) {
   if (d.units_removed) d.units_removed.forEach(uid => { delete state.units[uid]; checkedUnits.delete(uid); });
   if (d.units_upsert) d.units_upsert.forEach(u => { state.units[u.id] = u; });
   state.armies ||= {};
-  if (d.armies_removed) d.armies_removed.forEach(aid => { delete state.armies[aid]; if (selArmy === aid) { selArmy = null; orderMode = 'move'; routeWaypoints = []; } });
+  if (d.armies_removed) d.armies_removed.forEach(aid => { delete state.armies[aid]; if (selArmy === aid) { selArmy = null; orderMode = 'idle'; routeWaypoints = []; } });
   if (d.armies_upsert) d.armies_upsert.forEach(a => { state.armies[a.id] = a; });
   if (d.production !== undefined) state.production = d.production;
   if (d.constructions !== undefined) state.constructions = d.constructions;
@@ -5552,7 +5596,7 @@ function updateOrderPreview(targetId, pt) {
 
   const isMissile = orderMode === 'missile' && missileFromProv != null;
   const army = !isMissile && selArmy != null ? state.armies?.[selArmy] : null;
-  const activeFriendly = army && army.owner === me();
+  const activeFriendly = army && army.owner === me() && orderMode !== 'idle';
   if (!isMissile && !activeFriendly) {
     if (tip) tip.style.display = 'none';
     src.setData({ type: 'FeatureCollection', features: [] });
@@ -5881,6 +5925,298 @@ function ensureMoveAnimation() {
   moveRafId = requestAnimationFrame(step);
 }
 
+// ===== Sprites de tropas no mapa =====
+// PNGs pré-gerados (troops/), servidos por /troops/:id/:direção (?size=128, ?mask=1).
+// A máscara de equipe é tingida com a cor da facção no cliente e o resultado fica em cache.
+const SPRITE_MIN_ZOOM = 4.2;
+const SPRITE_MIN_PX = 48;
+const SPRITE_MAX_PX = 96;
+const SPRITE_PX_PER_ZOOM = 12;
+const SPRITE_HIRES_DEVICE_PX = 140;
+const SPRITE_DIRECTIONS = ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'];
+const SPRITE_DEFAULT_DIR = 'sudeste';
+const SPRITE_SAFE_TRANSFORMS = new Set(['scaleX(-1)']);
+const TEAM_TINT_STRENGTH = 0.85;
+const UNIT_KIND_CATEGORY = { Tank: 'tank', Mechanized: 'mechanized', Artillery: 'artillery', Infantry: 'infantry', Aircraft: 'aircraft', Navy: 'navy' };
+let troopByCategory = null; // categoria -> manifesto (prefere os procedurais, que têm máscara)
+const spriteCache = new Map(); // chave -> { status: 'loading' | 'ready' | 'error', canvas }
+let spriteRenderQueued = false;
+
+async function loadTroopCatalog() {
+  try {
+    const r = await fetch('/api/troops');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const list = await r.json();
+    const byCat = {};
+    for (const troop of Array.isArray(list) ? list : []) {
+      if (!troop || typeof troop.id !== 'string' || typeof troop.category !== 'string') continue;
+      const cur = byCat[troop.category];
+      const isProc = troop.id.startsWith('proc-');
+      if (!cur || (isProc && !cur.id.startsWith('proc-'))) byCat[troop.category] = troop;
+    }
+    troopByCategory = byCat;
+  } catch (err) {
+    console.warn('Catálogo de tropas indisponível; mantendo símbolos SVG.', err);
+    troopByCategory = {};
+  }
+  scheduleArmyRender();
+}
+
+function scheduleArmyRender() {
+  if (spriteRenderQueued) return;
+  spriteRenderQueued = true;
+  requestAnimationFrame(() => {
+    spriteRenderQueued = false;
+    if (state && mapReady) {
+      renderArmies();
+      renderProps();
+    }
+  });
+}
+
+// Direção de tela (8 setores, norte = para cima) do trecho atual do movimento.
+function armyScreenDirection(army) {
+  const mv = army.movement;
+  if (!map || !mv || !mv.path || !mv.path.length) return null;
+  const from = centroids[army.location];
+  const to = centroids[mv.path[0]];
+  if (!from || !to) return null;
+  let toLon = to[0];
+  if (toLon - from[0] > 180) toLon -= 360;
+  else if (from[0] - toLon > 180) toLon += 360;
+  const a = map.project(from);
+  const b = map.project([toLon, to[1]]);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (Math.hypot(dx, dy) < 0.5) return null;
+  const deg = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+  return SPRITE_DIRECTIONS[Math.round(deg / 45) % 8];
+}
+
+function loadSpriteImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`falha ao carregar ${url}`));
+    img.src = url;
+  });
+}
+
+function hexToRgb(hex) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [128, 128, 128];
+}
+
+// Recolore os pixels marcados na máscara preservando o sombreamento do sprite.
+function tintSpriteWithMask(base, mask, color) {
+  const w = base.naturalWidth;
+  const h = base.naturalHeight;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(base, 0, 0);
+  if (!mask) return canvas;
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = w;
+  maskCanvas.height = h;
+  const mctx = maskCanvas.getContext('2d', { willReadFrequently: true });
+  mctx.drawImage(mask, 0, 0, w, h);
+  const m = mctx.getImageData(0, 0, w, h).data;
+  const img = ctx.getImageData(0, 0, w, h);
+  const px = img.data;
+  const [cr, cg, cb] = hexToRgb(color);
+  for (let i = 0; i < px.length; i += 4) {
+    const k = (m[i] / 255) * TEAM_TINT_STRENGTH;
+    if (k <= 0) continue;
+    const lum = (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
+    const shade = Math.min(1.6, 0.35 + lum * 2.2);
+    px[i] += (cr * shade - px[i]) * k;
+    px[i + 1] += (cg * shade - px[i + 1]) * k;
+    px[i + 2] += (cb * shade - px[i + 2]) * k;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+// Carrega imagem + máscara, tinge com `color` (ou sem tinta se color/máscara faltar) e guarda em cache.
+function requestTintedImage(key, baseUrl, maskUrl, color, label) {
+  const hit = spriteCache.get(key);
+  if (hit) return hit;
+  const entry = { status: 'loading', canvas: null };
+  spriteCache.set(key, entry);
+  const maskLoad = color && maskUrl ? loadSpriteImage(maskUrl).catch(() => null) : Promise.resolve(null);
+  Promise.all([loadSpriteImage(baseUrl), maskLoad])
+    .then(([img, mask]) => {
+      entry.canvas = tintSpriteWithMask(img, mask, color);
+      entry.status = 'ready';
+    })
+    .catch(err => {
+      entry.status = 'error';
+      console.warn('Sprite indisponível:', label, err);
+    })
+    .finally(scheduleArmyRender);
+  return entry;
+}
+
+function variantUrls(base, small) {
+  const sizeQ = small ? 'size=128' : '';
+  return {
+    baseUrl: sizeQ ? `${base}?${sizeQ}` : base,
+    maskUrl: `${base}?mask=1${sizeQ ? '&' + sizeQ : ''}`,
+  };
+}
+
+function requestTintedSprite(troop, dir, small, color) {
+  const key = `${troop.id}|${dir}|${small ? 128 : 256}|${color}`;
+  const { baseUrl, maskUrl } = variantUrls(`/troops/${encodeURIComponent(troop.id)}/${dir}`, small);
+  return { key, entry: requestTintedImage(key, baseUrl, maskUrl, color, `${troop.id}/${dir}`) };
+}
+
+function spriteDisplayPx() {
+  const z = map ? map.getZoom() : SPRITE_MIN_ZOOM;
+  return Math.max(SPRITE_MIN_PX, Math.min(SPRITE_MAX_PX, SPRITE_MIN_PX + (z - SPRITE_MIN_ZOOM) * SPRITE_PX_PER_ZOOM));
+}
+
+// Devolve o sprite pronto para o exército (ou null para manter o símbolo SVG).
+function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
+  if (!troopByCategory) return null;
+  const troop = troopByCategory[UNIT_KIND_CATEGORY[kind]];
+  if (!troop) return null;
+  m.spriteDir = armyScreenDirection(army) || m.spriteDir || SPRITE_DEFAULT_DIR;
+  const dir = m.spriteDir;
+  const small = displayPx * scale * (window.devicePixelRatio || 1) <= SPRITE_HIRES_DEVICE_PX;
+  const { key, entry } = requestTintedSprite(troop, dir, small, fac.color);
+  if (entry.status !== 'ready') {
+    // Enquanto carrega, reaproveita o último sprite desenhado neste marcador.
+    return m.spriteKey ? { key: m.spriteKey, canvas: null, transform: m.spriteTransform } : null;
+  }
+  const raw = troop.transforms ? troop.transforms[dir] : '';
+  const transform = SPRITE_SAFE_TRANSFORMS.has(raw) ? raw : '';
+  return { key, canvas: entry.canvas, transform };
+}
+
+function applyArmySprite(m, sprite) {
+  if (sprite.canvas && m.spriteKey !== sprite.key) {
+    m.spriteCanvas.width = sprite.canvas.width;
+    m.spriteCanvas.height = sprite.canvas.height;
+    const ctx = m.spriteCanvas.getContext('2d');
+    ctx.clearRect(0, 0, sprite.canvas.width, sprite.canvas.height);
+    ctx.drawImage(sprite.canvas, 0, 0);
+    m.spriteKey = sprite.key;
+    m.spriteTransform = sprite.transform;
+  }
+  m.spriteCanvas.style.transform = m.spriteTransform || '';
+}
+
+// ===== Construções (props) no mapa =====
+// Camada de símbolos do MapLibre: desenhada junto com o mapa (sem atraso nem degraus no zoom),
+// com escala contínua por zoom e cada construção tingida pela cor do dono da província.
+const PROP_MIN_ZOOM = 4.6;
+const PROP_FADE_ZOOM = 4.9;
+const PROP_MAX_ZOOM_REF = 8;
+const PROP_MIN_PX = 30;
+const PROP_MAX_PX = 64;
+const PROP_IMAGE_PX = 128; // tamanho lógico das imagens (256 px com pixelRatio 2)
+const PROP_SPACING = 0.72; // fração do tamanho entre construções vizinhas
+const PROP_LIFT = 1.05; // sobe a fileira acima do exército parado no centróide
+const PROP_DESTROYED_ALPHA = 0.45;
+const PROP_SOURCE = 'province-props';
+const BUILDING_PROP = {
+  Barracks: 'barracks', Factory: 'factory', Airbase: 'airbase', Port: 'port',
+  SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar',
+};
+const BUILDING_PROP_ORDER = ['Fortification', 'Barracks', 'Factory', 'SupplyDepot', 'Airbase', 'Port', 'RadarStation'];
+
+function requestPropSprite(name, color) {
+  const key = `prop:${name}|256|${color || 'none'}`;
+  const { baseUrl, maskUrl } = variantUrls(`/assets/props/${name}`, false);
+  return requestTintedImage(key, baseUrl, maskUrl, color, `prop/${name}`);
+}
+
+// Registra no mapa a imagem tingida (e a versão cinza de destruída); devolve o id ou null se ainda carrega.
+function ensurePropImage(name, color, destroyed) {
+  const entry = requestPropSprite(name, color);
+  if (entry.status !== 'ready') return null;
+  const id = `prop-${name}-${(color || 'none').replace('#', '')}${destroyed ? '-x' : ''}`;
+  if (map.hasImage(id)) return id;
+  const src = entry.canvas;
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (destroyed) ctx.filter = 'grayscale(1)';
+  ctx.drawImage(src, 0, 0);
+  map.addImage(id, ctx.getImageData(0, 0, c.width, c.height), { pixelRatio: src.width / PROP_IMAGE_PX });
+  return id;
+}
+
+function ensurePropLayer() {
+  if (map.getSource(PROP_SOURCE)) return;
+  map.addSource(PROP_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({
+    id: PROP_SOURCE,
+    type: 'symbol',
+    source: PROP_SOURCE,
+    minzoom: PROP_MIN_ZOOM,
+    layout: {
+      'icon-image': ['get', 'icon'],
+      'icon-size': ['interpolate', ['linear'], ['zoom'],
+        PROP_MIN_ZOOM, PROP_MIN_PX / PROP_IMAGE_PX,
+        PROP_MAX_ZOOM_REF, PROP_MAX_PX / PROP_IMAGE_PX],
+      'icon-offset': ['get', 'offset'],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'symbol-sort-key': ['get', 'order'],
+    },
+    paint: {
+      'icon-opacity': ['interpolate', ['linear'], ['zoom'],
+        PROP_MIN_ZOOM, 0,
+        PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, 1]],
+    },
+  });
+}
+
+function provinceProps(p) {
+  if (!p || p.is_sea || !p.buildings) return [];
+  return BUILDING_PROP_ORDER.filter(k => p.buildings[k] && BUILDING_PROP[k]).map(k => p.buildings[k]);
+}
+
+function propFeatures() {
+  const features = [];
+  for (const pid in state.provinces) {
+    const p = state.provinces[pid];
+    const list = provinceProps(p);
+    const c = centroids[pid];
+    if (!list.length || !c) continue;
+    const color = p.owner != null ? factionOf(p.owner)?.color : null;
+    list.forEach((b, i) => {
+      const destroyed = !(b.hp > 0);
+      const icon = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed);
+      if (!icon) return;
+      // Deslocamento em pixels da imagem (o MapLibre multiplica por icon-size).
+      const dx = (i - (list.length - 1) / 2) * PROP_IMAGE_PX * PROP_SPACING;
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: c },
+        properties: { icon, destroyed, offset: [dx, -PROP_IMAGE_PX * PROP_LIFT], order: i },
+      });
+    });
+  }
+  return features;
+}
+
+let lastPropSig = '';
+function renderProps() {
+  if (!map || !mapReady || !state || !state.provinces) return;
+  ensurePropLayer();
+  const features = propFeatures();
+  const sig = features.map(f => f.properties.icon + f.geometry.coordinates.join(',')).join('|');
+  if (sig === lastPropSig) return;
+  lastPropSig = sig;
+  map.getSource(PROP_SOURCE).setData({ type: 'FeatureCollection', features });
+}
+
 function renderArmies() {
   const armies = Object.values(state.armies || {}).sort((a, b) => a.id - b.id);
   const now = performance.now();
@@ -5900,21 +6236,92 @@ function renderArmies() {
     }
   }
 
-  // Exércitos parados na mesma província ficam lado a lado para serem clicáveis individualmente
-  const stationaryByProv = {};
+  // Agrupa visualmente exércitos do MESMO dono na mesma província (parados) ou no mesmo trecho/comboio (em movimento),
+  // evitando dezenas de marcadores duplicados ou filas gigantes cruzando o mapa.
+  const posById = new Map();
+  const groupBuckets = new Map(); // groupKey -> { key, slotKey, moving, owner, armies: [] }
   for (const a of armies) {
+    const units = (a.units || []).map(uid => state.units[uid]).filter(Boolean);
+    if (!units.length) continue;
+    const pos = getArmyPosition(a, now);
+    if (!pos) continue;
+    posById.set(a.id, pos);
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
-    if (!moving) (stationaryByProv[a.location] ||= []).push(a);
+    let slotKey, groupKey;
+    if (!moving) {
+      slotKey = `S:${a.location}`;
+      groupKey = `${slotKey}|O:${a.owner}`;
+    } else {
+      const to = a.movement.path[0];
+      const frac = 1 - (a.movement.ticks_left || 0) / Math.max(1, a.movement.ticks_total || 1);
+      const bucket = Math.round(frac * 6);
+      slotKey = `M:${a.location}->${to}:${bucket}`;
+      groupKey = `${slotKey}|O:${a.owner}`;
+    }
+    let g = groupBuckets.get(groupKey);
+    if (!g) {
+      g = { key: groupKey, slotKey, moving, owner: a.owner, armies: [] };
+      groupBuckets.set(groupKey, g);
+    }
+    g.armies.push(a);
+  }
+
+  // Agrupa os grupos por slot para separar facções diferentes lado a lado (máximo compacto, sem vazar da província)
+  const groupsBySlot = new Map();
+  for (const g of groupBuckets.values()) {
+    let arr = groupsBySlot.get(g.slotKey);
+    if (!arr) { arr = []; groupsBySlot.set(g.slotKey, arr); }
+    arr.push(g);
   }
 
   const seen = new Set();
   const scale = getUnitScale();
-  const sideStep = Math.round(36 * scale);
+  const spriteZoom = Boolean(map && map.getZoom() >= SPRITE_MIN_ZOOM);
+  const spritePx = spriteDisplayPx();
+  const sideStep = Math.round((spriteZoom ? spritePx * 0.78 : 36) * scale);
+  const offsetById = new Map();
+  const displayEntries = [];
 
-  for (const army of armies) {
-    const units = (army.units || []).map(uid => state.units[uid]).filter(Boolean);
+  for (const slotGroups of groupsBySlot.values()) {
+    const n = slotGroups.length;
+    slotGroups.forEach((g, idx) => {
+      // Escolhe o representante (exército selecionado se estiver no grupo, senão o primeiro)
+      const rep = g.armies.find(x => x.id === selArmy) || g.armies[0];
+      let ox = 0, oy = 0;
+      if (n > 1) {
+        const clampedStep = Math.min(sideStep, 44);
+        const lane = idx - (n - 1) / 2;
+        if (!g.moving) {
+          ox = Math.round(lane * clampedStep);
+        } else {
+          const cFrom = centroids[rep.location];
+          const cTo = centroids[rep.movement.path[0]];
+          let nx = 1, ny = 0;
+          if (map && cFrom && cTo) {
+            const pA = map.project(cFrom);
+            const pB = map.project(cTo);
+            const len = Math.hypot(pB.x - pA.x, pB.y - pA.y);
+            if (len > 1) { nx = -(pB.y - pA.y) / len; ny = (pB.x - pA.x) / len; }
+          }
+          ox = Math.round(nx * lane * clampedStep);
+          oy = Math.round(ny * lane * clampedStep);
+        }
+      }
+      offsetById.set(rep.id, [ox, oy]);
+      displayEntries.push({ rep, groupArmies: g.armies });
+    });
+  }
+
+  for (const { rep: army, groupArmies } of displayEntries) {
+    const units = [];
+    for (const ga of groupArmies) {
+      for (const uid of (ga.units || [])) {
+        const u = state.units[uid];
+        if (u) units.push(u);
+      }
+    }
     if (!units.length) continue;
-    const pos = getArmyPosition(army, now);
+    const pos = posById.get(army.id);
     if (!pos) continue;
 
     seen.add(army.id);
@@ -5923,8 +6330,8 @@ function renderArmies() {
     const moving = Boolean(army.movement && army.movement.path && army.movement.path.length);
     const retreating = Boolean(moving && army.movement.retreating);
     const inCombat = combatProvs.has(army.location) && !moving;
-    const unsupplied = !army.supplied;
-    const isSel = army.id === selArmy;
+    const unsupplied = groupArmies.some(ga => !ga.supplied);
+    const isSel = groupArmies.some(ga => ga.id === selArmy);
 
     let hpSum = 0, hpMaxSum = 0;
     for (const u of units) {
@@ -5949,7 +6356,12 @@ function renderArmies() {
       const stateEl = document.createElement('span');
       stateEl.className = 'army-state';
       badge.appendChild(symSpan);
+      const spriteEl = document.createElement('div');
+      spriteEl.className = 'army-sprite';
+      const spriteCanvas = document.createElement('canvas');
+      spriteEl.appendChild(spriteCanvas);
       badgeWrap.appendChild(badge);
+      badgeWrap.appendChild(spriteEl);
       badgeWrap.appendChild(countEl);
       badgeWrap.appendChild(stateEl);
       const hpBar = document.createElement('div');
@@ -5974,6 +6386,7 @@ function renderArmies() {
       });
       m = {
         wrap, badge, symSpan, countEl, stateEl, flagEl, hpFill, etaEl, lastKind: null, lastOwner: null,
+        spriteEl, spriteCanvas, spriteKey: null, spriteTransform: '', spriteDir: null,
         marker: new maplibregl.Marker({ element: wrap, anchor: 'center' }).setLngLat(pos).addTo(map),
       };
       armyMarkers.set(army.id, m);
@@ -5990,18 +6403,23 @@ function renderArmies() {
       m.lastOwner = army.owner;
     }
 
-    let offset = [0, 0];
-    if (!moving) {
-      const list = stationaryByProv[army.location] || [army];
-      const idx = list.findIndex(x => x.id === army.id);
-      offset = [(idx - (list.length - 1) / 2) * sideStep, 0];
-    }
+    const offset = offsetById.get(army.id) || [0, 0];
     m.marker.setLngLat(pos).setOffset(offset);
     m.badge.className = `army-badge ${fac.shape}` +
       (isSel ? ' selected' : '') +
       (inCombat ? ' combat' : '');
     m.badge.style.background = fac.color;
     m.badge.style.borderColor = isSel ? '#f59e0b' : fac.light;
+
+    const sprite = spriteZoom ? resolveArmySprite(army, primary.kind, fac, m, scale, spritePx) : null;
+    m.wrap.classList.toggle('sprite-mode', Boolean(sprite));
+    if (sprite) {
+      applyArmySprite(m, sprite);
+      m.spriteEl.className = 'army-sprite' + (isSel ? ' selected' : '') + (inCombat ? ' combat' : '');
+      m.spriteEl.style.setProperty('--sprite-px', spritePx.toFixed(2) + 'px');
+      m.spriteEl.style.setProperty('--fac-color', fac.color);
+      m.spriteEl.style.setProperty('--fac-light', fac.light);
+    }
 
     if (units.length > 1) {
       m.countEl.style.display = 'flex';
@@ -6053,7 +6471,7 @@ function renderArmies() {
     const etaTicks = moving ? estimateArmyEtaTicks(army) : 0;
     if (moving) {
       m.etaEl.style.display = 'block';
-      m.etaEl.textContent = army.paused ? `${t('paused').toUpperCase()} (${etaTicks}t)` : `${etaTicks}t · ${formatEta(etaTicks)}`;
+      m.etaEl.textContent = army.paused ? `${t('paused').toUpperCase()} (${formatEta(etaTicks)})` : formatEta(etaTicks);
     } else {
       m.etaEl.style.display = 'none';
     }
@@ -6063,8 +6481,9 @@ function renderArmies() {
     m.hpFill.style.background = pct > 55 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444';
     const ownerName = state.players[army.owner]?.name || `J${army.owner}`;
     const destName = moving ? (state.provinces[army.movement.path[army.movement.path.length - 1]]?.name || '') : '';
-    m.wrap.title = `${t('armyWord')} #${army.id} (${ownerName}) · ${units.length} ${t('unitsShort')} (${unitLabel(primary.kind)}) · HP ${pct}%` +
-      (moving ? ` · → ${destName} (ETA ${etaTicks}t / ${formatEta(etaTicks)})` : '') +
+    const convoyTxt = groupArmies.length > 1 ? ` · ${groupArmies.length} exércitos` : '';
+    m.wrap.title = `${t('armyWord')} #${army.id} (${ownerName}) · ${units.length} ${t('unitsShort')}${convoyTxt} (${unitLabel(primary.kind)}) · HP ${pct}%` +
+      (moving ? ` · → ${destName} (${formatEta(etaTicks)})` : '') +
       (inCombat ? ` · ${t('inCombat')}` : '') +
       (unsupplied ? ` · ${t('noSupplyCap')}` : '');
   }
@@ -6098,7 +6517,7 @@ function onArmyClick(armyId) {
   selArmy = army.id;
   selProv = army.location;
   selCountryIso = provMeta[army.location]?.country || null;
-  orderMode = 'move';
+  orderMode = 'idle';
   routeWaypoints = [];
   checkedUnits.clear();
   if (!isMobileViewport()) setActiveTab('army', false);
@@ -6287,7 +6706,7 @@ function renderRoster() {
     let statusTxt = `${units.length} ${t('unitsShort')}`;
     if (moving) {
       const verb = army.paused ? `${t('paused')} → ` : army.movement.retreating ? `${t('retreating')} → ` : army.attack_target != null ? `${t('assault')} → ` : '→ ';
-      statusTxt = `${verb}${destName} (${etaTicks}t · ${formatEta(etaTicks)})`;
+      statusTxt = `${verb}${destName} (${formatEta(etaTicks)})`;
     } else if (army.stance === 'Fortified') {
       statusTxt = `${t('fortified')} · ${units.length} ${t('unitsShort')}`;
     }
@@ -6298,7 +6717,7 @@ function renderRoster() {
         selArmy = army.id;
         selProv = army.location;
         selCountryIso = provMeta[army.location]?.country || null;
-        orderMode = 'move';
+        orderMode = 'idle';
         routeWaypoints = [];
         render();
       }
@@ -6381,7 +6800,7 @@ function render() {
 
   if (selArmy != null && !state.armies?.[selArmy]) {
     selArmy = null;
-    orderMode = 'move';
+    orderMode = 'idle';
     routeWaypoints = [];
   }
 
@@ -6471,6 +6890,7 @@ function render() {
       clearOrderPreview();
     }
     renderArmies();
+    renderProps();
   }
 
   let provSummary = t('selProvHint');
@@ -6506,7 +6926,7 @@ function render() {
       const eta = estimateArmyEtaTicks(a);
       const dest = state.provinces[a.movement.path[a.movement.path.length - 1]]?.name || '?';
       const tag = a.paused ? t('paused') : a.attack_target != null ? t('assault') : t('marching');
-      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${sup} · ${tag} ${t('toWord')} ${dest} — ETA ${eta}t (${formatEta(eta)})`);
+      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${sup} · ${tag} ${t('toWord')} ${dest} — ${formatEta(eta)}`);
     } else if (a.stance === 'Fortified') {
       parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${sup} · ${t('fortified')} (+${state.config?.fortify_defense_bonus ?? 3} ${t('defShort')})`);
     } else {
@@ -6557,12 +6977,13 @@ function render() {
 function onProvince(id) {
   if (orderMode === 'missile' && missileFromProv != null) {
     send({ type: 'LaunchTacticalMissile', from_province: missileFromProv, target_province: id });
-    orderMode = 'move';
+    orderMode = 'idle';
     missileFromProv = null;
+    clearOrderPreview();
     render();
     return;
   }
-  if (selArmy != null && state?.armies?.[selArmy]) {
+  if (selArmy != null && orderMode !== 'idle' && state?.armies?.[selArmy]) {
     const cur = state.armies[selArmy];
     if (orderMode === 'route') {
       if (routeWaypoints[routeWaypoints.length - 1] !== id) {
@@ -6578,26 +6999,28 @@ function onProvince(id) {
         target: id,
         mission: orderMode === 'air_strike' ? 'Strike' : 'Recon',
       });
-      orderMode = 'move';
+      orderMode = 'idle';
+      clearOrderPreview();
       render();
       return;
     }
     if (orderMode === 'naval_bombard') {
       send({ type: 'NavalBombard', army: selArmy, target: id });
-      orderMode = 'move';
+      orderMode = 'idle';
+      clearOrderPreview();
       render();
       return;
     }
     if (id !== cur.location) {
       if (orderMode === 'retreat') {
         send({ type: 'RetreatArmy', army: selArmy, to: id });
-        orderMode = 'move';
       } else if (orderMode === 'attack') {
         send({ type: 'AttackProvince', army: selArmy, target: id });
-        orderMode = 'move';
-      } else {
+      } else if (orderMode === 'move') {
         send({ type: 'MoveArmy', army: selArmy, to: id });
       }
+      orderMode = 'idle';
+      clearOrderPreview();
       selProv = cur.location;
       selCountryIso = provMeta[cur.location]?.country || null;
       render();
@@ -6663,7 +7086,7 @@ $('obStepMove').onclick = () => {
     selArmy = ownArmy.id;
     selProv = ownArmy.location;
     selCountryIso = provMeta[ownArmy.location]?.country || null;
-    orderMode = 'move';
+    orderMode = 'idle';
     if (mapReady && centroids[ownArmy.location]) map.easeTo({ center: centroids[ownArmy.location], zoom: Math.max(map.getZoom(), 3.4), duration: 400 });
   }
   setActiveTab('army', true);
@@ -6849,27 +7272,29 @@ $('btnSplitArmy').onclick = () => {
 
 $('btnRouteMode').onclick = () => {
   if (selArmy == null) return;
-  if (orderMode === 'route') { orderMode = 'move'; routeWaypoints = []; }
+  if (orderMode === 'route') { orderMode = 'idle'; routeWaypoints = []; }
   else { orderMode = 'route'; routeWaypoints = []; }
   render();
 };
 $('btnSendRoute').onclick = () => {
   if (selArmy == null || !routeWaypoints.length) return;
   send({ type: 'MoveArmyRoute', army: selArmy, waypoints: routeWaypoints.slice() });
-  orderMode = 'move';
+  orderMode = 'idle';
   routeWaypoints = [];
+  clearOrderPreview();
   render();
 };
 $('btnAttackMode').onclick = () => {
   if (selArmy == null) return;
-  orderMode = orderMode === 'attack' ? 'move' : 'attack';
+  orderMode = orderMode === 'attack' ? 'idle' : 'attack';
   routeWaypoints = [];
   render();
 };
 $('btnFortify').onclick = () => {
   if (selArmy == null) return;
-  orderMode = 'move';
+  orderMode = 'idle';
   routeWaypoints = [];
+  clearOrderPreview();
   send({ type: 'FortifyArmy', army: selArmy });
 };
 $('btnPauseArmy').onclick = () => {
@@ -6879,31 +7304,32 @@ $('btnPauseArmy').onclick = () => {
 };
 $('btnCancelMove').onclick = () => {
   if (selArmy == null) return;
-  orderMode = 'move';
+  orderMode = 'idle';
   routeWaypoints = [];
+  clearOrderPreview();
   send({ type: 'CancelArmyMove', army: selArmy });
 };
 $('btnRetreat').onclick = () => {
   if (selArmy == null) return;
-  orderMode = orderMode === 'retreat' ? 'move' : 'retreat';
+  orderMode = orderMode === 'retreat' ? 'idle' : 'retreat';
   routeWaypoints = [];
   render();
 };
 $('btnAirStrike').onclick = () => {
   if (selArmy == null) return;
-  orderMode = orderMode === 'air_strike' ? 'move' : 'air_strike';
+  orderMode = orderMode === 'air_strike' ? 'idle' : 'air_strike';
   routeWaypoints = [];
   render();
 };
 $('btnAirRecon').onclick = () => {
   if (selArmy == null) return;
-  orderMode = orderMode === 'air_recon' ? 'move' : 'air_recon';
+  orderMode = orderMode === 'air_recon' ? 'idle' : 'air_recon';
   routeWaypoints = [];
   render();
 };
 $('btnNavalBombard').onclick = () => {
   if (selArmy == null) return;
-  orderMode = orderMode === 'naval_bombard' ? 'move' : 'naval_bombard';
+  orderMode = orderMode === 'naval_bombard' ? 'idle' : 'naval_bombard';
   routeWaypoints = [];
   render();
 };
@@ -6917,8 +7343,9 @@ $('btnSpySabotage').onclick = () => {
 };
 $('btnMissileMode').onclick = () => {
   if (orderMode === 'missile') {
-    orderMode = 'move';
+    orderMode = 'idle';
     missileFromProv = null;
+    clearOrderPreview();
   } else if (selProv != null) {
     selArmy = null;
     orderMode = 'missile';
@@ -6930,7 +7357,7 @@ $('btnClearSel').onclick = () => {
   selArmy = null;
   selProv = null;
   selCountryIso = null;
-  orderMode = 'move';
+  orderMode = 'idle';
   missileFromProv = null;
   routeWaypoints = [];
   checkedUnits.clear();
@@ -7153,7 +7580,7 @@ function renderUnitPanel(army) {
   const here = state.provinces?.[army.location]?.name || `#${army.location}`;
   if (moving) {
     const dest = state.provinces?.[army.movement.path[army.movement.path.length - 1]]?.name || '?';
-    $('upLoc').textContent = t('upTo', { p: here, d: dest, e: estimateArmyEtaTicks(army) });
+    $('upLoc').textContent = t('upTo', { p: here, d: dest, e: formatEta(estimateArmyEtaTicks(army)) });
   } else {
     $('upLoc').textContent = t('upAt', { p: here });
   }
@@ -7378,7 +7805,7 @@ function oobArmyStatus(a) {
   if (a.bombard_target != null) return { txt: t('oobBombard'), sub: pname(a.bombard_target), cls: 'blue', moving: false };
   if (moving) {
     const dest = pname(a.movement.path[a.movement.path.length - 1]);
-    const sub = t('oobEta', { e: estimateArmyEtaTicks(a), p: dest });
+    const sub = t('oobEta', { e: formatEta(estimateArmyEtaTicks(a)), p: dest });
     if (a.paused) return { txt: t('oobPaused'), sub, cls: 'warn', moving };
     if (a.attack_target != null) return { txt: t('oobAttack', { p: pname(a.attack_target) }), sub, cls: 'bad', moving };
     return { txt: t('upMarching'), sub, cls: 'blue', moving };
@@ -8444,7 +8871,14 @@ $('speedCtl')?.addEventListener('click', ev => {
   $(mid)?.addEventListener('mousedown', ev => { if (ev.target === $(mid)) closeModal(mid); });
 });
 // Bindings da barra inferior de ações
-$('waMove')?.addEventListener('click', () => { if (selArmy != null) { orderMode = 'move'; routeWaypoints = []; showShortcutFeedback(t('actMove')); render(); } });
+$('waMove')?.addEventListener('click', () => {
+  if (selArmy == null) return;
+  orderMode = orderMode === 'move' ? 'idle' : 'move';
+  routeWaypoints = [];
+  if (orderMode === 'move') showShortcutFeedback(t('actMove'));
+  else clearOrderPreview();
+  render();
+});
 $('waAttack')?.addEventListener('click', () => $('btnAttackMode')?.click());
 $('waRoute')?.addEventListener('click', () => $('btnRouteMode')?.click());
 $('waFortify')?.addEventListener('click', () => $('btnFortify')?.click());
@@ -8467,7 +8901,7 @@ window.addEventListener('keydown', ev => {
     }
     if (selArmy != null || orderMode !== 'move' || missileFromProv != null) {
       selArmy = null;
-      orderMode = 'move';
+      orderMode = 'idle';
       missileFromProv = null;
       routeWaypoints = [];
       render();
@@ -8482,7 +8916,7 @@ window.addEventListener('keydown', ev => {
   if (selArmy == null || !state?.armies?.[selArmy] || state.armies[selArmy].owner !== me()) return;
 
   const k = ev.key.toLowerCase();
-  if (k === 'm') { orderMode = 'move'; routeWaypoints = []; showShortcutFeedback(`${t('actMove')} [M]`); render(); }
+  if (k === 'm') { orderMode = orderMode === 'move' ? 'idle' : 'move'; routeWaypoints = []; if (orderMode === 'move') showShortcutFeedback(`${t('actMove')} [M]`); else clearOrderPreview(); render(); }
   else if (k === 'a') { $('btnAttackMode')?.click(); showShortcutFeedback(`${t('btnAttack')} [A]`); }
   else if (k === 'r') { $('btnRouteMode')?.click(); showShortcutFeedback(`${t('btnRoute')} [R]`); }
   else if (k === 'h') { $('btnFortify')?.click(); showShortcutFeedback(`${t('btnFortify')} [H]`); }

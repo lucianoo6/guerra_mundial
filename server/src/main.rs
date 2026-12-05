@@ -3,6 +3,7 @@ mod crypto;
 mod matches;
 mod metrics;
 mod migrations;
+mod props;
 mod ratelimit;
 mod storage;
 mod troops;
@@ -31,7 +32,7 @@ use std::{
 };
 use storage::{FileStorage, PostgresStorage, Storage};
 use tokio::sync::{broadcast, watch};
-use troops::{CreateTroop, TroopStore, UpdateTroop};
+use troops::{CreateTroop, ImageVariant, TroopStore, UpdateTroop};
 
 const MAX_WS_PAYLOAD_BYTES: usize = 4096;
 const MAX_HTTP_BODY_BYTES: usize = 64 * 1024;
@@ -356,6 +357,7 @@ fn build_router(state: AppState) -> Router {
         .route("/world-graph.json", get(world_graph))
         .route("/assets/flags/flags.css", get(flags_css))
         .route("/assets/flags/flags.png", get(flags_png))
+        .route("/assets/props/:name", get(prop_image_handler))
         .route("/troops-admin", get(troops_admin))
         .route("/troops/:id/:direction", get(troop_image))
         .route("/api/troops", get(list_troops))
@@ -389,11 +391,22 @@ async fn list_troops(State(s): State<AppState>) -> impl IntoResponse {
     Json(s.troops.list())
 }
 
+#[derive(Deserialize, Default)]
+struct TroopImageQuery {
+    size: Option<u32>,
+    mask: Option<u8>,
+}
+
 async fn troop_image(
     Path((id, direction)): Path<(String, String)>,
+    Query(q): Query<TroopImageQuery>,
     State(s): State<AppState>,
 ) -> impl IntoResponse {
-    match s.troops.image(&id, &direction) {
+    let variant = ImageVariant {
+        small: q.size.is_some_and(|px| px <= 128),
+        mask: q.mask == Some(1),
+    };
+    match s.troops.image(&id, &direction, variant) {
         Ok((bytes, mime)) => (
             StatusCode::OK,
             [
@@ -476,6 +489,32 @@ async fn flags_css() -> impl IntoResponse {
         ],
         include_str!("../../client/assets/flags/flags.css"),
     )
+}
+
+/// Sprite de construção embutido (`?size=128` para a versão reduzida, `?mask=1` para a máscara).
+async fn prop_image_handler(
+    Path(name): Path<String>,
+    Query(q): Query<TroopImageQuery>,
+) -> impl IntoResponse {
+    let small = q.size.is_some_and(|px| px <= 128);
+    let mask = q.mask == Some(1);
+    match props::prop_image(&name, small, mask) {
+        Some(bytes) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (header::CACHE_CONTROL, "public, max-age=86400"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "construção não encontrada" })),
+        )
+            .into_response(),
+    }
 }
 
 async fn flags_png() -> impl IntoResponse {

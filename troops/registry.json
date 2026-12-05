@@ -84,6 +84,27 @@
     }
   },
   {
+    "id": "f-16-fighting-falcon-xxxx",
+    "name": "Rafale C",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/f-16-fighting-falcon-xxxx/leste.png",
+      "nordeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
+      "noroeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
+      "norte": "custom/f-16-fighting-falcon-xxxx/norte.png",
+      "oeste": "custom/f-16-fighting-falcon-xxxx/leste.png",
+      "sudeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
+      "sudoeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
+      "sul": "custom/f-16-fighting-falcon-xxxx/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    }
+  },
+  {
     "id": "f-22-raptor",
     "name": "F-22 Raptor",
     "category": "aircraft",
@@ -147,6 +168,54 @@
     }
   },
   {
+    "id": "proc-blindado-8x8",
+    "name": "Blindado 8x8",
+    "category": "mechanized",
+    "scale_level": 3,
+    "images": {
+      "leste": "procedural/proc-blindado-8x8/leste.png",
+      "nordeste": "procedural/proc-blindado-8x8/nordeste.png",
+      "noroeste": "procedural/proc-blindado-8x8/noroeste.png",
+      "norte": "procedural/proc-blindado-8x8/norte.png",
+      "oeste": "procedural/proc-blindado-8x8/oeste.png",
+      "sudeste": "procedural/proc-blindado-8x8/sudeste.png",
+      "sudoeste": "procedural/proc-blindado-8x8/sudoeste.png",
+      "sul": "procedural/proc-blindado-8x8/sul.png"
+    }
+  },
+  {
+    "id": "proc-obus-autopropulsado",
+    "name": "Obus Autopropulsado",
+    "category": "artillery",
+    "scale_level": 3,
+    "images": {
+      "leste": "procedural/proc-obus-autopropulsado/leste.png",
+      "nordeste": "procedural/proc-obus-autopropulsado/nordeste.png",
+      "noroeste": "procedural/proc-obus-autopropulsado/noroeste.png",
+      "norte": "procedural/proc-obus-autopropulsado/norte.png",
+      "oeste": "procedural/proc-obus-autopropulsado/oeste.png",
+      "sudeste": "procedural/proc-obus-autopropulsado/sudeste.png",
+      "sudoeste": "procedural/proc-obus-autopropulsado/sudoeste.png",
+      "sul": "procedural/proc-obus-autopropulsado/sul.png"
+    }
+  },
+  {
+    "id": "proc-tank-medio",
+    "name": "Carro de Combate Médio",
+    "category": "tank",
+    "scale_level": 3,
+    "images": {
+      "leste": "procedural/proc-tank-medio/leste.png",
+      "nordeste": "procedural/proc-tank-medio/nordeste.png",
+      "noroeste": "procedural/proc-tank-medio/noroeste.png",
+      "norte": "procedural/proc-tank-medio/norte.png",
+      "oeste": "procedural/proc-tank-medio/oeste.png",
+      "sudeste": "procedural/proc-tank-medio/sudeste.png",
+      "sudoeste": "procedural/proc-tank-medio/sudoeste.png",
+      "sul": "procedural/proc-tank-medio/sul.png"
+    }
+  },
+  {
     "id": "pzh-2000",
     "name": "PzH 2000",
     "category": "artillery",
@@ -160,27 +229,6 @@
       "sudeste": "custom/pzh-2000/sudeste.png",
       "sudoeste": "custom/pzh-2000/sudeste.png",
       "sul": "custom/pzh-2000/sul.png"
-    },
-    "transforms": {
-      "noroeste": "scaleX(-1)",
-      "oeste": "scaleX(-1)",
-      "sudoeste": "scaleX(-1)"
-    }
-  },
-  {
-    "id": "f-16-fighting-falcon-xxxx",
-    "name": "Rafale C",
-    "category": "aircraft",
-    "scale_level": 3,
-    "images": {
-      "leste": "custom/f-16-fighting-falcon-xxxx/leste.png",
-      "nordeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
-      "noroeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
-      "norte": "custom/f-16-fighting-falcon-xxxx/norte.png",
-      "oeste": "custom/f-16-fighting-falcon-xxxx/leste.png",
-      "sudeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
-      "sudoeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
-      "sul": "custom/f-16-fighting-falcon-xxxx/sul.png"
     },
     "transforms": {
       "noroeste": "scaleX(-1)",

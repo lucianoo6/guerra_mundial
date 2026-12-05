@@ -35,6 +35,20 @@ jobs:
       - name: Compilar servidor (release)
         run: cargo build -p server --release
 
+      - name: Gerar sprites procedurais e verificar saídas
+        run: |
+          cargo run -p sprite-gen --release -- --all --size 128 --ss 1 --out /tmp/ci-sprites --props-out /tmp/ci-props
+          for id in proc-tank-medio proc-blindado-8x8 proc-obus-autopropulsado; do
+            for dir in norte nordeste leste sudeste sul sudoeste oeste noroeste; do
+              test -s "/tmp/ci-sprites/${id}/${dir}.png"
+              test -s "/tmp/ci-sprites/${id}/${dir}_mask.png"
+            done
+          done
+          for prop in barracks factory airbase port depot fortification radar; do
+            test -s "/tmp/ci-props/${prop}.png"
+            test -s "/tmp/ci-props/${prop}_mask.png"
+          done
+
   tools-and-client:
     name: Ferramentas Python e Cliente JS
     runs-on: ubuntu-latest
