@@ -823,6 +823,12 @@
     border: 1.5px solid var(--fac-light, #60a5fa);
     opacity: 0.6;
   }
+  .army-sprite-lift {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.25s ease;
+  }
   .army-sprite canvas {
     position: relative;
     display: block;
@@ -830,8 +836,29 @@
     height: 100%;
     filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
   }
+  /* Profundidade de altitude para aeronaves: sombra projetada no mapa (NW -> SE) e elevação suave */
+  .army-marker.is-air { z-index: 8; }
+  .army-sprite.air::before {
+    opacity: 0.34;
+    border-style: dashed;
+  }
+  .army-sprite.air canvas { filter: none; }
+  .army-sprite.air .army-sprite-lift {
+    transform: translateY(-6px);
+    filter: drop-shadow(7px 11px 3px rgba(0, 0, 0, 0.55));
+  }
+  .army-sprite.air.airborne .army-sprite-lift {
+    transform: translateY(-15px);
+    filter: drop-shadow(15px 23px 4px rgba(0, 0, 0, 0.48));
+    animation: airFloat 2.6s ease-in-out infinite;
+  }
+  @keyframes airFloat {
+    0%, 100% { transform: translateY(-14px); }
+    50% { transform: translateY(-18px); }
+  }
   .army-sprite.selected::before { border-color: var(--gold); opacity: 0.85; }
   .army-sprite.selected canvas { filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 6px rgba(245, 158, 11, 0.8)); }
+  .army-sprite.air.selected canvas { filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 6px rgba(245, 158, 11, 0.85)); }
   .army-sprite.combat::before { border-color: #f87171; opacity: 0.85; }
   .army-marker.sprite-mode .army-badge { display: none; }
   .army-marker.sprite-mode .army-sprite { display: block; }
@@ -4502,6 +4529,105 @@ async function init() {
       source: 'countries',
       paint: { 'line-color': 'rgba(226, 232, 240, 0.62)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 0.8, 5, 1.4] },
     });
+    // 6.5) Silhueta da malha de rotas terrestres, costeiras (anfíbias) e rotas oceânicas
+    const netFeatures = [];
+    const seenEdges = new Set();
+    for (const rawId in worldGraph) {
+      const a = Number(rawId);
+      const cA = centroids[a];
+      if (!cA) continue;
+      const aSea = Boolean(provMeta[a]?.isSea);
+      netFeatures.push({
+        type: 'Feature',
+        properties: { role: 'node', kind: aSea ? 'sea' : 'land' },
+        geometry: { type: 'Point', coordinates: cA },
+      });
+      const nbs = worldGraph[rawId] || [];
+      for (const b of nbs) {
+        if (a >= b) continue;
+        const cB = centroids[b];
+        if (!cB) continue;
+        // Evita linhas cruzando o globo no antimeridiano (±180°)
+        if (Math.abs(cA[0] - cB[0]) > 180) continue;
+        const key = `${a}-${b}`;
+        if (seenEdges.has(key)) continue;
+        seenEdges.add(key);
+        const bSea = Boolean(provMeta[b]?.isSea);
+        const kind = (aSea && bSea) ? 'sea' : ((aSea || bSea) ? 'amphib' : 'land');
+        netFeatures.push({
+          type: 'Feature',
+          properties: { role: 'edge', kind },
+          geometry: { type: 'LineString', coordinates: [cA, cB] },
+        });
+      }
+    }
+    map.addSource('world-network', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: netFeatures },
+    });
+    // Rotas terrestres (casing escuro + silhueta clara sutil)
+    map.addLayer({
+      id: 'net-land-casing',
+      type: 'line',
+      source: 'world-network',
+      filter: ['all', ['==', ['get', 'role'], 'edge'], ['==', ['get', 'kind'], 'land']],
+      paint: {
+        'line-color': 'rgba(4, 9, 15, 0.48)',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 1.8, 1.2, 5, 2.8],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, 0.0, 2.5, 0.55, 4.5, 0.85],
+      },
+    });
+    map.addLayer({
+      id: 'net-land-line',
+      type: 'line',
+      source: 'world-network',
+      filter: ['all', ['==', ['get', 'role'], 'edge'], ['==', ['get', 'kind'], 'land']],
+      paint: {
+        'line-color': 'rgba(226, 232, 240, 0.26)',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 1.8, 0.7, 5, 1.4],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, 0.0, 2.5, 0.65, 4.5, 0.95],
+      },
+    });
+    // Rotas anfíbias / embarque costeiro (tracejado âmbar sutil)
+    map.addLayer({
+      id: 'net-amphib-line',
+      type: 'line',
+      source: 'world-network',
+      filter: ['all', ['==', ['get', 'role'], 'edge'], ['==', ['get', 'kind'], 'amphib']],
+      paint: {
+        'line-color': 'rgba(245, 158, 11, 0.34)',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 1.5, 0.8, 5, 1.5],
+        'line-dasharray': [2, 2.5],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.4, 0.15, 2.6, 0.7, 4.5, 0.95],
+      },
+    });
+    // Rotas oceânicas / corredores marítimos (tracejado ciano sutil)
+    map.addLayer({
+      id: 'net-sea-line',
+      type: 'line',
+      source: 'world-network',
+      filter: ['all', ['==', ['get', 'role'], 'edge'], ['==', ['get', 'kind'], 'sea']],
+      paint: {
+        'line-color': 'rgba(56, 189, 248, 0.28)',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 0.85, 5, 1.6],
+        'line-dasharray': [4, 4],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.2, 0.35, 2.8, 0.75, 5, 0.95],
+      },
+    });
+    // Nós sutis de entroncamento (estradas e rotas oceânicas)
+    map.addLayer({
+      id: 'net-nodes',
+      type: 'circle',
+      source: 'world-network',
+      filter: ['==', ['get', 'role'], 'node'],
+      paint: {
+        'circle-radius': ['case', ['==', ['get', 'kind'], 'sea'], 2.4, 1.8],
+        'circle-color': ['case', ['==', ['get', 'kind'], 'sea'], 'rgba(56, 189, 248, 0.45)', 'rgba(226, 232, 240, 0.36)'],
+        'circle-stroke-color': 'rgba(4, 9, 15, 0.65)',
+        'circle-stroke-width': 0.8,
+        'circle-opacity': ['interpolate', ['linear'], ['zoom'], 2.0, 0.0, 3.0, 0.7, 5, 0.95],
+      },
+    });
     // 7) Destaque do país selecionado e da província selecionada
     map.addLayer({
       id: 'country-sel',
@@ -6579,8 +6705,11 @@ function renderArmies() {
       badge.appendChild(symSpan);
       const spriteEl = document.createElement('div');
       spriteEl.className = 'army-sprite';
+      const spriteLift = document.createElement('div');
+      spriteLift.className = 'army-sprite-lift';
       const spriteCanvas = document.createElement('canvas');
-      spriteEl.appendChild(spriteCanvas);
+      spriteLift.appendChild(spriteCanvas);
+      spriteEl.appendChild(spriteLift);
       badgeWrap.appendChild(badge);
       badgeWrap.appendChild(spriteEl);
       badgeWrap.appendChild(countEl);
@@ -6632,11 +6761,18 @@ function renderArmies() {
     m.badge.style.background = fac.color;
     m.badge.style.borderColor = isSel ? '#f59e0b' : fac.light;
 
+    const isAir = primary.kind === 'Aircraft';
+    const isAirborne = isAir && (moving || Boolean(army.air_mission));
     const sprite = spriteZoom ? resolveArmySprite(army, primary.kind, fac, m, scale, spritePx) : null;
     m.wrap.classList.toggle('sprite-mode', Boolean(sprite));
+    m.wrap.classList.toggle('is-air', isAir);
     if (sprite) {
       applyArmySprite(m, sprite);
-      m.spriteEl.className = 'army-sprite' + (isSel ? ' selected' : '') + (inCombat ? ' combat' : '');
+      m.spriteEl.className = 'army-sprite' +
+        (isAir ? ' air' : '') +
+        (isAirborne ? ' airborne' : '') +
+        (isSel ? ' selected' : '') +
+        (inCombat ? ' combat' : '');
       m.spriteEl.style.setProperty('--sprite-px', spritePx.toFixed(2) + 'px');
       m.spriteEl.style.setProperty('--fac-color', fac.color);
       m.spriteEl.style.setProperty('--fac-light', fac.light);
