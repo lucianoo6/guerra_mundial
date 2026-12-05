@@ -3889,6 +3889,8 @@ let onboardAutoHide = null;
 
 const centroids = {};        // province id -> [lon, lat]
 const provMeta = {};         // province id -> { name, country, terrain }
+const provVertices = {};     // province id -> [[lon, lat], ...] (anéis externos, para pontos de litoral)
+const provCoast = {};        // província costeira -> { seaId: { land: [lon, lat], water: [lon, lat] } } (gerado por tools/build_world.py)
 let worldGraph = {};         // province id -> [neighbor ids]
 let hoverProvId = null;
 let hoverPoint = null;
@@ -4322,18 +4324,25 @@ async function init() {
   $('icoOil').innerHTML = RESOURCE_ICONS.Oil;
   applyStaticI18n();
 
-  const [geo, countriesGeo, graphData] = await Promise.all([
+  const [geo, countriesGeo, graphData, routesData] = await Promise.all([
     fetch('/world.geojson').then(r => r.json()),
     fetch('/countries.geojson').then(r => r.json()).catch(() => ({ type: 'FeatureCollection', features: [] })),
     fetch('/world-graph.json').then(r => r.json()).catch(() => ({})),
+    fetch('/sea-routes.json').then(r => r.json()).catch(err => {
+      console.warn('traçados marítimos indisponíveis; navios em linha reta', err);
+      return {};
+    }),
   ]);
   worldGraph = graphData || {};
+  seaRoutes = routesData && typeof routesData === 'object' ? routesData : {};
 
   const landGeo = { type: 'FeatureCollection', features: [] };
   const seaGeo = { type: 'FeatureCollection', features: [] };
   geo.features.forEach(f => {
     const p = f.properties;
     centroids[p.id] = [p.cx, p.cy];
+    provVertices[p.id] = outerRingVertices(f.geometry);
+    if (p.coast && typeof p.coast === 'object') provCoast[p.id] = p.coast;
     const isSea = Boolean(p.is_sea || p.terrain === 'Sea');
     provMeta[p.id] = { name: p.name, country: p.country || p.iso, terrain: p.terrain || 'Plains', isSea };
     if (isSea) seaGeo.features.push(f);
@@ -5420,17 +5429,186 @@ function interpLonLat(from, to, frac) {
   return [lon, from[1] + (to[1] - from[1]) * frac];
 }
 
-function getArmyPosition(army, now) {
-  const from = centroids[army.location];
+// ===== Navios: ancoragem no litoral =====
+// A província costeira tem o centróide em terra; navios ancoram no ponto do litoral voltado
+// para a zona de mar, para que não pareçam navegar por cima da terra.
+const COAST_MAX_SEA_SAMPLES = 400;
+// Vértice a menos disso (graus) de um vértice de província terrestre vizinha é divisa, não costa.
+const COAST_BORDER_EPS_DEG = 0.1;
+const coastPointCache = new Map();
+const coastalVertexCache = new Map();
+
+// Vértices da província que ficam na costa (longe de qualquer divisa com províncias terrestres).
+function coastalVertices(landId) {
+  if (coastalVertexCache.has(landId)) return coastalVertexCache.get(landId);
+  const own = provVertices[landId] || [];
+  const nbs = worldGraph[landId] || worldGraph[String(landId)] || [];
+  const border = nbs.filter(n => !isSeaProvince(n)).flatMap(n => provVertices[n] || []);
+  const eps2 = COAST_BORDER_EPS_DEG ** 2;
+  const coastal = own.filter(v => !border.some(w => (v[0] - w[0]) ** 2 + (v[1] - w[1]) ** 2 <= eps2));
+  const result = coastal.length ? coastal : own;
+  coastalVertexCache.set(landId, result);
+  return result;
+}
+
+function outerRingVertices(geometry) {
+  if (!geometry) return [];
+  const polys = geometry.type === 'Polygon' ? [geometry.coordinates]
+    : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+  const out = [];
+  for (const poly of polys) {
+    if (poly && poly[0]) out.push(...poly[0]);
+  }
+  return out;
+}
+
+function isSeaProvince(pid) {
+  return Boolean(state?.provinces?.[pid]?.is_sea || provMeta[pid]?.isSea);
+}
+
+function isNavyArmy(army) {
+  const ids = army?.units || [];
+  return ids.length > 0 && ids.every(uid => state?.units?.[uid]?.kind === 'Navy');
+}
+
+// Ponto de ancoragem do navio entre a província costeira e a zona de mar `seaId`.
+function coastPoint(landId, seaId) {
+  const key = `${landId}>${seaId}`;
+  if (coastPointCache.has(key)) return coastPointCache.get(key);
+  // Preferência: ponto na água junto à costa, calculado offline pelo gerador do mapa.
+  const baked = provCoast[landId]?.[seaId]?.water;
+  if (Array.isArray(baked) && baked.length === 2) {
+    coastPointCache.set(key, baked);
+    return baked;
+  }
+  const land = coastalVertices(landId);
+  const sea = provVertices[seaId] || [];
+  let best = centroids[landId] || null;
+  if (land.length && sea.length) {
+    const stride = Math.max(1, Math.ceil(sea.length / COAST_MAX_SEA_SAMPLES));
+    let bestD = Infinity;
+    for (const lv of land) {
+      for (let j = 0; j < sea.length; j += stride) {
+        const sv = sea[j];
+        const d = (lv[0] - sv[0]) ** 2 + (lv[1] - sv[1]) ** 2;
+        if (d < bestD) { bestD = d; best = lv; }
+      }
+    }
+  }
+  coastPointCache.set(key, best);
+  return best;
+}
+
+function firstSeaNeighbor(pid) {
+  const nbs = worldGraph[pid] || worldGraph[String(pid)] || [];
+  return nbs.find(isSeaProvince) ?? null;
+}
+
+// Ponto do mapa onde o exército é desenhado em `pid`; `via` é a província vizinha do trecho.
+function armyAnchor(pid, via, navy) {
+  const c = centroids[pid];
+  if (!navy || !c || isSeaProvince(pid)) return c;
+  const sea = via != null && isSeaProvince(via) ? via : firstSeaNeighbor(pid);
+  return sea != null ? coastPoint(pid, sea) : c;
+}
+
+// ===== Navios: traçados marítimos reais =====
+// data/sea-routes.json (tools/sea_routes.py): "mar-vizinho" -> [[lon, lat], ...], orientado a
+// partir da zona de mar; entre duas zonas de mar a chave começa pelo menor id.
+let seaRoutes = {};
+const navyLegCache = new Map();
+
+function seaRouteBetween(a, b) {
+  const aSea = isSeaProvince(a);
+  const bSea = isSeaProvince(b);
+  if (!aSea && !bSea) return null;
+  const forward = aSea && (!bSea || a < b);
+  const line = seaRoutes[forward ? `${a}-${b}` : `${b}-${a}`];
+  if (!Array.isArray(line) || line.length < 2) return null;
+  return forward ? line : line.slice().reverse();
+}
+
+// Longitudes contínuas ao longo da linha (sem o salto de 360° no antimeridiano).
+function unwrapLine(line) {
+  const out = [];
+  for (const [x, y] of line) {
+    let lon = x;
+    const prev = out.length ? out[out.length - 1][0] : lon;
+    while (lon - prev > 180) lon -= 360;
+    while (prev - lon > 180) lon += 360;
+    out.push([lon, y]);
+  }
+  return out;
+}
+
+function wrapLonLat([lon, lat]) {
+  return [((lon + 540) % 360) - 180, lat];
+}
+
+// Pontos do trecho `a`→`b`: o traçado marítimo para navios, senão a reta entre as âncoras.
+function armyLeg(a, b, navy) {
+  const from = armyAnchor(a, b, navy);
+  const to = armyAnchor(b, a, navy);
+  if (!from || !to) return null;
+  if (!navy) return [from, to];
+  const key = `${a}>${b}`;
+  if (!navyLegCache.has(key)) {
+    const route = seaRouteBetween(a, b);
+    navyLegCache.set(key, unwrapLine(route ? [from, ...route.slice(1, -1), to] : [from, to]));
+  }
+  return navyLegCache.get(key);
+}
+
+// Linha de um caminho naval inteiro (trechos concatenados).
+function navyPathLine(path) {
+  if (path.length < 2) return [armyAnchor(path[0], null, true)].filter(Boolean);
+  const out = [];
+  for (let i = 1; i < path.length; i++) {
+    const leg = armyLeg(path[i - 1], path[i], true);
+    if (leg) out.push(...(out.length ? leg.slice(1) : leg));
+  }
+  return unwrapLine(out);
+}
+
+// Ponto a `frac` do comprimento da linha, o segmento em que cai e o resto da linha depois dele.
+function alongLine(line, frac) {
+  const cum = [0];
+  for (let i = 1; i < line.length; i++) {
+    const [x0, y0] = line[i - 1];
+    const [x1, y1] = line[i];
+    const k = Math.cos(((y0 + y1) / 2) * Math.PI / 180);
+    cum.push(cum[i - 1] + Math.hypot((x1 - x0) * k, y1 - y0));
+  }
+  const target = cum[cum.length - 1] * Math.max(0, Math.min(1, frac));
+  let i = 1;
+  while (i < line.length - 1 && cum[i] < target) i++;
+  const seg = cum[i] - cum[i - 1];
+  const t = seg > 0 ? (target - cum[i - 1]) / seg : 0;
+  const a = line[i - 1];
+  const b = line[i];
+  return { pos: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], from: a, to: b, rest: line.slice(i) };
+}
+
+// Fração já percorrida do trecho atual (ticks do servidor + fração do tick em andamento).
+function armyMoveFraction(army, now) {
   const mv = army.movement;
-  if (!mv || !mv.path || !mv.path.length) return from || null;
-  const to = centroids[mv.path[0]];
-  if (!from || !to) return from || to || null;
   const total = Math.max(1, mv.ticks_total || mv.ticks_left || 1);
   const left = Math.max(0, mv.ticks_left || 0);
   const elapsedTicks = Math.max(0, total - left);
   const subTick = army.paused || matchPaused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
-  const frac = Math.max(0, Math.min(1, (elapsedTicks + subTick) / total));
+  return Math.max(0, Math.min(1, (elapsedTicks + subTick) / total));
+}
+
+function getArmyPosition(army, now) {
+  const mv = army.movement;
+  const navy = isNavyArmy(army);
+  const next = mv && mv.path && mv.path.length ? mv.path[0] : null;
+  const from = armyAnchor(army.location, next, navy);
+  if (next == null) return from || null;
+  const to = armyAnchor(next, army.location, navy);
+  if (!from || !to) return from || to || null;
+  const frac = armyMoveFraction(army, now);
+  if (navy) return wrapLonLat(alongLine(armyLeg(army.location, next, true), frac).pos);
   return interpLonLat(from, to, frac);
 }
 
@@ -5720,7 +5898,9 @@ function updateOrderPreview(targetId, pt) {
           blockedReason = 'Sem rota disponível';
           if (startCoord && dstCoord) coords = [startCoord, dstCoord];
         } else {
-          coords = res.path.map(pid => centroids[pid]).filter(Boolean);
+          coords = isNavyArmy(army)
+            ? navyPathLine(res.path)
+            : res.path.map(pid => armyAnchor(pid, null, false)).filter(Boolean);
           if (startCoord && coords.length) coords[0] = startCoord;
           const hops = Math.max(1, res.path.length - 1);
           const hopLbl = hops === 1 ? '1 trecho' : `${hops} trechos`;
@@ -5793,10 +5973,18 @@ function updateRoutesAndPositions(now) {
     const m = armyMarkers.get(army.id);
     if (m) m.marker.setLngLat(pos);
 
-    const coords = [pos];
-    for (const pid of mv.path) {
-      const c = centroids[pid];
-      if (c) coords.push(c);
+    let coords = [pos];
+    if (isNavyArmy(army)) {
+      // Navio: o resto do trecho atual pelo traçado marítimo e depois os trechos seguintes.
+      const leg = armyLeg(army.location, mv.path[0], true);
+      const at = leg ? alongLine(leg, armyMoveFraction(army, now)) : null;
+      const ahead = mv.path.length > 1 ? navyPathLine(mv.path) : [];
+      coords = unwrapLine(at ? [at.pos, ...at.rest, ...ahead] : [pos, ...ahead]);
+    } else {
+      mv.path.forEach(pid => {
+        const c = armyAnchor(pid, null, false);
+        if (c) coords.push(c);
+      });
     }
     if (coords.length >= 2) {
       const isSelected = army.id === selArmy;
@@ -5978,9 +6166,16 @@ function scheduleArmyRender() {
 function armyScreenDirection(army) {
   const mv = army.movement;
   if (!map || !mv || !mv.path || !mv.path.length) return null;
-  const from = centroids[army.location];
-  const to = centroids[mv.path[0]];
+  const navy = isNavyArmy(army);
+  let from = armyAnchor(army.location, mv.path[0], navy);
+  let to = armyAnchor(mv.path[0], army.location, navy);
   if (!from || !to) return null;
+  if (navy) {
+    // Direção do segmento do traçado marítimo onde o navio está agora.
+    const at = alongLine(armyLeg(army.location, mv.path[0], true), armyMoveFraction(army, performance.now()));
+    from = at.from;
+    to = at.to;
+  }
   let toLon = to[0];
   if (toLon - from[0] > 180) toLon -= 360;
   else if (from[0] - toLon > 180) toLon += 360;
@@ -6119,6 +6314,7 @@ const PROP_MIN_PX = 30;
 const PROP_MAX_PX = 64;
 const PROP_IMAGE_PX = 128; // tamanho lógico das imagens (256 px com pixelRatio 2)
 const PROP_SPACING = 0.72; // fração do tamanho entre construções vizinhas
+const PROP_PORT_LIFT = 0.35; // porto fica quase sobre a linha da costa
 const PROP_LIFT = 1.05; // sobe a fileira acima do exército parado no centróide
 const PROP_DESTROYED_ALPHA = 0.45;
 const PROP_SOURCE = 'province-props';
@@ -6182,6 +6378,17 @@ function provinceProps(p) {
   return BUILDING_PROP_ORDER.filter(k => p.buildings[k] && BUILDING_PROP[k]).map(k => p.buildings[k]);
 }
 
+// Porto é desenhado na beira-mar (ponto de costa da primeira zona de mar vizinha).
+function portCoastPoint(pid) {
+  const p = state.provinces[pid];
+  if (!p?.buildings?.Port) return null;
+  const anchors = provCoast[pid];
+  if (!anchors) return null;
+  const first = Object.keys(anchors).sort((a, b) => Number(a) - Number(b))[0];
+  const land = first != null ? anchors[first]?.land : null;
+  return Array.isArray(land) && land.length === 2 ? land : null;
+}
+
 function propFeatures() {
   const features = [];
   for (const pid in state.provinces) {
@@ -6190,12 +6397,26 @@ function propFeatures() {
     const c = centroids[pid];
     if (!list.length || !c) continue;
     const color = p.owner != null ? factionOf(p.owner)?.color : null;
-    list.forEach((b, i) => {
+    const portLand = portCoastPoint(pid);
+    const row = portLand ? list.filter(b => b.kind !== 'Port') : list;
+    if (portLand) {
+      const port = p.buildings.Port;
+      const destroyed = !(port.hp > 0);
+      const icon = ensurePropImage(BUILDING_PROP.Port, color, destroyed);
+      if (icon) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: portLand },
+          properties: { icon, destroyed, offset: [0, -PROP_IMAGE_PX * PROP_PORT_LIFT], order: 0 },
+        });
+      }
+    }
+    row.forEach((b, i) => {
       const destroyed = !(b.hp > 0);
       const icon = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed);
       if (!icon) return;
       // Deslocamento em pixels da imagem (o MapLibre multiplica por icon-size).
-      const dx = (i - (list.length - 1) / 2) * PROP_IMAGE_PX * PROP_SPACING;
+      const dx = (i - (row.length - 1) / 2) * PROP_IMAGE_PX * PROP_SPACING;
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: c },

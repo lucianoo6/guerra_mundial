@@ -3656,6 +3656,71 @@ mod tests {
     }
 
     #[test]
+    fn navio_nao_cruza_terra_entre_portos_vizinhos() {
+        let mut s = GameState::default();
+        let nb = |id, km, sea| Neighbor { id, km, sea };
+        let port = || {
+            BTreeMap::from([(
+                BuildingKind::Port,
+                BuildingInstance {
+                    kind: BuildingKind::Port,
+                    hp: 200,
+                    max_hp: 200,
+                },
+            )])
+        };
+        let mk = |id, is_sea, neighbors, buildings| Province {
+            id,
+            name: format!("P{id}"),
+            owner: if is_sea { None } else { Some(1) },
+            terrain: if is_sea {
+                Terrain::Sea
+            } else {
+                Terrain::Plains
+            },
+            is_sea,
+            neighbors,
+            income: Resources::default(),
+            buildings,
+            morale: 100,
+            occupation_ticks: 0,
+            victory_points: if is_sea { 0 } else { 1 },
+            is_key_province: false,
+        };
+        // Portos 1 e 2 vizinhos por terra (50 km) e ligados pelo mar 10 (2 x 400 km):
+        // pela terra seria bem mais curto, mas navio só navega em ligações com mar.
+        s.provinces.insert(
+            1,
+            mk(1, false, vec![nb(2, 50, false), nb(10, 400, true)], port()),
+        );
+        s.provinces.insert(
+            2,
+            mk(2, false, vec![nb(1, 50, false), nb(10, 400, true)], port()),
+        );
+        s.provinces.insert(
+            10,
+            mk(
+                10,
+                true,
+                vec![nb(1, 400, true), nb(2, 400, true)],
+                BTreeMap::new(),
+            ),
+        );
+        let kinds = [UnitKind::Navy];
+        assert_eq!(
+            crate::commands::army_edge_ticks_for_player(&s, 1, 1, 2, &kinds),
+            None,
+            "ligação terra-terra não pode ser navegável"
+        );
+        let path = crate::commands::find_army_path_for_player(&s, 1, 1, 2, &kinds)
+            .expect("há rota pelo mar");
+        assert_eq!(Vec::from(path), vec![10, 2]);
+        let path = crate::commands::find_army_path(&s.provinces, 1, 2, &kinds, &s.config)
+            .expect("há rota pelo mar");
+        assert_eq!(Vec::from(path), vec![10, 2]);
+    }
+
+    #[test]
     fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
         let mut s = GameState::default();
         s.config.victory_control_percent = 100;

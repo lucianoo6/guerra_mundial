@@ -47,6 +47,8 @@ struct AppState {
     admin_token: Option<Arc<String>>,
     geojson: Bytes,
     countries_geojson: Bytes,
+    /// Traçados marítimos (`tools/sea_routes.py`); `{}` quando o arquivo não existe.
+    sea_routes: Bytes,
     world_graph: Bytes,
     troops: Arc<TroopStore>,
     auth_limiter: Arc<Mutex<RateLimiter>>,
@@ -299,6 +301,10 @@ async fn main() {
 
     let countries_geojson = std::fs::read_to_string("data/countries.geojson")
         .unwrap_or_else(|_| r#"{"type":"FeatureCollection","features":[]}"#.to_string());
+    let sea_routes = std::fs::read_to_string("data/sea-routes.json").unwrap_or_else(|_| {
+        tracing::warn!("data/sea-routes.json ausente; navios usarão linhas retas");
+        "{}".to_string()
+    });
 
     let state = AppState {
         matches: Arc::clone(&manager),
@@ -308,6 +314,7 @@ async fn main() {
         admin_token,
         geojson: Bytes::from(read_text("data/world.geojson")),
         countries_geojson: Bytes::from(countries_geojson),
+        sea_routes: Bytes::from(sea_routes),
         world_graph,
         troops,
         auth_limiter: Arc::new(Mutex::new(RateLimiter::new(15.0, 2.0))),
@@ -354,6 +361,7 @@ fn build_router(state: AppState) -> Router {
         .route("/metrics", get(prometheus_metrics))
         .route("/world.geojson", get(geojson))
         .route("/countries.geojson", get(countries_geojson))
+        .route("/sea-routes.json", get(sea_routes))
         .route("/world-graph.json", get(world_graph))
         .route("/assets/flags/flags.css", get(flags_css))
         .route("/assets/flags/flags.png", get(flags_png))
@@ -448,37 +456,70 @@ async fn prometheus_metrics(State(s): State<AppState>) -> impl IntoResponse {
     )
 }
 
-async fn geojson(State(s): State<AppState>) -> impl IntoResponse {
-    (
-        [
-            (header::CONTENT_TYPE, "application/geo+json"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        ],
-        s.geojson.clone(),
-    )
+/// ETag forte (sha-256 truncado) do conteúdo; calculado uma vez por recurso.
+fn content_etag(cell: &'static std::sync::OnceLock<String>, body: &[u8]) -> &'static str {
+    cell.get_or_init(|| {
+        let digest = crypto::sha256(body);
+        let hex: String = digest[..12].iter().map(|b| format!("{b:02x}")).collect();
+        format!("\"{hex}\"")
+    })
 }
 
-async fn world_graph(State(s): State<AppState>) -> impl IntoResponse {
-    (
-        [
-            (header::CONTENT_TYPE, "application/json"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        ],
-        s.world_graph.clone(),
-    )
+/// Dados do mapa: o navegador sempre revalida (ETag) e recebe 304 quando nada mudou,
+/// para que um mapa regenerado chegue na hora sem baixar de novo o que não mudou.
+fn revalidated_asset(
+    req: &HeaderMap,
+    etag: &'static str,
+    content_type: &'static str,
+    body: Bytes,
+) -> axum::response::Response {
+    let headers = [
+        (header::CONTENT_TYPE, content_type),
+        (header::CACHE_CONTROL, "no-cache"),
+        (header::ETAG, etag),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    let matches = req
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.split(',')
+                .any(|tag| tag.trim() == etag || tag.trim() == "*")
+        });
+    if matches {
+        (StatusCode::NOT_MODIFIED, headers).into_response()
+    } else {
+        (StatusCode::OK, headers, body).into_response()
+    }
 }
 
-async fn countries_geojson(State(s): State<AppState>) -> impl IntoResponse {
-    (
-        [
-            (header::CONTENT_TYPE, "application/geo+json"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        ],
+async fn geojson(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
+    static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let etag = content_etag(&ETAG, &s.geojson);
+    revalidated_asset(&headers, etag, "application/geo+json", s.geojson.clone())
+}
+
+async fn world_graph(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
+    static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let etag = content_etag(&ETAG, &s.world_graph);
+    revalidated_asset(&headers, etag, "application/json", s.world_graph.clone())
+}
+
+async fn countries_geojson(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
+    static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let etag = content_etag(&ETAG, &s.countries_geojson);
+    revalidated_asset(
+        &headers,
+        etag,
+        "application/geo+json",
         s.countries_geojson.clone(),
     )
+}
+
+async fn sea_routes(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
+    static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let etag = content_etag(&ETAG, &s.sea_routes);
+    revalidated_asset(&headers, etag, "application/json", s.sea_routes.clone())
 }
 
 async fn flags_css() -> impl IntoResponse {
