@@ -1,4 +1,4 @@
-# Correções
+# Melhorias
 
 Este arquivo registra as correções aplicadas ao projeto, com uma descrição simples do comportamento alterado.
 
