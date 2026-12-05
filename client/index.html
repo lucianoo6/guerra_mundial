@@ -7986,7 +7986,7 @@ function syncWarHud() {
     }
   }
 
-  if ($('waSplit')) $('waSplit').disabled = !(isOwnArmy && armyUnits.length > 1 && !isMoving);
+  if ($('waSplit')) $('waSplit').disabled = !(isOwnArmy && curArmyUnits.length > 1 && !isMoving);
   syncPosture(curArmy, isOwnArmy, isMoving);
   renderUnitPanel(curArmy);
   renderProvPanel();
