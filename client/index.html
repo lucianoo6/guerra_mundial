@@ -4474,8 +4474,8 @@ async function init() {
       type: 'fill',
       source: 'unit-radar',
       paint: {
-        'fill-color': ['case', ['==', ['get', 'sensor'], 'station'], '#fde68a', '#dff8ff'],
-        'fill-opacity': ['case', ['==', ['get', 'sensor'], 'station'], 0.10, 0.13],
+        'fill-color': ['match', ['get', 'sensor'], 'station', '#fde68a', 'aircraft', '#34d399', 'air-range', '#ffffff', '#dff8ff'],
+        'fill-opacity': ['match', ['get', 'sensor'], 'station', 0.10, 'aircraft', 0.075, 'air-range', 0.0, 0.13],
       },
     });
     map.addLayer({
@@ -4483,10 +4483,23 @@ async function init() {
       type: 'line',
       source: 'unit-radar',
       paint: {
-        'line-color': ['case', ['==', ['get', 'sensor'], 'station'], '#fbbf24', '#bae6fd'],
-        'line-width': 1.4,
-        'line-opacity': 0.75,
+        'line-color': ['match', ['get', 'sensor'], 'station', '#fbbf24', 'aircraft', '#4ade80', 'air-range', '#ffffff', '#bae6fd'],
+        'line-width': ['case', ['==', ['get', 'sensor'], 'air-range'], 1.8, 1.4],
+        'line-opacity': ['case', ['==', ['get', 'sensor'], 'air-range'], 0.82, 0.75],
       },
+    });
+    map.addSource('air-radar-sweep', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'air-radar-sweep-fill',
+      type: 'fill',
+      source: 'air-radar-sweep',
+      paint: { 'fill-color': '#22c55e', 'fill-opacity': 0.24 },
+    });
+    map.addLayer({
+      id: 'air-radar-sweep-edge',
+      type: 'line',
+      source: 'air-radar-sweep',
+      paint: { 'line-color': '#86efac', 'line-width': 1.2, 'line-opacity': 0.75 },
     });
     // 5) Fronteiras finas de províncias (legíveis sobre vegetação e deserto)
     map.addLayer({
@@ -5851,12 +5864,12 @@ function updateOrderPreview(targetId, pt) {
       tipCls = attackIsAir ? 'is-attack' : 'is-recon';
       cursorCls = attackIsAir ? 'cursor-attack' : 'cursor-recon';
       color = attackIsAir ? '#ef4444' : '#22d3ee';
-      const maxR = state.config?.air_range || 4;
-      const d = bfsGraphDist(army.location, targetId, maxR + 2);
+      const maxKm = state.config?.air_mission_max_km || 2500;
+      const distanceKm = startCoord && dstCoord ? haversineKm(startCoord, dstCoord) : Infinity;
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
-      else if (d > maxR || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxR})`;
-      else metaText = `Alcance ${d}/${maxR} províncias`;
+      else if (distanceKm > maxKm || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
+      else metaText = `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
     } else if (attackIsNaval) {
       isAttack = true;
       actionLabel = '⚓ ATACAR';
@@ -6469,28 +6482,46 @@ const VISION_KM_PER_LEVEL = 112;
 const RADAR_STATION_RANGE_KM = 450;
 
 function sensorCircleFeature(center, radiusKm, sensor, id) {
-  const earthRadiusKm = 6371;
-  const angularDistance = radiusKm / earthRadiusKm;
-  const lon1 = center[0] * Math.PI / 180;
-  const lat1 = center[1] * Math.PI / 180;
   const ring = [];
-  for (let i = 0; i <= 72; i++) {
-    const bearing = i / 72 * Math.PI * 2;
-    const lat2 = Math.asin(
-      Math.sin(lat1) * Math.cos(angularDistance) +
-      Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing)
-    );
-    const lon2 = lon1 + Math.atan2(
-      Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1),
-      Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2)
-    );
-    ring.push([lon2 * 180 / Math.PI, lat2 * 180 / Math.PI]);
-  }
+  for (let i = 0; i <= 72; i++) ring.push(destinationKm(center, radiusKm, i / 72 * 360));
   return {
     type: 'Feature',
     geometry: { type: 'Polygon', coordinates: [ring] },
     properties: { sensor, id, radiusKm },
   };
+}
+
+function destinationKm(center, radiusKm, bearingDeg) {
+  const angularDistance = radiusKm / 6371;
+  const lon1 = center[0] * Math.PI / 180;
+  const lat1 = center[1] * Math.PI / 180;
+  const bearing = bearingDeg * Math.PI / 180;
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angularDistance) + Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing));
+  const lon2 = lon1 + Math.atan2(Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1), Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2));
+  return [lon2 * 180 / Math.PI, lat2 * 180 / Math.PI];
+}
+
+let activeAirRadarSensors = [];
+let airRadarSweepRaf = null;
+let airRadarSweepLast = 0;
+function animateAirRadarSweep(now) {
+  airRadarSweepRaf = null;
+  if (!map || !mapReady || !activeAirRadarSensors.length) return;
+  if (now - airRadarSweepLast >= 55) {
+    airRadarSweepLast = now;
+    const angle = (now * 0.055) % 360;
+    const features = activeAirRadarSensors.map(sensor => {
+      const ring = [sensor.pos];
+      for (let offset = -3; offset <= 27; offset += 5) ring.push(destinationKm(sensor.pos, sensor.radiusKm, angle + offset));
+      ring.push(sensor.pos);
+      return { type:'Feature', geometry:{ type:'Polygon', coordinates:[ring] }, properties:{ id:sensor.id } };
+    });
+    map.getSource('air-radar-sweep')?.setData({ type:'FeatureCollection', features });
+  }
+  airRadarSweepRaf = requestAnimationFrame(animateAirRadarSweep);
+}
+function ensureAirRadarSweep() {
+  if (activeAirRadarSensors.length && airRadarSweepRaf == null) airRadarSweepRaf = requestAnimationFrame(animateAirRadarSweep);
 }
 
 function renderArmies() {
@@ -6533,15 +6564,19 @@ function renderArmies() {
     posById.set(a.id, pos);
     if (isAlliedOrSelf(a.owner)) {
       const visionRange = units.reduce((range, unit) => {
-        const base = state.config?.units?.[unit.kind]?.vision_range || 0;
+        const definitionId = state.unit_definitions?.[unit.id];
+        const base = state.config?.unit_definitions?.[definitionId]?.stats?.vision_range ?? state.config?.units?.[unit.kind]?.vision_range ?? 0;
         return Math.max(range, base);
       }, 0);
       const radiusKm = Math.max(1, visionRange) * VISION_KM_PER_LEVEL;
-      const sensorKey = `${pos[0].toFixed(3)}|${pos[1].toFixed(3)}`;
+      const aircraft = units.every(unit => unit.kind === 'Aircraft');
+      const sensorType = aircraft ? 'aircraft' : 'unit';
+      const sensorKey = `${sensorType}|${pos[0].toFixed(3)}|${pos[1].toFixed(3)}`;
       const current = unitSensorByPosition.get(sensorKey);
       if (!current || current.radiusKm < radiusKm) {
-        unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id });
+        unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id, sensor: sensorType });
       }
+      if (aircraft && a.id === selArmy) radarFeatures.push(sensorCircleFeature(pos, state.config?.air_mission_max_km || 2500, 'air-range', a.id));
     }
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
     let slotKey, groupKey;
@@ -6563,8 +6598,11 @@ function renderArmies() {
     g.armies.push(a);
   }
   for (const sensor of unitSensorByPosition.values()) {
-    radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm, 'unit', sensor.id));
+    radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm, sensor.sensor, sensor.id));
   }
+  activeAirRadarSensors = Array.from(unitSensorByPosition.values()).filter(sensor => sensor.sensor === 'aircraft');
+  if (!activeAirRadarSensors.length) map.getSource('air-radar-sweep')?.setData({ type:'FeatureCollection', features:[] });
+  ensureAirRadarSweep();
 
   // Agrupa os grupos por slot para separar facções diferentes lado a lado (máximo compacto, sem vazar da província)
   const groupsBySlot = new Map();

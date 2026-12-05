@@ -166,3 +166,5 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Saves antigos continuam válidos: unidades sem identificador específico usam automaticamente a configuração da categoria.
 - Os novos sprites das construções receberam versionamento de URL para impedir que o cache do navegador continue mostrando as imagens antigas após uma atualização.
 - Missões aéreas agora seguem uma linha direta entre a base e o alvo, tanto na ida quanto no retorno, sem acompanhar a malha de estradas das unidades terrestres.
+- A visão das aeronaves passou a ser mostrada em verde com uma varredura rotativa de radar.
+- Ao selecionar uma aeronave, um círculo branco separado mostra seu alcance máximo real de missão; esse limite não é exibido para tropas terrestres.
