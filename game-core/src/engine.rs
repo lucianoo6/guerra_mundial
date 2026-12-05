@@ -3958,7 +3958,7 @@ mod tests {
             s.provinces[&2].owner, None,
             "aeronave nunca deve capturar província"
         );
-        // Durante missão aérea ativa, comandos de cancelamento/fortificação são bloqueados.
+        // Durante missão aérea ativa, parar cancela a ação e agenda retorno; fortificar continua bloqueado.
         s.units.get_mut(&1).unwrap().location = 1;
         s.armies.get_mut(&air_army).unwrap().location = 1;
         apply(
@@ -3971,10 +3971,10 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(
-            apply(&mut s, 1, Command::CancelArmyMove { army: air_army }),
-            Err(CommandError::InvalidTarget)
-        );
+        apply(&mut s, 1, Command::CancelArmyMove { army: air_army }).unwrap();
+        let canceled = s.armies[&air_army].air_mission.as_ref().unwrap();
+        assert_eq!(canceled.kind, AirMissionKind::Patrol);
+        assert_eq!(canceled.patrol_fuel_ticks, 0);
         assert_eq!(
             apply(&mut s, 1, Command::FortifyArmy { army: air_army }),
             Err(CommandError::InvalidTarget)

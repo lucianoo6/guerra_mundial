@@ -760,16 +760,28 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::CancelArmyMove { army } => {
-            let is_embarking = {
+            let (is_embarking, is_air_mission) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
-                if a.air_mission.is_some() {
-                    return Err(CommandError::InvalidTarget);
-                }
-                matches!(a.amphibious, AmphibiousState::Embarking { .. })
+                (
+                    matches!(a.amphibious, AmphibiousState::Embarking { .. }),
+                    a.air_mission.is_some(),
+                )
             };
+            if is_air_mission {
+                // Aeronaves não podem parar no ar. A ordem cancela a ação no alvo e
+                // transforma o restante do voo em retorno seguro à base de origem.
+                if let Some(a) = state.armies.get_mut(&army) {
+                    a.paused = false;
+                    if let Some(mission) = a.air_mission.as_mut() {
+                        mission.kind = AirMissionKind::Patrol;
+                        mission.patrol_fuel_ticks = 0;
+                    }
+                }
+                return Ok(());
+            }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.paused = false;
                 a.attack_target = None;
@@ -855,6 +867,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::SetArmyPaused { army, paused } => {
+            let patrol_ticks = state.config.air_patrol_fuel_ticks.clamp(1, 30);
             let a = state
                 .armies
                 .get_mut(&army)
@@ -862,8 +875,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if a.owner != player {
                 return Err(CommandError::NotYourArmy);
             }
-            if a.air_mission.is_some() {
-                return Err(CommandError::InvalidTarget);
+            if let Some(mission) = a.air_mission.as_mut() {
+                // No ar, "pausar" significa manter uma órbita temporária sobre o
+                // alvo; retomar encerra a órbita e inicia o retorno obrigatório.
+                mission.kind = AirMissionKind::Patrol;
+                mission.patrol_fuel_ticks = if paused { patrol_ticks } else { 0 };
+                a.paused = false;
+                return Ok(());
             }
             a.paused = paused;
             Ok(())
@@ -1026,7 +1044,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     target,
                     returning: false,
                     patrol_fuel_ticks: if mission == AirMissionKind::Patrol {
-                        state.config.air_patrol_fuel_ticks
+                        state.config.air_patrol_fuel_ticks.clamp(1, 30)
                     } else {
                         0
                     },

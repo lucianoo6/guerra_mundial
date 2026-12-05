@@ -170,3 +170,6 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Ao selecionar uma aeronave, um círculo branco separado mostra seu alcance máximo real de missão; esse limite não é exibido para tropas terrestres.
 - O radar verde das aeronaves agora aparece somente enquanto elas estão voando; aeronaves paradas na base não exibem a varredura.
 - A animação do radar aéreo recebeu um feixe principal mais definido, rastros graduais e anéis internos para facilitar a leitura sem clarear excessivamente o mapa.
+- Para aeronaves em missão, os comandos **Parar** e **Recuar** agora cancelam a ação e ordenam o retorno obrigatório à base de origem.
+- O comando **Pausar** mantém as aeronaves orbitando temporariamente; a espera aérea dura no máximo 30 minutos de jogo e depois inicia o retorno.
+- O reconhecimento aéreo agora funciona como patrulha: a aeronave circula o alvo em um raio equivalente à visão de um tanque antes de voltar à base.

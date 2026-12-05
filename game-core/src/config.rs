@@ -236,7 +236,7 @@ fn default_air_refuel_ticks() -> u32 {
 }
 
 fn default_air_patrol_fuel_ticks() -> u32 {
-    8
+    30
 }
 
 fn default_aa_cooldown_ticks() -> u32 {
