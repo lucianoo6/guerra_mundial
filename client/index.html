@@ -4455,8 +4455,25 @@ async function init() {
       type: 'fill',
       source: 'prov',
       paint: {
-        'fill-color': '#040910',
+        'fill-color': '#010308',
         'fill-opacity': ['coalesce', ['feature-state', 'fogOpacity'], 0.0],
+      },
+    });
+
+    // Halo de visão das tropas que avançam em território hostil/desconhecido.
+    map.addSource('unit-radar', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'unit-radar-glow',
+      type: 'circle',
+      source: 'unit-radar',
+      paint: {
+        'circle-radius': ['get', 'radius'],
+        'circle-color': '#dff8ff',
+        'circle-opacity': 0.13,
+        'circle-blur': 0.35,
+        'circle-stroke-color': 'rgba(186, 230, 253, 0.68)',
+        'circle-stroke-width': 1.4,
+        'circle-stroke-opacity': 0.8,
       },
     });
     // 5) Fronteiras finas de províncias (legíveis sobre vegetação e deserto)
@@ -6228,6 +6245,7 @@ function renderArmies() {
   // Agrupa visualmente exércitos do MESMO dono na mesma província (parados) ou no mesmo trecho/comboio (em movimento),
   // evitando dezenas de marcadores duplicados ou filas gigantes cruzando o mapa.
   const posById = new Map();
+  const radarFeatures = [];
   const groupBuckets = new Map(); // groupKey -> { key, slotKey, moving, owner, armies: [] }
   for (const a of armies) {
     const units = (a.units || []).map(uid => state.units[uid]).filter(Boolean);
@@ -6235,6 +6253,26 @@ function renderArmies() {
     const pos = getArmyPosition(a, now);
     if (!pos) continue;
     posById.set(a.id, pos);
+    if (isAlliedOrSelf(a.owner)) {
+      const nextProvince = a.movement?.path?.[0];
+      const movementFraction = a.movement
+        ? 1 - (a.movement.ticks_left || 0) / Math.max(1, a.movement.ticks_total || 1)
+        : 0;
+      const effectiveProvince = nextProvince != null && movementFraction >= 0.5 ? nextProvince : a.location;
+      const provinceOwner = state.provinces?.[effectiveProvince]?.owner;
+      const outsideFriendlyTerritory = provinceOwner == null || !isAlliedOrSelf(provinceOwner);
+      if (outsideFriendlyTerritory) {
+        const visionRange = units.reduce((range, unit) => {
+          const base = state.config?.units?.[unit.kind]?.vision_range || 0;
+          return Math.max(range, base);
+        }, 0);
+        radarFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: pos },
+          properties: { radius: 42 + visionRange * 24 },
+        });
+      }
+    }
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
     let slotKey, groupKey;
     if (!moving) {
@@ -6482,6 +6520,11 @@ function renderArmies() {
       m.marker.remove();
       armyMarkers.delete(aid);
     }
+  }
+
+  const radarSource = map?.getSource('unit-radar');
+  if (radarSource) {
+    radarSource.setData({ type: 'FeatureCollection', features: radarFeatures });
   }
 
   const anyMoving = updateRoutesAndPositions(now);
@@ -6821,7 +6864,7 @@ function render() {
       } else if (mapLayerMode === 'diplomacy') {
         if (pr.owner === myId) { c = '#38bdf8'; ownerOpacity = 0.32; }
         else if (pr.owner != null && isAlliedOrSelf(pr.owner)) { c = '#22c55e'; ownerOpacity = 0.30; }
-        else if (pr.owner != null) { c = '#ef4444'; ownerOpacity = pr.visible ? 0.28 : 0.16; }
+        else if (pr.owner != null) { c = '#5b1118'; ownerOpacity = pr.visible ? 0.58 : 0.38; }
       } else {
         // Político / Tático: relevo puro + destaque só para conquista, próprio, aliado e inimigo visível
         const isConquest = pr.owner === myId && (
@@ -6843,11 +6886,11 @@ function render() {
           c = '#22c55e'; // aliado
           ownerOpacity = 0.24;
         } else if (pr.owner != null && pr.visible) {
-          c = '#ef4444'; // inimigo visível
-          ownerOpacity = 0.24;
+          c = '#5b1118'; // inimigo visível, em vermelho denso e escuro
+          ownerOpacity = 0.58;
         }
       }
-      const fogOpacity = pr.visible ? 0.0 : 0.42;
+      const fogOpacity = pr.visible ? 0.0 : 0.78;
       const key = `${mapLayerMode}|${c}|${ownerOpacity}|${fogOpacity}`;
       if (appliedVisual.get(pr.id) !== key) {
         map.setFeatureState({ source: 'prov', id: pr.id }, { color: c, ownerOpacity, fogOpacity });

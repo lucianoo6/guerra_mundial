@@ -285,6 +285,64 @@ impl GameState {
         let visible_set = self.visible_provinces_for(viewer);
         let mut friendly_owners = self.allies_of(viewer);
         friendly_owners.insert(viewer);
+
+        // Visão direta das unidades amigas. Ela é separada da visão territorial
+        // para que uma construção ou uma província conhecida não revele, por si
+        // só, todas as forças inimigas presentes no local.
+        let mut unit_vision_seeds: BTreeMap<ProvinceId, u8> = BTreeMap::new();
+        for unit in self.units.values() {
+            if !friendly_owners.contains(&unit.owner) {
+                continue;
+            }
+            let sensor_location = unit
+                .movement
+                .as_ref()
+                .and_then(|movement| {
+                    let crossed_border =
+                        movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
+                    crossed_border
+                        .then(|| movement.path.front().copied())
+                        .flatten()
+                })
+                .unwrap_or(unit.location);
+            let range = self
+                .config
+                .unit(unit.kind)
+                .vision_range
+                .saturating_add(self.tech_vision_bonus(unit.owner, unit.kind));
+            unit_vision_seeds
+                .entry(sensor_location)
+                .and_modify(|depth| *depth = (*depth).max(range))
+                .or_insert(range);
+        }
+        let mut unit_vision_set = BTreeSet::new();
+        let mut unit_vision_best: BTreeMap<ProvinceId, u8> = BTreeMap::new();
+        let mut unit_vision_queue: VecDeque<(ProvinceId, u8)> = VecDeque::new();
+        for (province, depth) in unit_vision_seeds {
+            unit_vision_set.insert(province);
+            unit_vision_best.insert(province, depth);
+            if depth > 0 {
+                unit_vision_queue.push_back((province, depth));
+            }
+        }
+        while let Some((current, remaining)) = unit_vision_queue.pop_front() {
+            if remaining == 0 {
+                continue;
+            }
+            let Some(province) = self.provinces.get(&current) else {
+                continue;
+            };
+            let next_remaining = remaining - 1;
+            for neighbor in &province.neighbors {
+                unit_vision_set.insert(neighbor.id);
+                if next_remaining > 0
+                    && unit_vision_best.get(&neighbor.id).copied().unwrap_or(0) < next_remaining
+                {
+                    unit_vision_best.insert(neighbor.id, next_remaining);
+                    unit_vision_queue.push_back((neighbor.id, next_remaining));
+                }
+            }
+        }
         let force_is_visible =
             |owner: PlayerId, location: ProvinceId, movement: Option<&Movement>| {
                 if self.are_allied(owner, viewer)
@@ -304,6 +362,21 @@ impl GameState {
                     .values()
                     .any(|unit| unit.location == location && friendly_owners.contains(&unit.owner));
                 if engaged_with_friendly {
+                    return true;
+                }
+
+                // Em território hostil ou desconhecido, a força é identificada
+                // quando entra no alcance visual real de alguma unidade amiga.
+                let detected_location = movement
+                    .and_then(|movement| {
+                        let crossed_border =
+                            movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
+                        crossed_border
+                            .then(|| movement.path.front().copied())
+                            .flatten()
+                    })
+                    .unwrap_or(location);
+                if unit_vision_set.contains(&detected_location) {
                     return true;
                 }
 
@@ -777,7 +850,35 @@ mod tests {
         );
         let v1_recon = s.visible_for(1);
         assert!(v1_recon.provinces[&4].visible);
-        assert!(!v1_recon.units.contains_key(&1));
+        assert!(v1_recon.units.contains_key(&1));
+    }
+
+    #[test]
+    fn unidade_inimiga_aparece_dentro_do_alcance_visual_amigo() {
+        let mut s = GameState::demo();
+        let friendly = s.spawn_army_for_unit(Unit {
+            id: 101,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 102,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 3,
+            movement: None,
+            supplied: true,
+        });
+
+        let view = s.visible_for(1);
+        assert!(view.armies.contains_key(&friendly));
+        assert!(view.armies.contains_key(&enemy));
+        assert!(view.units.contains_key(&102));
     }
 
     #[test]
@@ -803,7 +904,7 @@ mod tests {
         )
         .unwrap();
 
-        // Unidade inimiga numa província apenas visível, mas fora do território de J1.
+        // Unidade inimiga numa província alcançada pela visão direta da tropa de J1.
         let border_army = s.spawn_army_for_unit(Unit {
             id: 11,
             owner: 2,
@@ -848,8 +949,9 @@ mod tests {
         assert!(!v1.units.contains_key(&10));
         assert!(!v1.armies.contains_key(&hidden_army));
 
-        // Visibilidade da província não revela a força inimiga fora do território de J1.
-        assert!(!v1.armies.contains_key(&border_army));
+        // A força dentro do alcance aparece, mas sua rota futura fora da visão é ocultada.
+        assert!(v1.armies.contains_key(&border_army));
+        assert!(v1.armies[&border_army].movement.is_none());
 
         // Exército próprio de J1 recebe rota completa [2, 3, 4] e ticks_total.
         let own_mv = v1.armies[&own_army].movement.as_ref().unwrap();

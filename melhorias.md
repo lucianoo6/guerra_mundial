@@ -62,3 +62,24 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - A sintaxe JavaScript da interface foi validada após a remoção dos controles redundantes.
 - Todos os 93 testes do projeto continuaram passando.
+
+## 05/12/2026 — Territórios escuros e alcance visual das unidades
+
+### Aparência do mapa
+
+- Territórios inimigos agora usam um vermelho mais denso e escuro.
+- Áreas desconhecidas receberam uma névoa bem mais escura, facilitando a distinção entre regiões conhecidas e não exploradas.
+- Ao avançar por território inimigo ou desconhecido, a unidade exibe um halo claro que representa seu alcance visual.
+
+### Detecção de inimigos
+
+- Unidades inimigas dentro do alcance visual de uma tropa própria ou aliada passam a ser exibidas.
+- O alcance considera o valor de visão de cada tipo de unidade e seus bônus tecnológicos.
+- Um invasor continua sendo revelado imediatamente ao cruzar a fronteira do território do jogador, mesmo sem uma unidade de radar próxima.
+- Inimigos envolvidos em combate com tropas amigas também continuam sempre visíveis.
+
+### Validação
+
+- Foi incluído um teste específico para a detecção de inimigos dentro do alcance visual de tropas amigas.
+- Os testes anteriores de invasão pela fronteira, combate e ocultação de rotas inimigas continuam passando.
+- Todos os 94 testes do projeto passaram após a alteração.
