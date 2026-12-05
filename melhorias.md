@@ -165,3 +165,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O menu de produção das partidas novas mostra os modelos cadastrados pelo nome e produz o modelo escolhido, preservando sua identidade e imagem no mapa.
 - Saves antigos continuam válidos: unidades sem identificador específico usam automaticamente a configuração da categoria.
 - Os novos sprites das construções receberam versionamento de URL para impedir que o cache do navegador continue mostrando as imagens antigas após uma atualização.
+- Missões aéreas agora seguem uma linha direta entre a base e o alvo, tanto na ida quanto no retorno, sem acompanhar a malha de estradas das unidades terrestres.

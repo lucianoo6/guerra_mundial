@@ -966,7 +966,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             {
                 return Err(CommandError::NotEnoughResources);
             }
-            let (from, kinds) = {
+            let (from, members) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -978,7 +978,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if ks.is_empty() || !ks.iter().all(|&k| k == UnitKind::Aircraft) {
                     return Err(CommandError::AirUnitRequired);
                 }
-                (a.location, ks)
+                (a.location, a.units.clone())
             };
             if from == target {
                 return Err(CommandError::InvalidTarget);
@@ -1010,10 +1010,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if dist_km > max_km {
                 return Err(CommandError::OutOfRange);
             }
-            let path = find_army_path_for_player(state, player, from, target, &kinds)
-                .ok_or(CommandError::NoPath)?;
-            let first = *path.front().ok_or(CommandError::NoPath)?;
-            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
+            // O voo é direto: a aeronave não percorre os nós da malha terrestre.
+            let path = VecDeque::from([target]);
+            let ticks = air_direct_ticks(state, player, from, target, &members)
                 .ok_or(CommandError::NoPath)?;
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
@@ -1435,6 +1434,30 @@ pub fn shortest_distance_km(
         }
     }
     None
+}
+
+/// Tempo do voo direto de um esquadrão, limitado pela aeronave mais lenta.
+pub fn air_direct_ticks(
+    state: &GameState,
+    player: PlayerId,
+    from: ProvinceId,
+    to: ProvinceId,
+    unit_ids: &[UnitId],
+) -> Option<u32> {
+    let km = shortest_distance_km(&state.provinces, from, to)?;
+    unit_ids
+        .iter()
+        .filter_map(|id| state.units.get(id))
+        .filter(|unit| unit.kind == UnitKind::Aircraft)
+        .map(|unit| {
+            state.stats_for_unit(unit).travel_ticks_scaled(
+                km,
+                false,
+                state.tech_speed_bonus_percent(player, UnitKind::Aircraft),
+                state.config.travel_time_scale,
+            )
+        })
+        .max()
 }
 
 /// Duração (em ticks) de embarque/desembarque anfíbio em `coastal_pid` (reduzida em 50% com Porto aliado operacional).

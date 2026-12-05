@@ -1,5 +1,5 @@
 use crate::commands::{
-    army_edge_ticks_for_player, edge_ticks, embark_ticks_for, find_army_path_for_player,
+    air_direct_ticks, army_edge_ticks_for_player, edge_ticks, embark_ticks_for,
     shortest_distance_km,
 };
 use crate::model::*;
@@ -1207,29 +1207,25 @@ fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, mission: AirMis
         return;
     }
 
-    let kinds = vec![UnitKind::Aircraft; surviving_members.len()];
-    if let Some(path) = find_army_path_for_player(state, owner, loc, dest, &kinds) {
-        if let Some(&first) = path.front() {
-            if let Some(ticks) = army_edge_ticks_for_player(state, owner, loc, first, &kinds) {
-                let mv = Movement::new(path, ticks, false);
-                if let Some(a) = state.armies.get_mut(&aid) {
-                    a.movement = Some(mv.clone());
-                    a.air_mission = Some(AirMission {
-                        kind: mission.kind,
-                        home_base: dest,
-                        target: mission.target,
-                        returning: true,
-                        patrol_fuel_ticks: 0,
-                    });
-                }
-                for uid in surviving_members {
-                    if let Some(u) = state.units.get_mut(&uid) {
-                        u.movement = Some(mv.clone());
-                    }
-                }
-                return;
+    let path = VecDeque::from([dest]);
+    if let Some(ticks) = air_direct_ticks(state, owner, loc, dest, &surviving_members) {
+        let mv = Movement::new(path, ticks, false);
+        if let Some(a) = state.armies.get_mut(&aid) {
+            a.movement = Some(mv.clone());
+            a.air_mission = Some(AirMission {
+                kind: mission.kind,
+                home_base: dest,
+                target: mission.target,
+                returning: true,
+                patrol_fuel_ticks: 0,
+            });
+        }
+        for uid in surviving_members {
+            if let Some(u) = state.units.get_mut(&uid) {
+                u.movement = Some(mv.clone());
             }
         }
+        return;
     }
     if let Some(a) = state.armies.get_mut(&aid) {
         a.air_mission = None;
@@ -3170,7 +3166,19 @@ mod tests {
             },
         )
         .unwrap();
-        // Ida (2 saltos de 1 tick) + volta obrigatória (2 saltos de 1 tick)
+        assert_eq!(
+            s.armies[&air_army]
+                .movement
+                .as_ref()
+                .unwrap()
+                .path
+                .iter()
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![3],
+            "a missão aérea deve voar diretamente ao alvo, sem nós terrestres intermediários"
+        );
+        // Voo direto de ida + retorno obrigatório também direto.
         run(&mut s, 5);
         assert_eq!(
             s.armies[&air_army].location, 1,
