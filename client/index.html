@@ -6343,6 +6343,7 @@ const PROP_PORT_LIFT = 0.35; // porto fica quase sobre a linha da costa
 const PROP_LIFT = 1.05; // sobe a fileira acima do exército parado no centróide
 const PROP_DESTROYED_ALPHA = 0.45;
 const PROP_SOURCE = 'province-props';
+const PROP_ASSET_VERSION = '0b8ae89';
 const BUILDING_PROP = {
   Barracks: 'barracks', Factory: 'factory', Airbase: 'airbase', Port: 'port',
   SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar',
@@ -6350,8 +6351,9 @@ const BUILDING_PROP = {
 const BUILDING_PROP_ORDER = ['Fortification', 'Barracks', 'Factory', 'SupplyDepot', 'Airbase', 'Port', 'RadarStation'];
 
 function requestPropSprite(name, color) {
-  const key = `prop:${name}|256|${color || 'none'}`;
-  const { baseUrl, maskUrl } = variantUrls(`/assets/props/${name}`, false);
+  const key = `prop:${name}|${PROP_ASSET_VERSION}|256|${color || 'none'}`;
+  const baseUrl = `/assets/props/${name}?v=${PROP_ASSET_VERSION}`;
+  const maskUrl = `/assets/props/${name}?mask=1&v=${PROP_ASSET_VERSION}`;
   return requestTintedImage(key, baseUrl, maskUrl, color, `prop/${name}`);
 }
 
