@@ -83,3 +83,24 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Foi incluído um teste específico para a detecção de inimigos dentro do alcance visual de tropas amigas.
 - Os testes anteriores de invasão pela fronteira, combate e ocultação de rotas inimigas continuam passando.
 - Todos os 94 testes do projeto passaram após a alteração.
+
+## 05/12/2026 — Alcance de visão por distância e círculos de sensores
+
+### Correção da revelação distante
+
+- A visão deixou de usar saltos inteiros entre províncias, que podiam revelar uma região vizinha inteira mesmo quando o inimigo estava muito distante.
+- O alcance agora considera as distâncias em quilômetros existentes nas rotas do mapa.
+- Cada nível de visão equivale a 450 km: infantaria e blindados comuns alcançam 450 km; unidades com visão 2 alcançam 900 km.
+- Estações de radar operacionais possuem alcance de 1.800 km e detectam contatos sem revelar automaticamente sua composição.
+
+### Indicação visual
+
+- Todas as unidades próprias e aliadas exibem uma área circular clara correspondente ao alcance de visão.
+- Estações de radar próprias e aliadas exibem uma área circular amarela correspondente à cobertura do radar.
+- Inimigos fora dessas áreas permanecem ocultos, exceto quando invadem território amigo ou entram em combate com uma tropa amiga.
+
+### Validação
+
+- Foi adicionado um teste garantindo que a infantaria não revele inimigos além do alcance definido em quilômetros.
+- Os testes de contato de radar, invasão de território e combate continuam passando.
+- Todos os 95 testes do projeto passaram após a correção.

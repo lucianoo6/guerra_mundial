@@ -5,6 +5,9 @@ use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+const VISION_KM_PER_LEVEL: u32 = 450;
+const RADAR_STATION_RANGE_KM: u32 = 1_800;
+
 mod double_option {
     use serde::{Deserialize, Deserializer};
 
@@ -289,7 +292,7 @@ impl GameState {
         // Visão direta das unidades amigas. Ela é separada da visão territorial
         // para que uma construção ou uma província conhecida não revele, por si
         // só, todas as forças inimigas presentes no local.
-        let mut unit_vision_seeds: BTreeMap<ProvinceId, u8> = BTreeMap::new();
+        let mut unit_vision_seeds: BTreeMap<ProvinceId, u32> = BTreeMap::new();
         for unit in self.units.values() {
             if !friendly_owners.contains(&unit.owner) {
                 continue;
@@ -305,39 +308,38 @@ impl GameState {
                         .flatten()
                 })
                 .unwrap_or(unit.location);
-            let range = self
-                .config
-                .unit(unit.kind)
-                .vision_range
-                .saturating_add(self.tech_vision_bonus(unit.owner, unit.kind));
+            let range = u32::from(
+                self.config
+                    .unit(unit.kind)
+                    .vision_range
+                    .saturating_add(self.tech_vision_bonus(unit.owner, unit.kind)),
+            ) * VISION_KM_PER_LEVEL;
             unit_vision_seeds
                 .entry(sensor_location)
                 .and_modify(|depth| *depth = (*depth).max(range))
                 .or_insert(range);
         }
         let mut unit_vision_set = BTreeSet::new();
-        let mut unit_vision_best: BTreeMap<ProvinceId, u8> = BTreeMap::new();
-        let mut unit_vision_queue: VecDeque<(ProvinceId, u8)> = VecDeque::new();
-        for (province, depth) in unit_vision_seeds {
+        let mut unit_vision_best: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+        let mut unit_vision_queue: VecDeque<(ProvinceId, u32)> = VecDeque::new();
+        for (province, range_km) in unit_vision_seeds {
             unit_vision_set.insert(province);
-            unit_vision_best.insert(province, depth);
-            if depth > 0 {
-                unit_vision_queue.push_back((province, depth));
+            unit_vision_best.insert(province, range_km);
+            if range_km > 0 {
+                unit_vision_queue.push_back((province, range_km));
             }
         }
-        while let Some((current, remaining)) = unit_vision_queue.pop_front() {
-            if remaining == 0 {
-                continue;
-            }
+        while let Some((current, remaining_km)) = unit_vision_queue.pop_front() {
             let Some(province) = self.provinces.get(&current) else {
                 continue;
             };
-            let next_remaining = remaining - 1;
             for neighbor in &province.neighbors {
+                if neighbor.km > remaining_km {
+                    continue;
+                }
+                let next_remaining = remaining_km - neighbor.km;
                 unit_vision_set.insert(neighbor.id);
-                if next_remaining > 0
-                    && unit_vision_best.get(&neighbor.id).copied().unwrap_or(0) < next_remaining
-                {
+                if unit_vision_best.get(&neighbor.id).copied().unwrap_or(0) < next_remaining {
                     unit_vision_best.insert(neighbor.id, next_remaining);
                     unit_vision_queue.push_back((neighbor.id, next_remaining));
                 }
@@ -560,15 +562,15 @@ impl GameState {
     pub fn radar_provinces_for(&self, viewer: PlayerId) -> BTreeSet<ProvinceId> {
         let mut friendly = self.allies_of(viewer);
         friendly.insert(viewer);
-        let mut seeds: BTreeMap<ProvinceId, u8> = BTreeMap::new();
+        let mut seeds: BTreeMap<ProvinceId, u32> = BTreeMap::new();
         for p in self.provinces.values() {
             if p.owner.is_some_and(|o| friendly.contains(&o))
                 && p.has_operational_building(BuildingKind::RadarStation)
             {
                 seeds
                     .entry(p.id)
-                    .and_modify(|d| *d = (*d).max(4))
-                    .or_insert(4);
+                    .and_modify(|range| *range = (*range).max(RADAR_STATION_RANGE_KM))
+                    .or_insert(RADAR_STATION_RANGE_KM);
             }
         }
         for u in self.units.values() {
@@ -578,36 +580,40 @@ impl GameState {
                     UnitKind::Aircraft | UnitKind::Navy | UnitKind::AntiAir
                 )
             {
-                let r = if u.kind == UnitKind::AntiAir { 2 } else { 3 };
+                let range_km = if u.kind == UnitKind::AntiAir {
+                    2 * VISION_KM_PER_LEVEL
+                } else {
+                    3 * VISION_KM_PER_LEVEL
+                };
                 seeds
                     .entry(u.location)
-                    .and_modify(|d| *d = (*d).max(r))
-                    .or_insert(r);
+                    .and_modify(|range| *range = (*range).max(range_km))
+                    .or_insert(range_km);
             }
         }
         let mut covered = BTreeSet::new();
-        let mut best_rem: BTreeMap<ProvinceId, u8> = BTreeMap::new();
-        let mut queue: VecDeque<(ProvinceId, u8)> = VecDeque::new();
-        for (pid, depth) in seeds {
+        let mut best_rem: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+        let mut queue: VecDeque<(ProvinceId, u32)> = VecDeque::new();
+        for (pid, range_km) in seeds {
             covered.insert(pid);
-            best_rem.insert(pid, depth);
-            if depth > 0 {
-                queue.push_back((pid, depth));
+            best_rem.insert(pid, range_km);
+            if range_km > 0 {
+                queue.push_back((pid, range_km));
             }
         }
-        while let Some((cur, rem)) = queue.pop_front() {
-            if rem == 0 {
-                continue;
-            }
+        while let Some((cur, remaining_km)) = queue.pop_front() {
             let Some(p) = self.provinces.get(&cur) else {
                 continue;
             };
-            let next_rem = rem - 1;
             for nb in &p.neighbors {
+                if nb.km > remaining_km {
+                    continue;
+                }
+                let next_remaining = remaining_km - nb.km;
                 covered.insert(nb.id);
-                if next_rem > 0 && best_rem.get(&nb.id).copied().unwrap_or(0) < next_rem {
-                    best_rem.insert(nb.id, next_rem);
-                    queue.push_back((nb.id, next_rem));
+                if best_rem.get(&nb.id).copied().unwrap_or(0) < next_remaining {
+                    best_rem.insert(nb.id, next_remaining);
+                    queue.push_back((nb.id, next_remaining));
                 }
             }
         }
@@ -879,6 +885,31 @@ mod tests {
         assert!(view.armies.contains_key(&friendly));
         assert!(view.armies.contains_key(&enemy));
         assert!(view.units.contains_key(&102));
+    }
+
+    #[test]
+    fn infantaria_nao_revela_inimigo_alem_do_seu_alcance_em_km() {
+        let mut s = GameState::demo();
+        s.spawn_army_for_unit(Unit {
+            id: 103,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let distant_enemy = s.spawn_army_for_unit(Unit {
+            id: 104,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 3,
+            movement: None,
+            supplied: true,
+        });
+
+        assert!(!s.visible_for(1).armies.contains_key(&distant_enemy));
     }
 
     #[test]

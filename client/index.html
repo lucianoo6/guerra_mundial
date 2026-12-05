@@ -4464,16 +4464,21 @@ async function init() {
     map.addSource('unit-radar', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({
       id: 'unit-radar-glow',
-      type: 'circle',
+      type: 'fill',
       source: 'unit-radar',
       paint: {
-        'circle-radius': ['get', 'radius'],
-        'circle-color': '#dff8ff',
-        'circle-opacity': 0.13,
-        'circle-blur': 0.35,
-        'circle-stroke-color': 'rgba(186, 230, 253, 0.68)',
-        'circle-stroke-width': 1.4,
-        'circle-stroke-opacity': 0.8,
+        'fill-color': ['case', ['==', ['get', 'sensor'], 'station'], '#fde68a', '#dff8ff'],
+        'fill-opacity': ['case', ['==', ['get', 'sensor'], 'station'], 0.10, 0.13],
+      },
+    });
+    map.addLayer({
+      id: 'unit-radar-line',
+      type: 'line',
+      source: 'unit-radar',
+      paint: {
+        'line-color': ['case', ['==', ['get', 'sensor'], 'station'], '#fbbf24', '#bae6fd'],
+        'line-width': 1.4,
+        'line-opacity': 0.75,
       },
     });
     // 5) Fronteiras finas de províncias (legíveis sobre vegetação e deserto)
@@ -6223,6 +6228,34 @@ function renderProps() {
   map.getSource(PROP_SOURCE).setData({ type: 'FeatureCollection', features });
 }
 
+const VISION_KM_PER_LEVEL = 450;
+const RADAR_STATION_RANGE_KM = 1800;
+
+function sensorCircleFeature(center, radiusKm, sensor, id) {
+  const earthRadiusKm = 6371;
+  const angularDistance = radiusKm / earthRadiusKm;
+  const lon1 = center[0] * Math.PI / 180;
+  const lat1 = center[1] * Math.PI / 180;
+  const ring = [];
+  for (let i = 0; i <= 72; i++) {
+    const bearing = i / 72 * Math.PI * 2;
+    const lat2 = Math.asin(
+      Math.sin(lat1) * Math.cos(angularDistance) +
+      Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing)
+    );
+    const lon2 = lon1 + Math.atan2(
+      Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1),
+      Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2)
+    );
+    ring.push([lon2 * 180 / Math.PI, lat2 * 180 / Math.PI]);
+  }
+  return {
+    type: 'Feature',
+    geometry: { type: 'Polygon', coordinates: [ring] },
+    properties: { sensor, id, radiusKm },
+  };
+}
+
 function renderArmies() {
   const armies = Object.values(state.armies || {}).sort((a, b) => a.id - b.id);
   const now = performance.now();
@@ -6246,6 +6279,13 @@ function renderArmies() {
   // evitando dezenas de marcadores duplicados ou filas gigantes cruzando o mapa.
   const posById = new Map();
   const radarFeatures = [];
+  for (const province of Object.values(state.provinces || {})) {
+    const station = province.buildings?.RadarStation;
+    const center = centroids[province.id];
+    if (station?.hp > 0 && center && province.owner != null && isAlliedOrSelf(province.owner)) {
+      radarFeatures.push(sensorCircleFeature(center, RADAR_STATION_RANGE_KM, 'station', province.id));
+    }
+  }
   const groupBuckets = new Map(); // groupKey -> { key, slotKey, moving, owner, armies: [] }
   for (const a of armies) {
     const units = (a.units || []).map(uid => state.units[uid]).filter(Boolean);
@@ -6254,24 +6294,16 @@ function renderArmies() {
     if (!pos) continue;
     posById.set(a.id, pos);
     if (isAlliedOrSelf(a.owner)) {
-      const nextProvince = a.movement?.path?.[0];
-      const movementFraction = a.movement
-        ? 1 - (a.movement.ticks_left || 0) / Math.max(1, a.movement.ticks_total || 1)
-        : 0;
-      const effectiveProvince = nextProvince != null && movementFraction >= 0.5 ? nextProvince : a.location;
-      const provinceOwner = state.provinces?.[effectiveProvince]?.owner;
-      const outsideFriendlyTerritory = provinceOwner == null || !isAlliedOrSelf(provinceOwner);
-      if (outsideFriendlyTerritory) {
-        const visionRange = units.reduce((range, unit) => {
-          const base = state.config?.units?.[unit.kind]?.vision_range || 0;
-          return Math.max(range, base);
-        }, 0);
-        radarFeatures.push({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: pos },
-          properties: { radius: 42 + visionRange * 24 },
-        });
-      }
+      const visionRange = units.reduce((range, unit) => {
+        const base = state.config?.units?.[unit.kind]?.vision_range || 0;
+        return Math.max(range, base);
+      }, 0);
+      radarFeatures.push(sensorCircleFeature(
+        pos,
+        Math.max(1, visionRange) * VISION_KM_PER_LEVEL,
+        'unit',
+        a.id
+      ));
     }
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
     let slotKey, groupKey;
