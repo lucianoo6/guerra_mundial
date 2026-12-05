@@ -23,6 +23,20 @@ pub const MAT_LAMP_RED: u8 = 10;
 pub const MAT_STEEL: u8 = 11;
 /// Grade/tela escura de motor e exaustão.
 pub const MAT_GRILLE: u8 = 12;
+/// Asfalto de pista e pátio.
+pub const MAT_ASPHALT: u8 = 13;
+/// Tinta clara (faixas de pista, antenas parabólicas).
+pub const MAT_PAINT: u8 = 14;
+/// Água do porto.
+pub const MAT_WATER: u8 = 15;
+/// Amarelo de guindaste e sinalização.
+pub const MAT_YELLOW: u8 = 16;
+/// Areia de chão e sacos de areia.
+pub const MAT_SAND: u8 = 17;
+/// Madeira (caixotes, torre de vigia, pranchas).
+pub const MAT_WOOD: u8 = 18;
+/// Telhado de chapa ondulada verde-oliva.
+pub const MAT_OLIVE_ROOF: u8 = 19;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Material {
@@ -126,7 +140,24 @@ pub fn material_for(id: u8, palette: CamoPalette) -> Material {
         },
         MAT_STOWAGE => mat(palette.stowage_color(), 0.06, 10.0, 0.15, 0.7),
         MAT_CONCRETE => mat(Vec3::new(0.40, 0.38, 0.33), 0.08, 12.0, 0.25, 0.3),
-        MAT_ROOF => mat(Vec3::new(0.24, 0.10, 0.07), 0.08, 12.0, 0.2, 0.2),
+        // Chapa metálica cinza (telhados, hangares, cascos de navio).
+        MAT_ROOF => mat(Vec3::new(0.20, 0.215, 0.225), 0.30, 30.0, 0.3, 0.12),
+        MAT_ASPHALT => Material {
+            plain: true,
+            ..mat(Vec3::new(0.045, 0.046, 0.048), 0.10, 10.0, 0.05, 0.15)
+        },
+        MAT_PAINT => Material {
+            plain: true,
+            ..mat(Vec3::new(0.62, 0.62, 0.58), 0.12, 16.0, 0.0, 0.08)
+        },
+        MAT_WATER => Material {
+            plain: true,
+            ..mat(Vec3::new(0.02, 0.075, 0.13), 1.0, 70.0, 0.0, 0.0)
+        },
+        MAT_YELLOW => mat(Vec3::new(0.62, 0.40, 0.04), 0.30, 30.0, 0.35, 0.15),
+        MAT_SAND => mat(Vec3::new(0.42, 0.33, 0.19), 0.04, 8.0, 0.1, 0.15),
+        MAT_WOOD => mat(Vec3::new(0.24, 0.13, 0.055), 0.06, 10.0, 0.2, 0.25),
+        MAT_OLIVE_ROOF => mat(Vec3::new(0.11, 0.13, 0.06), 0.22, 26.0, 0.3, 0.15),
         MAT_RUBBER => Material {
             plain: true,
             ..mat(Vec3::new(0.028, 0.027, 0.026), 0.12, 12.0, 0.15, 0.55)

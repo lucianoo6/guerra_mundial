@@ -1367,6 +1367,9 @@ pub fn army_edge_ticks(
     kinds: &[UnitKind],
     config: &GameConfig,
 ) -> Option<u32> {
+    if kinds.contains(&UnitKind::Navy) && is_land_edge(provinces, from, to) {
+        return None;
+    }
     let mut slowest = 0u32;
     for &k in kinds {
         let t = edge_ticks(provinces, from, to, k, config)?;
@@ -1375,6 +1378,16 @@ pub fn army_edge_ticks(
         }
     }
     (slowest > 0).then_some(slowest)
+}
+
+/// `true` quando `from -> to` liga duas províncias terrestres (estrada): navios não navegam por ela.
+fn is_land_edge(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    from: ProvinceId,
+    to: ProvinceId,
+) -> bool {
+    let is_land = |pid| provinces.get(&pid).is_some_and(|p| !p.is_sea);
+    is_land(from) && is_land(to)
 }
 
 /// Verifica se uma unidade naval pode entrar em `to` (zona marítima ou porto aliado/próprio).
@@ -1448,7 +1461,10 @@ pub fn army_edge_ticks_for_player(
     to: ProvinceId,
     kinds: &[UnitKind],
 ) -> Option<u32> {
-    if kinds.contains(&UnitKind::Navy) && !naval_can_enter(state, player, to) {
+    if kinds.contains(&UnitKind::Navy)
+        && (state.edge_type(from, to) == Some(EdgeType::Road)
+            || !naval_can_enter(state, player, to))
+    {
         return None;
     }
     let mut slowest = 0u32;

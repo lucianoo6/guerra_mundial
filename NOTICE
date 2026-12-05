@@ -12,3 +12,15 @@ genéricos e criados inteiramente por código (SDF / ray marching em CPU).
   "Obus Autopropulsado").
 - A geração é 100% determinística e reprodutível a partir do código-fonte em
   `tools/sprite-gen/`.
+
+Dados geográficos de terceiros
+------------------------------
+
+- Fronteiras de países e estados: Natural Earth (naturalearthdata.com),
+  domínio público.
+- Traçados marítimos (`data/sea-routes.json`), gerados por
+  `tools/sea_routes.py` a partir da rede "marnet" do projeto searoute da
+  Eurostat (github.com/eurostat/searoute, licença EUPL-1.2). A rede deriva da
+  "Global Shipping Lane Network, World, 2000" do Oak Ridge National
+  Laboratory (ORNL CTA). Os termos de licença da rede da ORNL ainda não foram
+  verificados.

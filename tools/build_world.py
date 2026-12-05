@@ -29,6 +29,9 @@ DEFAULT_SPLIT = "BRA,USA,RUS,CHN,CAN,AUS,IND,ARG,MEX"
 GRID = 10          # vértices arredondados a 0,1 grau para achar fronteiras em comum
 MIN_SHARED = 2     # vértices em comum para considerar vizinhos
 SEA_LINKS = 2      # ilhas sem vizinho ganham ligação marítima com os N mais próximos
+COAST_PROBE = 0.15         # graus: distância da sonda que testa se há água ao lado do vértice
+COAST_MAX_SAMPLES = 400    # vértices de borda testados por província (limita o custo)
+LAND_INDEX_CELL = 1.0      # graus: célula do índice espacial dos polígonos terrestres
 
 
 def prop(p, *keys):
@@ -276,21 +279,35 @@ def sea_basin_name(cx, cy, row, col):
 
 def build_sea_zones(items, simp_by_id, owners, adj, land_pairs, start_id, step=15):
     """Gera grade oceânica automática (J7) e conecta províncias costeiras às zonas marítimas."""
-    # Índice de bounding boxes dos polígonos terrestres simplificados para teste rápido ponto-em-polígono
-    land_polys = []
+    # Índice espacial (células de 1°) dos polígonos terrestres simplificados para ponto-em-polígono rápido
+    land_index = defaultdict(list)
     for it in items:
         for pg in simp_by_id[it["id"]]:
             ring = pg[0]
             xs = [p[0] for p in ring]
             ys = [p[1] for p in ring]
-            land_polys.append((min(xs), max(xs), min(ys), max(ys), ring))
+            entry = (min(xs), max(xs), min(ys), max(ys), ring)
+            for gx in range(math.floor(entry[0] / LAND_INDEX_CELL), math.floor(entry[1] / LAND_INDEX_CELL) + 1):
+                for gy in range(math.floor(entry[2] / LAND_INDEX_CELL), math.floor(entry[3] / LAND_INDEX_CELL) + 1):
+                    land_index[(gx, gy)].append(entry)
 
     def is_land(x, y):
-        for minx, maxx, miny, maxy, ring in land_polys:
+        cell = (math.floor(x / LAND_INDEX_CELL), math.floor(y / LAND_INDEX_CELL))
+        for minx, maxx, miny, maxy, ring in land_index.get(cell, ()):
             if minx <= x <= maxx and miny <= y <= maxy:
                 if point_in_ring(x, y, ring):
                     return True
         return False
+
+    probe_dirs = [(math.cos(a), math.sin(a)) for a in (k * math.pi / 4 for k in range(8))]
+
+    def water_probe(x, y):
+        """Ponto de água logo ao lado do vértice (ou None se ele está cercado de terra)."""
+        for dx, dy in probe_dirs:
+            px, py = x + dx * COAST_PROBE, y + dy * COAST_PROBE
+            if -60 <= py < 75 and not is_land(px, py):
+                return (px, py)
+        return None
 
     lat_bands = list(range(-60, 75, step))   # 9 faixas (-60..75)
     lon_cols = list(range(-180, 180, step))  # 24 colunas (-180..180)
@@ -346,33 +363,57 @@ def build_sea_zones(items, simp_by_id, owners, adj, land_pairs, start_id, step=1
                 adj[sid].add(nb["id"])
                 adj[nb["id"]].add(sid)
 
-    # Identifica províncias costeiras via vértices de fronteira exclusivos (não compartilhados com terra)
+    # Costa real: vértice de borda não compartilhado com outra província E com água ao lado.
+    # (Divisas entre bases diferentes, como estados x país vizinho, não compartilham vértices
+    # mas ficam cercadas de terra, então não viram costa.)
     sea_list = list(sea_cells.values())
     coastal_count = 0
+    coast_anchors = {}  # pid -> {sid: {"land": [x, y], "water": [x, y]}}
+
+    def cell_of(x, y):
+        r = int(math.floor((y - (-60)) / step))
+        c = int(math.floor((x - (-180)) / step)) % ncols
+        return sea_cells.get((r, c))
+
     for it in items:
         pid = it["id"]
-        coast_pts = [(k[0] / GRID, k[1] / GRID) for k in it["keys"] if len(owners[k]) == 1]
-        if len(coast_pts) < 2:
+        border = sorted(k for k in it["keys"] if len(owners[k]) == 1)
+        if len(border) < 2:
             continue
-        # Encontra zonas marítimas que contêm ou tangenciam os vértices costeiros da província
-        linked = set()
-        for px, py in coast_pts[:: max(1, len(coast_pts) // 24)]:
-            r = int(math.floor((py - (-60)) / step))
-            c = int(math.floor((px - (-180)) / step)) % ncols
-            if (r, c) in sea_cells:
-                linked.add(sea_cells[(r, c)]["id"])
-        if not linked:
-            # Fallback para província costeira cuja célula local foi quase toda terra: zona marítima mais próxima < 1400km
+        stride = max(1, len(border) // COAST_MAX_SAMPLES)
+        best = {}  # sid -> (dist², land, water)
+        for k in border[::stride]:
+            x, y = k[0] / GRID, k[1] / GRID
+            water = water_probe(x, y)
+            if water is None:
+                continue
+            cell = cell_of(*water)
+            if cell is None:
+                continue
+            d = (water[0] - cell["cx"]) ** 2 + (water[1] - cell["cy"]) ** 2
+            if cell["id"] not in best or d < best[cell["id"]][0]:
+                best[cell["id"]] = (d, (x, y), water)
+        if not best:
+            # Fallback para costa cuja célula local foi quase toda terra: zona marítima mais próxima < 1400km
             best_sea = min(sea_list, key=lambda sc: haversine((it["cx"], it["cy"]), (sc["cx"], sc["cy"])))
             if haversine((it["cx"], it["cy"]), (best_sea["cx"], best_sea["cy"])) <= 1400:
-                linked.add(best_sea["id"])
-        if linked:
+                best[best_sea["id"]] = None
+        if best:
             coastal_count += 1
-            for sid in linked:
+            anchors = {}
+            for sid, hit in sorted(best.items()):
                 adj[pid].add(sid)
                 adj[sid].add(pid)
+                if hit:
+                    _, land, water = hit
+                    anchors[str(sid)] = {
+                        "land": [round(land[0], 3), round(land[1], 3)],
+                        "water": [round(water[0], 3), round(water[1], 3)],
+                    }
+            if anchors:
+                coast_anchors[pid] = anchors
 
-    return sea_list, coastal_count
+    return sea_list, coastal_count, coast_anchors
 
 
 def main():
@@ -385,6 +426,8 @@ def main():
     ap.add_argument("--simplify", type=float, default=0.03, help="tolerância (graus) da geometria exibida")
     ap.add_argument("--min-area", type=float, default=0.05, help="ilhotas menores que isso (graus²) não são desenhadas")
     ap.add_argument("--out", default="data")
+    ap.add_argument("--marnet", default="data/cache/marnet_plus_20km.gpkg",
+                    help="rede marítima do searoute (GeoPackage) para os traçados de navios; ausente = sem traçados")
     args = ap.parse_args()
 
     split = set() if args.split.lower() == "none" else {c.strip().upper() for c in args.split.split(",") if c.strip()}
@@ -474,10 +517,17 @@ def main():
         it["id"]: simplify_polygons(it["polys"], args.simplify, args.min_area)
         for it in items
     }
-    sea_list, coastal_count = build_sea_zones(
+    sea_list, coastal_count, coast_anchors = build_sea_zones(
         items, simp_by_id, owners, adj, land_pairs, start_id=len(items) + 1
     )
     sea_by_id = {sc["id"]: sc for sc in sea_list}
+
+    sea_routes, dropped_routes = {}, 0
+    if args.marnet and Path(args.marnet).exists():
+        from sea_routes import build_routes  # importado só quando há rede marítima
+        sea_routes, dropped_routes = build_routes(args.marnet, sea_list, coast_anchors, adj)
+    else:
+        print(f"Aviso: rede marítima {args.marnet} ausente; navios usarão linhas retas.")
 
     def any_pos(i):
         if i in by_id:
@@ -511,7 +561,8 @@ def main():
             "type": "Feature",
             "properties": {"id": it["id"], "name": it["name"], "iso": it["iso"], "country": it["country"],
                            "terrain": terrain, "is_sea": False,
-                           "cx": round(it["cx"], 3), "cy": round(it["cy"], 3)},
+                           "cx": round(it["cx"], 3), "cy": round(it["cy"], 3),
+                           **({"coast": coast_anchors[pid]} if pid in coast_anchors else {})},
             "geometry": {"type": "MultiPolygon", "coordinates": simp_by_id[pid]},
         })
 
@@ -577,11 +628,15 @@ def main():
     (out / "world.geojson").write_text(geo_text, encoding="utf-8")
     countries_text = json.dumps({"type": "FeatureCollection", "features": country_features}, ensure_ascii=False, separators=(",", ":"))
     (out / "countries.geojson").write_text(countries_text, encoding="utf-8")
+    routes_text = json.dumps(sea_routes, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    (out / "sea-routes.json").write_text(routes_text, encoding="utf-8")
     total = sum(len(v) for v in adj.values()) // 2
     print(f"{len(items)} províncias terrestres ({len(split_done)} países divididos) + {len(sea_list)} zonas marítimas | "
           f"{coastal_count} províncias costeiras | {land_edges} fronteiras terrestres | {total - land_edges} ligações marítimas")
     print(f"world.geojson: {len(geo_text) / 1e6:.1f} MB | countries.geojson: {len(countries_text) / 1e6:.1f} MB ({len(country_features)} países)")
     print("Ilhas ligadas por mar:", ", ".join(by_id[i]["iso"] for i in islands) or "nenhuma")
+    print(f"sea-routes.json: {len(sea_routes)} traçados ({dropped_routes} descartados por desvio) | "
+          f"{len(routes_text) / 1e6:.2f} MB")
     print("Gravado em", out.resolve())
 
 
