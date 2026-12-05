@@ -13,6 +13,10 @@ pub enum Command {
         province: ProvinceId,
         kind: UnitKind,
     },
+    ProduceUnit {
+        province: ProvinceId,
+        definition_id: String,
+    },
     Move {
         unit: UnitId,
         to: ProvinceId,
@@ -155,6 +159,34 @@ fn army_unit_kinds(state: &GameState, unit_ids: &[UnitId]) -> Vec<UnitKind> {
         .collect()
 }
 
+fn player_resource_is_empty(state: &GameState, player: PlayerId, resource: &str) -> bool {
+    state.players.get(&player).is_none_or(|pl| match resource {
+        "oil" => pl.resources.oil <= 0,
+        "metal" => pl.resources.metal <= 0,
+        _ => true,
+    })
+}
+
+fn kinds_require_fuel(state: &GameState, kinds: &[UnitKind]) -> bool {
+    kinds
+        .iter()
+        .any(|&kind| state.config.unit(kind).upkeep.oil > 0)
+}
+
+fn path_enters_hostile_territory(
+    state: &GameState,
+    player: PlayerId,
+    path: &VecDeque<ProvinceId>,
+) -> bool {
+    path.iter().any(|province_id| {
+        state
+            .provinces
+            .get(province_id)
+            .and_then(|province| province.owner)
+            .is_some_and(|owner| !state.are_allied(owner, player))
+    })
+}
+
 fn set_army_movement(state: &mut GameState, army_id: ArmyId, mv: Option<Movement>) {
     let members = match state.armies.get_mut(&army_id) {
         Some(a) => {
@@ -170,6 +202,60 @@ fn set_army_movement(state: &mut GameState, army_id: ArmyId, mv: Option<Movement
     }
 }
 
+fn start_production(
+    state: &mut GameState,
+    player: PlayerId,
+    province: ProvinceId,
+    kind: UnitKind,
+    definition_id: Option<String>,
+) -> Result<(), CommandError> {
+    let stats = state
+        .config
+        .definition_stats(definition_id.as_deref(), kind)
+        .clone();
+    if let Some(ref tech_id) = stats.required_tech {
+        if !state
+            .players
+            .get(&player)
+            .is_some_and(|pl| pl.researched_techs.contains(tech_id))
+        {
+            return Err(CommandError::TechRequired);
+        }
+    }
+    let prov = state
+        .provinces
+        .get(&province)
+        .ok_or(CommandError::UnknownProvince)?;
+    if prov.is_sea {
+        return Err(CommandError::InvalidTarget);
+    }
+    if prov.owner != Some(player) {
+        return Err(CommandError::NotYourProvince);
+    }
+    if let Some(required) = stats.required_building {
+        if !prov.has_operational_building(required) {
+            return Err(CommandError::BuildingRequired);
+        }
+    }
+    let resources = &mut state
+        .players
+        .get_mut(&player)
+        .ok_or(CommandError::UnknownPlayer)?
+        .resources;
+    if !resources.can_afford(&stats.cost) {
+        return Err(CommandError::NotEnoughResources);
+    }
+    resources.sub(&stats.cost);
+    state.production.push(ProductionOrder {
+        owner: player,
+        province,
+        kind,
+        definition_id,
+        ticks_left: stats.build_ticks,
+    });
+    Ok(())
+}
+
 pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<(), CommandError> {
     if state.finished {
         return Err(CommandError::GameFinished);
@@ -179,46 +265,23 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
     }
     match cmd {
         Command::Produce { province, kind } => {
-            let stats = state.config.unit(kind).clone();
-            if let Some(ref tech_id) = stats.required_tech {
-                let has_tech = state
-                    .players
-                    .get(&player)
-                    .is_some_and(|pl| pl.researched_techs.contains(tech_id));
-                if !has_tech {
-                    return Err(CommandError::TechRequired);
-                }
-            }
-            let prov = state
-                .provinces
-                .get(&province)
-                .ok_or(CommandError::UnknownProvince)?;
-            if prov.is_sea {
-                return Err(CommandError::InvalidTarget);
-            }
-            if prov.owner != Some(player) {
-                return Err(CommandError::NotYourProvince);
-            }
-            if let Some(req_b) = stats.required_building {
-                if !prov.has_operational_building(req_b) {
-                    return Err(CommandError::BuildingRequired);
-                }
-            }
-            let pl = state
-                .players
-                .get_mut(&player)
-                .ok_or(CommandError::UnknownPlayer)?;
-            if !pl.resources.can_afford(&stats.cost) {
-                return Err(CommandError::NotEnoughResources);
-            }
-            pl.resources.sub(&stats.cost);
-            state.production.push(ProductionOrder {
-                owner: player,
+            start_production(state, player, province, kind, None)
+        }
+        Command::ProduceUnit {
+            province,
+            definition_id,
+        } => {
+            let definition = state
+                .config
+                .unit_definition(&definition_id)
+                .ok_or(CommandError::InvalidTarget)?;
+            start_production(
+                state,
+                player,
                 province,
-                kind,
-                ticks_left: stats.build_ticks,
-            });
-            Ok(())
+                definition.kind,
+                Some(definition_id),
+            )
         }
         Command::Move { unit, to } => {
             if let Some(aid) = state.army_of_unit(unit) {
@@ -234,11 +297,28 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (u.location, u.kind)
             };
+            let unit_stats = state.stats_for_unit(&state.units[&unit]).clone();
+            if unit_stats.upkeep.oil > 0 && player_resource_is_empty(state, player, "oil") {
+                return Err(CommandError::NotEnoughResources);
+            }
             let path = find_path(&state.provinces, from, to, kind, &state.config)
                 .ok_or(CommandError::NoPath)?;
+            if player_resource_is_empty(state, player, "metal")
+                && path_enters_hostile_territory(state, player, &path)
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let first = *path.front().ok_or(CommandError::NoPath)?;
-            let ticks = edge_ticks(&state.provinces, from, first, kind, &state.config)
-                .ok_or(CommandError::NoPath)?;
+            let ticks = edge_ticks_for_stats(
+                &state.provinces,
+                from,
+                first,
+                kind,
+                &unit_stats,
+                &state.config,
+                0,
+            )
+            .ok_or(CommandError::NoPath)?;
             if let Some(u) = state.units.get_mut(&unit) {
                 u.movement = Some(Movement::new(path, ticks, false));
             }
@@ -258,6 +338,10 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (u.location, u.kind)
             };
+            let unit_stats = state.stats_for_unit(&state.units[&unit]).clone();
+            if unit_stats.upkeep.oil > 0 && player_resource_is_empty(state, player, "oil") {
+                return Err(CommandError::NotEnoughResources);
+            }
             let in_combat = state
                 .units
                 .values()
@@ -265,8 +349,16 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !in_combat {
                 return Err(CommandError::InvalidTarget);
             }
-            let base_ticks = edge_ticks(&state.provinces, from, to, kind, &state.config)
-                .ok_or(CommandError::NotAdjacent)?;
+            let base_ticks = edge_ticks_for_stats(
+                &state.provinces,
+                from,
+                to,
+                kind,
+                &unit_stats,
+                &state.config,
+                0,
+            )
+            .ok_or(CommandError::NotAdjacent)?;
             let dest_ok = state.provinces.get(&to).is_some_and(|p| {
                 if p.is_sea {
                     kind == UnitKind::Navy
@@ -444,7 +536,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !state.provinces.contains_key(&to) {
                 return Err(CommandError::UnknownProvince);
             }
-            let (from, kinds) = {
+            let (from, kinds, current_movement) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -459,8 +551,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if ks.is_empty() {
                     return Err(CommandError::UnknownArmy);
                 }
-                (a.location, ks)
+                (a.location, ks, a.movement.clone())
             };
+            let current_next = current_movement
+                .as_ref()
+                .filter(|movement| !movement.retreating)
+                .and_then(|movement| movement.path.front().copied());
+            let routing_from = current_next.unwrap_or(from);
             // Aeronaves só podem se reposicionar (FerryTransfer) para Base Aérea aliada dentro do ferry_radius (2x).
             if kinds.contains(&UnitKind::Aircraft) {
                 let valid_airbase = state.provinces.get(&to).is_some_and(|p| {
@@ -471,15 +568,30 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if !valid_airbase {
                     return Err(CommandError::BuildingRequired);
                 }
-                let dist_km =
-                    shortest_distance_km(&state.provinces, from, to).ok_or(CommandError::NoPath)?;
+                let dist_km = shortest_distance_km(&state.provinces, routing_from, to)
+                    .ok_or(CommandError::NoPath)?;
                 let ferry_max = state.config.air_mission_max_km.saturating_mul(2);
                 if dist_km > ferry_max {
                     return Err(CommandError::OutOfRange);
                 }
             }
-            let path = find_army_path_for_player(state, player, from, to, &kinds)
-                .ok_or(CommandError::NoPath)?;
+            let mut path = if routing_from == to {
+                VecDeque::new()
+            } else {
+                find_army_path_for_player(state, player, routing_from, to, &kinds)
+                    .ok_or(CommandError::NoPath)?
+            };
+            if let Some(next) = current_next {
+                path.push_front(next);
+            }
+            if kinds_require_fuel(state, &kinds) && player_resource_is_empty(state, player, "oil") {
+                return Err(CommandError::NotEnoughResources);
+            }
+            if player_resource_is_empty(state, player, "metal")
+                && path_enters_hostile_territory(state, player, &path)
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let first = *path.front().ok_or(CommandError::NoPath)?;
             let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
@@ -490,7 +602,18 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 a.air_mission = None;
                 a.bombard_target = None;
             }
-            set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
+            let movement =
+                if let Some(current) = current_movement.filter(|_| current_next.is_some()) {
+                    Movement {
+                        path,
+                        ticks_left: current.ticks_left,
+                        ticks_total: current.ticks_total,
+                        retreating: false,
+                    }
+                } else {
+                    Movement::new(path, ticks, false)
+                };
+            set_army_movement(state, army, Some(movement));
             Ok(())
         }
         Command::RetreatArmy { army, to } => {
@@ -511,6 +634,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (a.location, a.previous_location, ks)
             };
+            if kinds_require_fuel(state, &kinds) && player_resource_is_empty(state, player, "oil") {
+                return Err(CommandError::NotEnoughResources);
+            }
             let in_combat = state
                 .units
                 .values()
@@ -613,6 +739,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 cursor = wp;
             }
             let first = *full_path.front().ok_or(CommandError::NoPath)?;
+            if kinds_require_fuel(state, &kinds) && player_resource_is_empty(state, player, "oil") {
+                return Err(CommandError::NotEnoughResources);
+            }
+            if player_resource_is_empty(state, player, "metal")
+                && path_enters_hostile_territory(state, player, &full_path)
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
             if let Some(a) = state.armies.get_mut(&army) {
@@ -626,16 +760,28 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::CancelArmyMove { army } => {
-            let is_embarking = {
+            let (is_embarking, is_air_mission) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
-                if a.air_mission.is_some() {
-                    return Err(CommandError::InvalidTarget);
-                }
-                matches!(a.amphibious, AmphibiousState::Embarking { .. })
+                (
+                    matches!(a.amphibious, AmphibiousState::Embarking { .. }),
+                    a.air_mission.is_some(),
+                )
             };
+            if is_air_mission {
+                // Aeronaves não podem parar no ar. A ordem cancela a ação no alvo e
+                // transforma o restante do voo em retorno seguro à base de origem.
+                if let Some(a) = state.armies.get_mut(&army) {
+                    a.paused = false;
+                    if let Some(mission) = a.air_mission.as_mut() {
+                        mission.kind = AirMissionKind::Patrol;
+                        mission.patrol_fuel_ticks = 0;
+                    }
+                }
+                return Ok(());
+            }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.paused = false;
                 a.attack_target = None;
@@ -676,6 +822,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (a.location, ks)
             };
+            if player_resource_is_empty(state, player, "metal")
+                || (kinds_require_fuel(state, &kinds)
+                    && player_resource_is_empty(state, player, "oil"))
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let path = find_army_path_for_player(state, player, from, target, &kinds)
                 .ok_or(CommandError::NoPath)?;
             let first = *path.front().ok_or(CommandError::NoPath)?;
@@ -715,6 +867,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::SetArmyPaused { army, paused } => {
+            let patrol_ticks = state.config.air_patrol_fuel_ticks.clamp(1, 30);
             let a = state
                 .armies
                 .get_mut(&army)
@@ -722,8 +875,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if a.owner != player {
                 return Err(CommandError::NotYourArmy);
             }
-            if a.air_mission.is_some() {
-                return Err(CommandError::InvalidTarget);
+            if let Some(mission) = a.air_mission.as_mut() {
+                // No ar, "pausar" significa manter uma órbita temporária sobre o
+                // alvo; retomar encerra a órbita e inicia o retorno obrigatório.
+                mission.kind = AirMissionKind::Patrol;
+                mission.patrol_fuel_ticks = if paused { patrol_ticks } else { 0 };
+                a.paused = false;
+                return Ok(());
             }
             a.paused = paused;
             Ok(())
@@ -820,7 +978,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !state.provinces.contains_key(&target) {
                 return Err(CommandError::UnknownProvince);
             }
-            let (from, kinds) = {
+            if player_resource_is_empty(state, player, "oil")
+                || (mission == AirMissionKind::Strike
+                    && player_resource_is_empty(state, player, "metal"))
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
+            let (from, members) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -832,7 +996,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if ks.is_empty() || !ks.iter().all(|&k| k == UnitKind::Aircraft) {
                     return Err(CommandError::AirUnitRequired);
                 }
-                (a.location, ks)
+                (a.location, a.units.clone())
             };
             if from == target {
                 return Err(CommandError::InvalidTarget);
@@ -864,10 +1028,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if dist_km > max_km {
                 return Err(CommandError::OutOfRange);
             }
-            let path = find_army_path_for_player(state, player, from, target, &kinds)
-                .ok_or(CommandError::NoPath)?;
-            let first = *path.front().ok_or(CommandError::NoPath)?;
-            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
+            // O voo é direto: a aeronave não percorre os nós da malha terrestre.
+            let path = VecDeque::from([target]);
+            let ticks = air_direct_ticks(state, player, from, target, &members)
                 .ok_or(CommandError::NoPath)?;
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
@@ -881,7 +1044,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     target,
                     returning: false,
                     patrol_fuel_ticks: if mission == AirMissionKind::Patrol {
-                        state.config.air_patrol_fuel_ticks
+                        state.config.air_patrol_fuel_ticks.clamp(1, 30)
                     } else {
                         0
                     },
@@ -891,6 +1054,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::NavalBombard { army, target } => {
+            if player_resource_is_empty(state, player, "oil")
+                || player_resource_is_empty(state, player, "metal")
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let target_prov = state
                 .provinces
                 .get(&target)
@@ -1161,6 +1329,26 @@ pub fn edge_ticks_with_bonus(
     config: &GameConfig,
     speed_bonus_pct: u32,
 ) -> Option<u32> {
+    edge_ticks_for_stats(
+        provinces,
+        from,
+        to,
+        kind,
+        config.unit(kind),
+        config,
+        speed_bonus_pct,
+    )
+}
+
+fn edge_ticks_for_stats(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    from: ProvinceId,
+    to: ProvinceId,
+    kind: UnitKind,
+    stats: &crate::config::UnitStats,
+    config: &GameConfig,
+    speed_bonus_pct: u32,
+) -> Option<u32> {
     let p = provinces.get(&from)?;
     let nb = p.neighbor(to)?;
     let dest_terrain = provinces
@@ -1173,12 +1361,7 @@ pub fn edge_ticks_with_bonus(
         let pct = config.terrain(dest_terrain).move_cost_percent.max(50);
         nb.km.saturating_mul(pct).div_ceil(100)
     };
-    Some(config.unit(kind).travel_ticks_scaled(
-        eff_km,
-        nb.sea,
-        speed_bonus_pct,
-        config.travel_time_scale,
-    ))
+    Some(stats.travel_ticks_scaled(eff_km, nb.sea, speed_bonus_pct, config.travel_time_scale))
 }
 
 /// Ticks necessários para uma unidade atravessar a aresta direta `from -> to`,
@@ -1271,6 +1454,30 @@ pub fn shortest_distance_km(
     None
 }
 
+/// Tempo do voo direto de um esquadrão, limitado pela aeronave mais lenta.
+pub fn air_direct_ticks(
+    state: &GameState,
+    player: PlayerId,
+    from: ProvinceId,
+    to: ProvinceId,
+    unit_ids: &[UnitId],
+) -> Option<u32> {
+    let km = shortest_distance_km(&state.provinces, from, to)?;
+    unit_ids
+        .iter()
+        .filter_map(|id| state.units.get(id))
+        .filter(|unit| unit.kind == UnitKind::Aircraft)
+        .map(|unit| {
+            state.stats_for_unit(unit).travel_ticks_scaled(
+                km,
+                false,
+                state.tech_speed_bonus_percent(player, UnitKind::Aircraft),
+                state.config.travel_time_scale,
+            )
+        })
+        .max()
+}
+
 /// Duração (em ticks) de embarque/desembarque anfíbio em `coastal_pid` (reduzida em 50% com Porto aliado operacional).
 pub fn embark_ticks_for(state: &GameState, player: PlayerId, coastal_pid: ProvinceId) -> u32 {
     let base = state.config.embark_ticks.max(1);
@@ -1304,7 +1511,25 @@ pub fn army_edge_ticks_for_player(
     let mut slowest = 0u32;
     for &k in kinds {
         let bonus = state.tech_speed_bonus_percent(player, k);
-        let t = edge_ticks_with_bonus(&state.provinces, from, to, k, &state.config, bonus)?;
+        let t = state
+            .units
+            .values()
+            .filter(|unit| unit.owner == player && unit.location == from && unit.kind == k)
+            .filter_map(|unit| {
+                edge_ticks_for_stats(
+                    &state.provinces,
+                    from,
+                    to,
+                    k,
+                    state.stats_for_unit(unit),
+                    &state.config,
+                    bonus,
+                )
+            })
+            .max()
+            .or_else(|| {
+                edge_ticks_with_bonus(&state.provinces, from, to, k, &state.config, bonus)
+            })?;
         if t > slowest {
             slowest = t;
         }

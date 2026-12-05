@@ -30,7 +30,7 @@
   "travel_time_scale": 3600,
   "embark_ticks": 10800,
   "air_refuel_ticks": 900,
-  "air_patrol_fuel_ticks": 3600,
+  "air_patrol_fuel_ticks": 30,
   "aa_cooldown_ticks": 600,
   "terrains": {
     "Plains": { "move_cost_percent": 100, "defense_bonus": 0 },
@@ -116,7 +116,7 @@
   "units": {
     "Infantry": {
       "cost": { "money": 100, "metal": 10, "oil": 0 },
-      "upkeep": { "money": 5, "metal": 0, "oil": 0 },
+      "upkeep": { "money": 5, "metal": 0, "oil": 1 },
       "max_hp": 100,
       "attack": 10,
       "defense": 3,

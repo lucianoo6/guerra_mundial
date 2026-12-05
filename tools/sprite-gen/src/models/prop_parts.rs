@@ -66,7 +66,12 @@ pub fn slab(p: Vec3, sc: &mut Scene, x: (f32, f32), y: (f32, f32), h: f32, mat: 
 /// Hangar em arco (meio cilindro de chapa ondulada ao longo de y) com portão escuro na face -y
 /// emoldurado na cor da equipe.
 pub fn quonset(p: Vec3, sc: &mut Scene, c: Vec3, r: f32, hl: f32, roof: u8) {
-    if culled(p, sc, v(c.x, c.y, c.z + r * 0.5), v(r + 0.1, hl + 0.15, r * 0.5 + 0.1)) {
+    if culled(
+        p,
+        sc,
+        v(c.x, c.y, c.z + r * 0.5),
+        v(r + 0.1, hl + 0.15, r * 0.5 + 0.1),
+    ) {
         return;
     }
     let shell = cyl_sdf(p, c, r, hl, Axis::Y, 0.04).max(c.z - p.z);
@@ -137,7 +142,12 @@ pub fn dish(p: Vec3, sc: &mut Scene, c: Vec3, r: f32, n: Vec3, post: f32) {
 
 /// Torre de controle: anexo térreo, fuste, cabine envidraçada, laje, antena e parabólica.
 pub fn control_tower(p: Vec3, sc: &mut Scene, c: Vec3, h: f32) {
-    if culled(p, sc, v(c.x + 0.3, c.y, h * 0.5 + 0.6), v(1.3, 1.0, h * 0.5 + 1.1)) {
+    if culled(
+        p,
+        sc,
+        v(c.x + 0.3, c.y, h * 0.5 + 0.6),
+        v(1.3, 1.0, h * 0.5 + 1.1),
+    ) {
         return;
     }
     sc.add(
@@ -167,7 +177,14 @@ pub fn control_tower(p: Vec3, sc: &mut Scene, c: Vec3, h: f32) {
         MAT_CONCRETE,
     );
     mast_pole(p, sc, v(c.x + 0.4, c.y + 0.4, cab_z + 0.43), 0.9);
-    dish(p, sc, v(c.x - 0.2, c.y + 0.15, cab_z + 0.78), 0.26, v(-0.6, -0.7, 0.5), 0.35);
+    dish(
+        p,
+        sc,
+        v(c.x - 0.2, c.y + 0.15, cab_z + 0.78),
+        0.26,
+        v(-0.6, -0.7, 0.5),
+        0.35,
+    );
 }
 
 /// Contêiner de 1,24 × 0,52 × 0,54 com laterais onduladas; `c` = centro da base.
@@ -225,7 +242,12 @@ pub fn crate_pile(p: Vec3, sc: &mut Scene, c: Vec3, nx: usize, ny: usize) {
     let lx = rep_lim(p.x - c.x, s, nx);
     let ly = rep_lim(p.y - c.y, s, ny);
     sc.add(
-        box_sdf(v(lx, ly, p.z - c.z), v(0.0, 0.0, 0.21), v(0.21, 0.21, 0.21), 0.02),
+        box_sdf(
+            v(lx, ly, p.z - c.z),
+            v(0.0, 0.0, 0.21),
+            v(0.21, 0.21, 0.21),
+            0.02,
+        ),
         MAT_WOOD,
     );
     if nx > 1 {
@@ -304,7 +326,12 @@ impl Hall {
 pub fn gable_hall(p: Vec3, sc: &mut Scene, h: &Hall) {
     let top = h.wall_h + h.roof_h;
     let c = h.c;
-    if culled(p, sc, v(c.x, c.y, top * 0.5), v(h.hx + 0.3, h.hy + 0.3, top * 0.5 + 0.1)) {
+    if culled(
+        p,
+        sc,
+        v(c.x, c.y, top * 0.5),
+        v(h.hx + 0.3, h.hy + 0.3, top * 0.5 + 0.1),
+    ) {
         return;
     }
     let plane = h.roof_plane(p);
@@ -315,14 +342,31 @@ pub fn gable_hall(p: Vec3, sc: &mut Scene, h: &Hall) {
         .max((p.y - c.y).abs() - (h.hy + 0.18));
     sc.add(corrugate(roof, p.x, 0.16, 0.01), h.roof);
     let trim_z = h.wall_h - 0.1;
-    let trim = box_sdf(p, v(c.x, c.y, trim_z), v(h.hx + 0.02, h.hy + 0.02, 0.06), 0.0)
-        .max(-box_sdf(p, v(c.x, c.y, trim_z), v(h.hx - 0.05, h.hy - 0.05, 0.2), 0.0));
+    let trim = box_sdf(
+        p,
+        v(c.x, c.y, trim_z),
+        v(h.hx + 0.02, h.hy + 0.02, 0.06),
+        0.0,
+    )
+    .max(-box_sdf(
+        p,
+        v(c.x, c.y, trim_z),
+        v(h.hx - 0.05, h.hy - 0.05, 0.2),
+        0.0,
+    ));
     sc.add(trim, MAT_TEAM);
 }
 
 /// Fileira de sacos de areia ao longo de x (`along_x`) ou y, de `span.0` a `span.1`, na posição
 /// `w` do outro eixo, com `layers` camadas desencontradas.
-pub fn sandbag_wall(p: Vec3, sc: &mut Scene, along_x: bool, span: (f32, f32), w: f32, layers: usize) {
+pub fn sandbag_wall(
+    p: Vec3,
+    sc: &mut Scene,
+    along_x: bool,
+    span: (f32, f32),
+    w: f32,
+    layers: usize,
+) {
     let (a, b) = span;
     let mid = (a + b) * 0.5;
     let half = (b - a) * 0.5;
@@ -339,7 +383,11 @@ pub fn sandbag_wall(p: Vec3, sc: &mut Scene, along_x: bool, span: (f32, f32), w:
     let pitch = (b - a) / n as f32;
     let (u, wv) = if along_x { (p.x, p.y) } else { (p.y, p.x) };
     for layer in 0..layers {
-        let cnt = if layer % 2 == 1 { n.saturating_sub(1) } else { n };
+        let cnt = if layer % 2 == 1 {
+            n.saturating_sub(1)
+        } else {
+            n
+        };
         if cnt == 0 {
             continue;
         }
@@ -385,12 +433,20 @@ pub fn fence(p: Vec3, sc: &mut Scene, c: Vec3, hx: f32, hy: f32, h: f32) {
     let ey = (p.y - c.y).abs() - hy;
     let ex = (p.x - c.x).abs() - hx;
     let post_xy = (px * px + ey * ey).sqrt().min((py * py + ex * ex).sqrt()) - 0.025;
-    sc.add(post_xy.max((p.z - h * 0.5 - 0.05).abs() - h * 0.5 - 0.05), MAT_ROOF);
+    sc.add(
+        post_xy.max((p.z - h * 0.5 - 0.05).abs() - h * 0.5 - 0.05),
+        MAT_ROOF,
+    );
 }
 
 /// Torre de vigia de madeira: quatro pernas, plataforma, guarda-corpo, telhado e holofote.
 pub fn watch_tower(p: Vec3, sc: &mut Scene, c: Vec3, h: f32) {
-    if culled(p, sc, v(c.x, c.y, (h + 1.2) * 0.5), v(0.75, 0.75, (h + 1.2) * 0.5 + 0.1)) {
+    if culled(
+        p,
+        sc,
+        v(c.x, c.y, (h + 1.2) * 0.5),
+        v(0.75, 0.75, (h + 1.2) * 0.5 + 0.1),
+    ) {
         return;
     }
     let q = v((p.x - c.x).abs(), (p.y - c.y).abs(), p.z);
@@ -398,8 +454,9 @@ pub fn watch_tower(p: Vec3, sc: &mut Scene, c: Vec3, h: f32) {
         capsule_sdf(q, v(0.45, 0.45, 0.0), v(0.32, 0.32, h), 0.055),
         MAT_WOOD,
     );
-    let brace = capsule_sdf(q, v(0.44, 0.0, h * 0.15), v(0.36, 0.0, h * 0.8), 0.03)
-        .min(capsule_sdf(q, v(0.0, 0.44, h * 0.15), v(0.0, 0.36, h * 0.8), 0.03));
+    let brace = capsule_sdf(q, v(0.44, 0.0, h * 0.15), v(0.36, 0.0, h * 0.8), 0.03).min(
+        capsule_sdf(q, v(0.0, 0.44, h * 0.15), v(0.0, 0.36, h * 0.8), 0.03),
+    );
     sc.add(brace, MAT_WOOD);
     sc.add(
         box_sdf(p, v(c.x, c.y, h), v(0.48, 0.48, 0.045), 0.01),
@@ -416,14 +473,26 @@ pub fn watch_tower(p: Vec3, sc: &mut Scene, c: Vec3, h: f32) {
     let roof = (q.x.max(q.y) * 0.55 + p.z - (roof_base + 0.36)).max(roof_base - p.z);
     sc.add(roof, MAT_WOOD);
     sc.add(
-        cyl_sdf(p, v(c.x - 0.2, c.y - 0.2, h + 0.5), 0.09, 0.07, Axis::Z, 0.02),
+        cyl_sdf(
+            p,
+            v(c.x - 0.2, c.y - 0.2, h + 0.5),
+            0.09,
+            0.07,
+            Axis::Z,
+            0.02,
+        ),
         MAT_LAMP,
     );
 }
 
 /// Torre treliçada afunilada (pernas + anéis) com luz de sinalização no topo.
 pub fn lattice_mast(p: Vec3, sc: &mut Scene, base: Vec3, h: f32, w: f32) {
-    if culled(p, sc, base + v(0.0, 0.0, h * 0.5 + 0.2), v(w + 0.1, w + 0.1, h * 0.5 + 0.35)) {
+    if culled(
+        p,
+        sc,
+        base + v(0.0, 0.0, h * 0.5 + 0.2),
+        v(w + 0.1, w + 0.1, h * 0.5 + 0.35),
+    ) {
         return;
     }
     let q = v((p.x - base.x).abs(), (p.y - base.y).abs(), p.z - base.z);
@@ -449,13 +518,15 @@ pub fn lattice_mast(p: Vec3, sc: &mut Scene, base: Vec3, h: f32, w: f32) {
 
 /// Mastro com bandeira da equipe tremulando ao longo de +x.
 pub fn flag(p: Vec3, sc: &mut Scene, base: Vec3, h: f32) {
-    if culled(p, sc, base + v(0.45, 0.0, h * 0.5), v(0.6, 0.2, h * 0.5 + 0.1)) {
+    if culled(
+        p,
+        sc,
+        base + v(0.45, 0.0, h * 0.5),
+        v(0.6, 0.2, h * 0.5 + 0.1),
+    ) {
         return;
     }
-    sc.add(
-        capsule_sdf(p, base, base + v(0.0, 0.0, h), 0.03),
-        MAT_STEEL,
-    );
+    sc.add(capsule_sdf(p, base, base + v(0.0, 0.0, h), 0.03), MAT_STEEL);
     let u = p.x - base.x;
     let wave = 0.06 * (u * 5.5).sin() * (u / 0.85).clamp(0.0, 1.0);
     let cloth = box_sdf(
@@ -469,7 +540,12 @@ pub fn flag(p: Vec3, sc: &mut Scene, base: Vec3, h: f32) {
 
 /// Barraca de lona (prisma) com cumeeira ao longo de y e entrada escura na face -y.
 pub fn tent(p: Vec3, sc: &mut Scene, c: Vec3, hx: f32, hy: f32, h: f32) {
-    if culled(p, sc, v(c.x, c.y, h * 0.5), v(hx + 0.1, hy + 0.1, h * 0.5 + 0.1)) {
+    if culled(
+        p,
+        sc,
+        v(c.x, c.y, h * 0.5),
+        v(hx + 0.1, hy + 0.1, h * 0.5 + 0.1),
+    ) {
         return;
     }
     let slope = h / hx;

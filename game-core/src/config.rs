@@ -236,7 +236,7 @@ fn default_air_refuel_ticks() -> u32 {
 }
 
 fn default_air_patrol_fuel_ticks() -> u32 {
-    8
+    30
 }
 
 fn default_aa_cooldown_ticks() -> u32 {
@@ -498,6 +498,14 @@ pub struct UnitStats {
     pub bonus_vs: BTreeMap<UnitKind, u32>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitDefinition {
+    pub id: String,
+    pub name: String,
+    pub kind: UnitKind,
+    pub stats: UnitStats,
+}
+
 fn default_100() -> u32 {
     100
 }
@@ -690,6 +698,8 @@ pub struct GameConfig {
     #[serde(default = "default_one_u32")]
     pub travel_time_scale: u32,
     pub units: BTreeMap<UnitKind, UnitStats>,
+    #[serde(default)]
+    pub unit_definitions: BTreeMap<String, UnitDefinition>,
     #[serde(default = "default_terrains")]
     pub terrains: BTreeMap<Terrain, TerrainStats>,
     #[serde(default = "default_buildings")]
@@ -703,6 +713,17 @@ impl GameConfig {
         self.units
             .get(&kind)
             .expect("configuração deve conter todos os tipos de unidade")
+    }
+
+    pub fn unit_definition(&self, id: &str) -> Option<&UnitDefinition> {
+        self.unit_definitions.get(id)
+    }
+
+    pub fn definition_stats(&self, id: Option<&str>, fallback: UnitKind) -> &UnitStats {
+        id.and_then(|value| self.unit_definition(value))
+            .filter(|definition| definition.kind == fallback)
+            .map(|definition| &definition.stats)
+            .unwrap_or_else(|| self.unit(fallback))
     }
 
     pub fn building(&self, kind: BuildingKind) -> &BuildingStats {
@@ -777,7 +798,7 @@ impl Default for GameConfig {
                 upkeep: Resources {
                     money: 5,
                     metal: 0,
-                    oil: 0,
+                    oil: 1,
                 },
                 max_hp: 100,
                 attack: 10,
@@ -1007,6 +1028,7 @@ impl Default for GameConfig {
             missile_hp: default_missile_hp(),
             travel_time_scale: default_one_u32(),
             units,
+            unit_definitions: BTreeMap::new(),
             terrains: default_terrains(),
             buildings: default_buildings(),
             techs: default_techs(),

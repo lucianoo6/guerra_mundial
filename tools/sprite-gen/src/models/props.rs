@@ -11,8 +11,8 @@ use crate::materials::{
 };
 use crate::models::prop_parts::{
     container, control_tower, corrugate, crate_pile, dish, fence, flag, fuel_tank, gable_hall,
-    lattice_mast, local, mast_pole, quonset, sandbag_wall, slab, tent, tile, truck, v,
-    watch_tower, wheel_set, Hall, TILE_HALF,
+    lattice_mast, local, mast_pole, quonset, sandbag_wall, slab, tent, tile, truck, v, watch_tower,
+    wheel_set, Hall, TILE_HALF,
 };
 use crate::parts::{culled, polytope};
 use crate::sdf::{box_sdf, capsule_sdf, cyl_sdf, rep, rep_lim, Axis, Scene};
@@ -27,26 +27,50 @@ const FLOOR_H: f32 = 0.95;
 /// Prédio de escritórios de laje plana com janelas nas faces visíveis e platibanda.
 fn office_block(p: Vec3, sc: &mut Scene, c: Vec3, hx: f32, hy: f32, floors: usize) {
     let h = floors as f32 * FLOOR_H;
-    if culled(p, sc, v(c.x, c.y, h * 0.5), v(hx + 0.1, hy + 0.1, h * 0.5 + 0.2)) {
+    if culled(
+        p,
+        sc,
+        v(c.x, c.y, h * 0.5),
+        v(hx + 0.1, hy + 0.1, h * 0.5 + 0.2),
+    ) {
         return;
     }
     sc.add(
         box_sdf(p, v(c.x, c.y, h * 0.5), v(hx, hy, h * 0.5), 0.03),
         MAT_CONCRETE,
     );
-    let parapet = box_sdf(p, v(c.x, c.y, h + 0.07), v(hx, hy, 0.07), 0.01)
-        .max(-box_sdf(p, v(c.x, c.y, h + 0.1), v(hx - 0.09, hy - 0.09, 0.1), 0.0));
+    let parapet = box_sdf(p, v(c.x, c.y, h + 0.07), v(hx, hy, 0.07), 0.01).max(-box_sdf(
+        p,
+        v(c.x, c.y, h + 0.1),
+        v(hx - 0.09, hy - 0.09, 0.1),
+        0.0,
+    ));
     sc.add(parapet, MAT_CONCRETE);
     let wz = rep_lim(p.z - h * 0.5 - 0.06, FLOOR_H, floors);
     let wx = rep(p.x - c.x, 0.52);
-    let front = box_sdf(v(wx, p.y - (c.y - hy), wz), v(0.0, 0.0, 0.0), v(0.15, 0.025, 0.2), 0.01)
-        .max((p.x - c.x).abs() - (hx - 0.22));
+    let front = box_sdf(
+        v(wx, p.y - (c.y - hy), wz),
+        v(0.0, 0.0, 0.0),
+        v(0.15, 0.025, 0.2),
+        0.01,
+    )
+    .max((p.x - c.x).abs() - (hx - 0.22));
     let wy = rep(p.y - c.y, 0.52);
-    let side = box_sdf(v(p.x - (c.x - hx), wy, wz), v(0.0, 0.0, 0.0), v(0.025, 0.15, 0.2), 0.01)
-        .max((p.y - c.y).abs() - (hy - 0.22));
+    let side = box_sdf(
+        v(p.x - (c.x - hx), wy, wz),
+        v(0.0, 0.0, 0.0),
+        v(0.025, 0.15, 0.2),
+        0.01,
+    )
+    .max((p.y - c.y).abs() - (hy - 0.22));
     sc.add(front.min(side), MAT_OPTICS);
     sc.add(
-        box_sdf(p, v(c.x + hx * 0.4, c.y + hy * 0.3, h + 0.16), v(0.22, 0.16, 0.12), 0.02),
+        box_sdf(
+            p,
+            v(c.x + hx * 0.4, c.y + hy * 0.3, h + 0.16),
+            v(0.22, 0.16, 0.12),
+            0.02,
+        ),
         MAT_METAL,
     );
 }
@@ -69,8 +93,22 @@ pub fn barracks(p: Vec3, sc: &mut Scene) {
         MAT_GRILLE,
     );
     let roof_z = 2.0 * FLOOR_H + 0.02;
-    dish(p, sc, v(-2.6, 1.6, roof_z + 0.5), 0.36, v(-0.55, -0.75, 0.45), 0.45);
-    dish(p, sc, v(-1.6, 2.0, roof_z + 0.35), 0.24, v(-0.2, -0.8, 0.6), 0.3);
+    dish(
+        p,
+        sc,
+        v(-2.6, 1.6, roof_z + 0.5),
+        0.36,
+        v(-0.55, -0.75, 0.45),
+        0.45,
+    );
+    dish(
+        p,
+        sc,
+        v(-1.6, 2.0, roof_z + 0.35),
+        0.24,
+        v(-0.2, -0.8, 0.6),
+        0.3,
+    );
     lattice_mast(p, sc, v(0.2, 1.9, roof_z), 1.7, 0.2);
     mast_pole(p, sc, v(2.9, 2.6, FLOOR_H + 0.02), 1.1);
     flag(p, sc, v(1.6, -2.6, 0.0), 3.1);
@@ -85,8 +123,18 @@ pub fn barracks(p: Vec3, sc: &mut Scene) {
 fn rollup_door(p: Vec3, sc: &mut Scene, x: f32, y: f32, hw: f32, h: f32) {
     let d = box_sdf(p, v(x, y - 0.015, h * 0.5), v(hw, 0.03, h * 0.5), 0.01);
     sc.add(corrugate(d, p.z, 0.09, 0.006), MAT_ROOF);
-    let frame = box_sdf(p, v(x, y - 0.02, h * 0.5 + 0.04), v(hw + 0.07, 0.025, h * 0.5 + 0.06), 0.0)
-        .max(-box_sdf(p, v(x, y, h * 0.5 - 0.1), v(hw, 0.2, h * 0.5 + 0.1), 0.0));
+    let frame = box_sdf(
+        p,
+        v(x, y - 0.02, h * 0.5 + 0.04),
+        v(hw + 0.07, 0.025, h * 0.5 + 0.06),
+        0.0,
+    )
+    .max(-box_sdf(
+        p,
+        v(x, y, h * 0.5 - 0.1),
+        v(hw, 0.2, h * 0.5 + 0.1),
+        0.0,
+    ));
     sc.add(frame, MAT_METAL);
 }
 
@@ -141,8 +189,12 @@ fn jet(p: Vec3, sc: &mut Scene, c: Vec3, yaw: f32) {
     }
     let l = local(p, c, yaw);
     let z0 = 0.34;
-    let body = capsule_sdf(l, v(0.0, -1.0, z0), v(0.0, 0.85, z0), 0.15)
-        .min(capsule_sdf(l, v(0.0, 0.85, z0), v(0.0, 1.3, z0 - 0.02), 0.06));
+    let body = capsule_sdf(l, v(0.0, -1.0, z0), v(0.0, 0.85, z0), 0.15).min(capsule_sdf(
+        l,
+        v(0.0, 0.85, z0),
+        v(0.0, 1.3, z0 - 0.02),
+        0.06,
+    ));
     sc.add(body, MAT_ROOF);
     sc.add(
         capsule_sdf(l, v(0.0, 0.4, z0 + 0.12), v(0.0, 0.75, z0 + 0.1), 0.075),
@@ -164,25 +216,57 @@ fn jet(p: Vec3, sc: &mut Scene, c: Vec3, yaw: f32) {
         .max((l.y - (-0.5 - 0.7 * (l.z - z0))) * 0.8)
         .max(-1.02 - l.y);
     sc.add(fin, MAT_ROOF);
-    let roundel = cyl_sdf(v(ax, l.y, l.z), v(0.55, -0.25, z0 + 0.025), 0.12, 0.012, Axis::Z, 0.0);
+    let roundel = cyl_sdf(
+        v(ax, l.y, l.z),
+        v(0.55, -0.25, z0 + 0.025),
+        0.12,
+        0.012,
+        Axis::Z,
+        0.0,
+    );
     sc.add(roundel, MAT_TEAM);
     let q = v(ax, l.y, l.z);
     sc.add(
-        capsule_sdf(q, v(0.3, -0.25, 0.0), v(0.3, -0.25, z0), 0.03)
-            .min(capsule_sdf(l, v(0.0, 0.8, 0.0), v(0.0, 0.8, z0), 0.03)),
+        capsule_sdf(q, v(0.3, -0.25, 0.0), v(0.3, -0.25, z0), 0.03).min(capsule_sdf(
+            l,
+            v(0.0, 0.8, 0.0),
+            v(0.0, 0.8, z0),
+            0.03,
+        )),
         MAT_RUBBER,
     );
 }
 
 pub fn airbase(p: Vec3, sc: &mut Scene) {
     tile(p, sc, MAT_CONCRETE);
-    slab(p, sc, (-TILE_HALF, -2.1), (-TILE_HALF, TILE_HALF), 0.03, MAT_ASPHALT);
+    slab(
+        p,
+        sc,
+        (-TILE_HALF, -2.1),
+        (-TILE_HALF, TILE_HALF),
+        0.03,
+        MAT_ASPHALT,
+    );
     let dash_y = rep_lim(p.y, 1.05, 8);
-    let marks = box_sdf(v(p.x, dash_y, p.z), v(-3.15, 0.0, 0.035), v(0.06, 0.3, 0.01), 0.0)
-        .min(box_sdf(v((p.x + 3.15).abs(), p.y, p.z), v(0.85, 0.0, 0.035), v(0.035, 4.05, 0.01), 0.0));
+    let marks = box_sdf(
+        v(p.x, dash_y, p.z),
+        v(-3.15, 0.0, 0.035),
+        v(0.06, 0.3, 0.01),
+        0.0,
+    )
+    .min(box_sdf(
+        v((p.x + 3.15).abs(), p.y, p.z),
+        v(0.85, 0.0, 0.035),
+        v(0.035, 4.05, 0.01),
+        0.0,
+    ));
     sc.add(marks, MAT_PAINT);
-    let taxi = box_sdf(p, v(-0.3, -0.5, 0.012), v(0.04, 3.0, 0.012), 0.0)
-        .min(box_sdf(p, v(-1.2, -3.45, 0.012), v(0.9, 0.04, 0.012), 0.0));
+    let taxi = box_sdf(p, v(-0.3, -0.5, 0.012), v(0.04, 3.0, 0.012), 0.0).min(box_sdf(
+        p,
+        v(-1.2, -3.45, 0.012),
+        v(0.9, 0.04, 0.012),
+        0.0,
+    ));
     sc.add(taxi, MAT_YELLOW);
     quonset(p, sc, v(1.6, 1.3, 0.0), 1.45, 1.75, MAT_ROOF);
     quonset(p, sc, v(-1.0, 3.1, 0.0), 0.72, 0.75, MAT_HULL);
@@ -213,7 +297,14 @@ fn pier(p: Vec3, sc: &mut Scene) {
     let py = rep_lim(p.y, 1.3, 7);
     let px = rep_lim(p.x - cx, hx * 2.0 - 0.4, 2);
     sc.add(
-        cyl_sdf(v(px, py, p.z), v(0.0, 0.0, 0.0), 0.13, DECK_TOP - 0.1, Axis::Z, 0.02),
+        cyl_sdf(
+            v(px, py, p.z),
+            v(0.0, 0.0, 0.0),
+            0.13,
+            DECK_TOP - 0.1,
+            Axis::Z,
+            0.02,
+        ),
         MAT_CONCRETE,
     );
     let rails = box_sdf(
@@ -253,12 +344,22 @@ fn gantry_crane(p: Vec3, sc: &mut Scene) {
     let top = 3.3;
     let ym = (y0 + y1) * 0.5;
     let half_h = (top - DECK_TOP) * 0.5;
-    if culled(p, sc, v(-0.5, ym, DECK_TOP + half_h + 0.3), v(3.7, 1.0, half_h + 0.6)) {
+    if culled(
+        p,
+        sc,
+        v(-0.5, ym, DECK_TOP + half_h + 0.3),
+        v(3.7, 1.0, half_h + 0.6),
+    ) {
         return;
     }
     let lx = rep_lim(p.x - (x0 + x1) * 0.5, x1 - x0, 2);
     let ly = rep_lim(p.y - ym, y1 - y0, 2);
-    let legs = box_sdf(v(lx, ly, p.z), v(0.0, 0.0, DECK_TOP + half_h), v(0.1, 0.1, half_h), 0.02);
+    let legs = box_sdf(
+        v(lx, ly, p.z),
+        v(0.0, 0.0, DECK_TOP + half_h),
+        v(0.1, 0.1, half_h),
+        0.02,
+    );
     let sills = box_sdf(
         v(lx, p.y - ym, p.z),
         v(0.0, 0.0, DECK_TOP + 0.12),
@@ -279,7 +380,12 @@ fn gantry_crane(p: Vec3, sc: &mut Scene) {
     );
     sc.add(legs.min(sills).min(portal).min(brace), MAT_YELLOW);
     let boom = box_sdf(p, v(-0.5, ym, top), v(3.4, 0.2, 0.13), 0.02);
-    let holes = box_sdf(v(rep(p.x, 0.42), p.y, p.z), v(0.0, ym, top), v(0.13, 0.3, 0.07), 0.0);
+    let holes = box_sdf(
+        v(rep(p.x, 0.42), p.y, p.z),
+        v(0.0, ym, top),
+        v(0.13, 0.3, 0.07),
+        0.0,
+    );
     sc.add(boom.max(-holes), MAT_YELLOW);
     sc.add(
         box_sdf(p, v(-3.35, ym, top + 0.42), v(0.45, 0.38, 0.3), 0.03),
@@ -320,15 +426,39 @@ fn warship(p: Vec3, sc: &mut Scene, c: Vec3) {
         .max(-3.1 - l.y)
         .max((l.z - 0.635).abs() - 0.02);
     sc.add(deck, MAT_METAL);
-    sc.add(box_sdf(l, v(0.0, -0.5, 0.95), v(0.5, 1.0, 0.34), 0.04), MAT_ROOF);
-    sc.add(box_sdf(l, v(0.0, 0.25, 1.45), v(0.42, 0.38, 0.22), 0.04), MAT_ROOF);
-    sc.add(box_sdf(l, v(0.0, 0.62, 1.5), v(0.36, 0.025, 0.06), 0.01), MAT_OPTICS);
-    sc.add(box_sdf(l, v(0.0, -1.15, 1.55), v(0.2, 0.3, 0.3), 0.06), MAT_METAL);
-    sc.add(capsule_sdf(l, v(0.0, 0.0, 1.6), v(0.0, 0.0, 2.65), 0.04), MAT_STEEL);
-    sc.add(capsule_sdf(l, v(-0.35, 0.0, 2.3), v(0.35, 0.0, 2.3), 0.022), MAT_STEEL);
+    sc.add(
+        box_sdf(l, v(0.0, -0.5, 0.95), v(0.5, 1.0, 0.34), 0.04),
+        MAT_ROOF,
+    );
+    sc.add(
+        box_sdf(l, v(0.0, 0.25, 1.45), v(0.42, 0.38, 0.22), 0.04),
+        MAT_ROOF,
+    );
+    sc.add(
+        box_sdf(l, v(0.0, 0.62, 1.5), v(0.36, 0.025, 0.06), 0.01),
+        MAT_OPTICS,
+    );
+    sc.add(
+        box_sdf(l, v(0.0, -1.15, 1.55), v(0.2, 0.3, 0.3), 0.06),
+        MAT_METAL,
+    );
+    sc.add(
+        capsule_sdf(l, v(0.0, 0.0, 1.6), v(0.0, 0.0, 2.65), 0.04),
+        MAT_STEEL,
+    );
+    sc.add(
+        capsule_sdf(l, v(-0.35, 0.0, 2.3), v(0.35, 0.0, 2.3), 0.022),
+        MAT_STEEL,
+    );
     sc.add((l - v(0.0, 0.0, 2.72)).len() - 0.13, MAT_PAINT);
-    sc.add(cyl_sdf(l, v(0.0, 1.85, 0.75), 0.24, 0.1, Axis::Z, 0.04), MAT_ROOF);
-    sc.add(capsule_sdf(l, v(0.0, 1.95, 0.8), v(0.0, 2.6, 0.84), 0.035), MAT_METAL);
+    sc.add(
+        cyl_sdf(l, v(0.0, 1.85, 0.75), 0.24, 0.1, Axis::Z, 0.04),
+        MAT_ROOF,
+    );
+    sc.add(
+        capsule_sdf(l, v(0.0, 1.95, 0.8), v(0.0, 2.6, 0.84), 0.035),
+        MAT_METAL,
+    );
     let heli = cyl_sdf(l, v(0.0, -2.55, 0.66), 0.42, 0.006, Axis::Z, 0.0);
     sc.add(heli.abs() - 0.012, MAT_PAINT);
 }
@@ -363,14 +493,29 @@ pub fn depot(p: Vec3, sc: &mut Scene) {
     };
     gable_hall(p, sc, &hall);
     sc.add(
-        box_sdf(p, v(-1.0, hall.c.y - hall.hy - 0.01, 0.55), v(0.75, 0.03, 0.55), 0.01),
+        box_sdf(
+            p,
+            v(-1.0, hall.c.y - hall.hy - 0.01, 0.55),
+            v(0.75, 0.03, 0.55),
+            0.01,
+        ),
         MAT_GRILLE,
     );
     sc.add(
-        box_sdf(p, v(hall.c.x - hall.hx - 0.01, 1.7, 0.5), v(0.03, 0.5, 0.5), 0.01),
+        box_sdf(
+            p,
+            v(hall.c.x - hall.hx - 0.01, 1.7, 0.5),
+            v(0.03, 0.5, 0.5),
+            0.01,
+        ),
         MAT_GRILLE,
     );
-    for (x, mat) in [(1.95, MAT_HULL), (2.55, MAT_STOWAGE), (3.15, MAT_HULL), (3.75, MAT_HULL)] {
+    for (x, mat) in [
+        (1.95, MAT_HULL),
+        (2.55, MAT_STOWAGE),
+        (3.15, MAT_HULL),
+        (3.75, MAT_HULL),
+    ] {
         container(p, sc, v(x, 2.6, 0.0), false, mat);
     }
     container(p, sc, v(2.25, 2.6, 0.54), false, MAT_HULL);
@@ -393,7 +538,12 @@ pub fn depot(p: Vec3, sc: &mut Scene) {
 fn bunker(p: Vec3, sc: &mut Scene, c: Vec3) {
     let r = 1.45;
     let top = 1.15;
-    if culled(p, sc, v(c.x, c.y, top * 0.5 + 0.1), v(r + 0.1, r + 0.1, top * 0.5 + 0.3)) {
+    if culled(
+        p,
+        sc,
+        v(c.x, c.y, top * 0.5 + 0.1),
+        v(r + 0.1, r + 0.1, top * 0.5 + 0.3),
+    ) {
         return;
     }
     let mut planes = [(v(0.0, 0.0, 1.0), v(c.x, c.y, top)); 17];
@@ -401,7 +551,10 @@ fn bunker(p: Vec3, sc: &mut Scene, c: Vec3) {
         let a = k as f32 * TAU / 8.0;
         let n = v(a.cos(), a.sin(), 0.0);
         planes[1 + k] = (n, c + n * r);
-        planes[9 + k] = (v(a.cos(), a.sin(), 1.1), c + n * (r - 0.45) + v(0.0, 0.0, top));
+        planes[9 + k] = (
+            v(a.cos(), a.sin(), 1.1),
+            c + n * (r - 0.45) + v(0.0, 0.0, top),
+        );
     }
     let mut body = polytope(p, &planes, 0.04).max(-p.z);
     let rel = p - c;
@@ -451,20 +604,45 @@ fn radar_truck(p: Vec3, sc: &mut Scene, c: Vec3, yaw: f32) {
         return;
     }
     let l = local(p, c, yaw);
-    sc.add(box_sdf(l, v(0.0, 0.0, 0.42), v(0.42, 1.35, 0.08), 0.02), MAT_METAL);
-    sc.add(box_sdf(l, v(0.0, 1.05, 0.78), v(0.45, 0.32, 0.34), 0.06), MAT_HULL);
-    sc.add(box_sdf(l, v(0.0, 1.38, 0.88), v(0.38, 0.02, 0.13), 0.01), MAT_OPTICS);
-    sc.add(box_sdf(l, v(0.0, -0.3, 0.92), v(0.5, 0.95, 0.42), 0.05), MAT_HULL);
-    sc.add(box_sdf(l, v(-0.52, -0.3, 0.95), v(0.02, 0.6, 0.22), 0.01), MAT_TEAM);
-    sc.add(box_sdf(l, v(0.52, -0.3, 0.95), v(0.02, 0.6, 0.22), 0.01), MAT_TEAM);
+    sc.add(
+        box_sdf(l, v(0.0, 0.0, 0.42), v(0.42, 1.35, 0.08), 0.02),
+        MAT_METAL,
+    );
+    sc.add(
+        box_sdf(l, v(0.0, 1.05, 0.78), v(0.45, 0.32, 0.34), 0.06),
+        MAT_HULL,
+    );
+    sc.add(
+        box_sdf(l, v(0.0, 1.38, 0.88), v(0.38, 0.02, 0.13), 0.01),
+        MAT_OPTICS,
+    );
+    sc.add(
+        box_sdf(l, v(0.0, -0.3, 0.92), v(0.5, 0.95, 0.42), 0.05),
+        MAT_HULL,
+    );
+    sc.add(
+        box_sdf(l, v(-0.52, -0.3, 0.95), v(0.02, 0.6, 0.22), 0.01),
+        MAT_TEAM,
+    );
+    sc.add(
+        box_sdf(l, v(0.52, -0.3, 0.95), v(0.02, 0.6, 0.22), 0.01),
+        MAT_TEAM,
+    );
     wheel_set(l, sc, &[0.95, -0.45, -1.0], 0.4, 0.22);
     let q = v(l.x.abs(), l.y, l.z);
     sc.add(
-        capsule_sdf(q, v(0.5, -1.05, 0.5), v(0.75, -1.05, 0.04), 0.04)
-            .min(capsule_sdf(q, v(0.5, 0.45, 0.5), v(0.75, 0.45, 0.04), 0.04)),
+        capsule_sdf(q, v(0.5, -1.05, 0.5), v(0.75, -1.05, 0.04), 0.04).min(capsule_sdf(
+            q,
+            v(0.5, 0.45, 0.5),
+            v(0.75, 0.45, 0.04),
+            0.04,
+        )),
         MAT_METAL,
     );
-    sc.add(cyl_sdf(l, v(0.0, -0.5, 1.45), 0.08, 0.12, Axis::Z, 0.02), MAT_METAL);
+    sc.add(
+        cyl_sdf(l, v(0.0, -0.5, 1.45), 0.08, 0.12, Axis::Z, 0.02),
+        MAT_METAL,
+    );
     // Painel de antena inclinado 30° sobre o abrigo.
     let (s, co) = (0.5f32, 0.866f32);
     let (ry, rz) = (l.y + 0.5, l.z - 1.95);
@@ -479,7 +657,12 @@ fn radar_truck(p: Vec3, sc: &mut Scene, c: Vec3, yaw: f32) {
 
 /// Antena Yagi: mastro com travessas horizontais e estais.
 fn yagi(p: Vec3, sc: &mut Scene, base: Vec3, h: f32) {
-    if culled(p, sc, base + v(0.0, 0.0, h * 0.5 + 0.2), v(0.65, 0.65, h * 0.5 + 0.3)) {
+    if culled(
+        p,
+        sc,
+        base + v(0.0, 0.0, h * 0.5 + 0.2),
+        v(0.65, 0.65, h * 0.5 + 0.3),
+    ) {
         return;
     }
     sc.add(capsule_sdf(p, base, base + v(0.0, 0.0, h), 0.03), MAT_STEEL);
@@ -490,7 +673,12 @@ fn yagi(p: Vec3, sc: &mut Scene, base: Vec3, h: f32) {
         v(0.32, 0.012, 0.012),
         0.0,
     )
-    .min(box_sdf(p, v(base.x, base.y, base.z + h - 0.15), v(0.015, 0.5, 0.015), 0.0));
+    .min(box_sdf(
+        p,
+        v(base.x, base.y, base.z + h - 0.15),
+        v(0.015, 0.5, 0.015),
+        0.0,
+    ));
     sc.add(bars, MAT_STEEL);
     let q = v((p.x - base.x).abs(), (p.y - base.y).abs(), p.z - base.z);
     sc.add(

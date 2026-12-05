@@ -1,4 +1,5 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
+use game_core::{GameConfig, UnitDefinition, UnitKind, UnitStats};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -22,6 +23,8 @@ pub struct TroopManifest {
     pub images: BTreeMap<String, String>,
     #[serde(default)]
     pub transforms: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<UnitStats>,
 }
 
 #[derive(Deserialize)]
@@ -112,6 +115,43 @@ impl TroopStore {
 
     pub fn list(&self) -> Vec<TroopManifest> {
         self.entries.read().expect("troop registry lock").clone()
+    }
+
+    pub fn definitions(&self, config: &GameConfig) -> BTreeMap<String, UnitDefinition> {
+        self.entries
+            .read()
+            .expect("troop registry lock")
+            .iter()
+            .filter_map(|troop| {
+                let kind = category_kind(&troop.category)?;
+                Some((
+                    troop.id.clone(),
+                    UnitDefinition {
+                        id: troop.id.clone(),
+                        name: troop.name.clone(),
+                        kind,
+                        stats: troop
+                            .stats
+                            .clone()
+                            .unwrap_or_else(|| config.unit(kind).clone()),
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    pub fn update_stats(&self, id: &str, stats: UnitStats) -> Result<TroopManifest, String> {
+        let mut entries = self.entries.write().map_err(|_| "registro indisponível")?;
+        let troop = entries
+            .iter_mut()
+            .find(|troop| troop.id == id)
+            .ok_or("tropa não encontrada")?;
+        troop.stats = Some(stats);
+        let result = troop.clone();
+        let json = serde_json::to_string_pretty(&*entries).map_err(|e| e.to_string())?;
+        fs::write(self.root.join("registry.json"), format!("{json}\n"))
+            .map_err(|e| format!("falha ao salvar registro: {e}"))?;
+        Ok(result)
     }
 
     /// Lê a imagem de uma direção. `variant` escolhe a versão reduzida (`128/`) e/ou a
@@ -209,6 +249,7 @@ impl TroopStore {
             scale_level,
             images: paths,
             transforms,
+            stats: None,
         };
         entries.push(manifest.clone());
         entries.sort_by_key(|a| a.name.to_lowercase());
@@ -286,6 +327,19 @@ impl TroopStore {
         fs::write(self.root.join("registry.json"), format!("{json}\n"))
             .map_err(|e| format!("falha ao salvar registro: {e}"))?;
         Ok(troop)
+    }
+}
+
+pub fn category_kind(category: &str) -> Option<UnitKind> {
+    match category {
+        "infantry" => Some(UnitKind::Infantry),
+        "mechanized" => Some(UnitKind::Mechanized),
+        "tank" => Some(UnitKind::Tank),
+        "artillery" => Some(UnitKind::Artillery),
+        "antiair" => Some(UnitKind::AntiAir),
+        "aircraft" => Some(UnitKind::Aircraft),
+        "navy" => Some(UnitKind::Navy),
+        _ => None,
     }
 }
 

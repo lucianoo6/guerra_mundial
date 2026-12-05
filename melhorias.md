@@ -1,0 +1,176 @@
+# Melhorias
+
+Este arquivo registra as correções aplicadas ao projeto, com uma descrição simples do comportamento alterado.
+
+## 05/12/2026 — Regras de petróleo, metal e suprimentos
+
+### Petróleo em zero
+
+- Unidades motorizadas não conseguem se mover.
+- A regra também afeta a infantaria, pois ela utiliza caminhões para se deslocar.
+- A falta de petróleo não causa mais dano automático às unidades.
+- Quando o jogador recupera petróleo, os deslocamentos interrompidos podem continuar.
+
+### Metal em zero
+
+- O jogador não consegue iniciar invasões ou novos ataques.
+- Ataques aéreos e bombardeios navais também ficam bloqueados.
+- Tropas paradas continuam se defendendo e contra-atacando normalmente quando são atacadas.
+
+### Suprimentos
+
+- A falta de recursos não provoca mais um colapso global de suprimentos.
+- Tropas cercadas ou realmente desconectadas da linha de suprimento continuam sofrendo atrito.
+
+### Validação
+
+- As novas regras foram verificadas pela suíte automatizada do projeto.
+- Todos os 92 testes passaram.
+
+## 05/12/2026 — Conquista de território somente por infantaria
+
+### Ocupação de províncias
+
+- Somente unidades de infantaria podem ocupar e conquistar uma província.
+- Tanques, mecanizados, artilharia e antiaéreas podem atacar e apoiar o combate, mas não alteram o controle territorial sozinhos.
+- Aeronaves e navios também não conquistam território.
+- A conquista acontece quando existe pelo menos uma infantaria viva na província e não há forças inimigas no local.
+
+### Validação
+
+- Foram adicionados testes para confirmar que tanques não conquistam províncias e que a chegada da infantaria efetiva a ocupação.
+- Todos os 93 testes passaram após a alteração.
+
+## 05/12/2026 — Seleção independente e comandos de ataque unificados
+
+### Seleção no mapa
+
+- Clicar em uma província seleciona somente a província e não envia ordens para a unidade anteriormente selecionada.
+- Clicar em uma unidade seleciona somente a unidade, sem selecionar simultaneamente a província onde ela está.
+- Uma unidade só recebe uma ordem de deslocamento depois que o jogador escolhe explicitamente **Mover**, **Atacar**, **Rota** ou **Recuar**.
+
+### Ataque unificado
+
+- Os botões redundantes **Ataque Aéreo** e **Bombardeio Naval** foram removidos.
+- O botão **Atacar** identifica automaticamente o tipo da força selecionada.
+- Aeronaves executam ataque aéreo ao usar **Atacar**.
+- Navios em uma zona marítima executam bombardeio naval ao atacar uma costa adjacente.
+- Forças terrestres continuam usando o ataque terrestre normal.
+- O reconhecimento aéreo permanece separado, pois é uma missão de observação e não um ataque.
+
+### Validação
+
+- A sintaxe JavaScript da interface foi validada após a remoção dos controles redundantes.
+- Todos os 93 testes do projeto continuaram passando.
+
+## 05/12/2026 — Territórios escuros e alcance visual das unidades
+
+### Aparência do mapa
+
+- Territórios inimigos agora usam um vermelho mais denso e escuro.
+- Áreas desconhecidas receberam uma névoa bem mais escura, facilitando a distinção entre regiões conhecidas e não exploradas.
+- Ao avançar por território inimigo ou desconhecido, a unidade exibe um halo claro que representa seu alcance visual.
+
+### Detecção de inimigos
+
+- Unidades inimigas dentro do alcance visual de uma tropa própria ou aliada passam a ser exibidas.
+- O alcance considera o valor de visão de cada tipo de unidade e seus bônus tecnológicos.
+- Um invasor continua sendo revelado imediatamente ao cruzar a fronteira do território do jogador, mesmo sem uma unidade de radar próxima.
+- Inimigos envolvidos em combate com tropas amigas também continuam sempre visíveis.
+
+### Validação
+
+- Foi incluído um teste específico para a detecção de inimigos dentro do alcance visual de tropas amigas.
+- Os testes anteriores de invasão pela fronteira, combate e ocultação de rotas inimigas continuam passando.
+- Todos os 94 testes do projeto passaram após a alteração.
+
+## 05/12/2026 — Alcance de visão por distância e círculos de sensores
+
+### Correção da revelação distante
+
+- A visão deixou de usar saltos inteiros entre províncias, que podiam revelar uma região vizinha inteira mesmo quando o inimigo estava muito distante.
+- O alcance agora considera as distâncias em quilômetros existentes nas rotas do mapa.
+- Cada nível de visão equivale a 450 km: infantaria e blindados comuns alcançam 450 km; unidades com visão 2 alcançam 900 km.
+- Estações de radar operacionais possuem alcance de 1.800 km e detectam contatos sem revelar automaticamente sua composição.
+
+### Indicação visual
+
+- Todas as unidades próprias e aliadas exibem uma área circular clara correspondente ao alcance de visão.
+- Estações de radar próprias e aliadas exibem uma área circular amarela correspondente à cobertura do radar.
+- Inimigos fora dessas áreas permanecem ocultos, exceto quando invadem território amigo ou entram em combate com uma tropa amiga.
+
+### Validação
+
+- Foi adicionado um teste garantindo que a infantaria não revele inimigos além do alcance definido em quilômetros.
+- Os testes de contato de radar, invasão de território e combate continuam passando.
+- Todos os 95 testes do projeto passaram após a correção.
+
+## 05/12/2026 — Visão reduzida e concentração de unidades
+
+- O alcance de visão de todas as unidades foi reduzido em 50%.
+- Cada nível de visão passou de 450 km para 225 km.
+- O alcance das estações de radar passou de 1.800 km para 900 km.
+- Unidades concentradas na mesma posição agora compartilham um único círculo visual, evitando que a sobreposição deixe a área branca.
+- O círculo azul pequeno que ficava diretamente sob o sprite das unidades foi removido.
+
+## 05/12/2026 — Radar revela tropas dentro da cobertura
+
+- A cobertura amarela do radar passou a revelar as tropas inimigas que estiverem dentro do alcance.
+- O comportamento do servidor agora corresponde ao círculo mostrado no mapa.
+- Tropas fora do radar e da visão das unidades continuam ocultas, exceto durante invasões de território amigo ou combates.
+- O comportamento foi coberto por teste automatizado e todos os 95 testes continuaram passando.
+
+## 05/12/2026 — Movimento terrestre, conquista e construções
+
+### Alcance dos sensores
+
+- Todos os alcances foram reduzidos novamente em 50%.
+- Cada nível de visão passou para 112 km e estações de radar passaram para 450 km.
+
+### Encontro na estrada
+
+- Forças terrestres hostis em sentidos opostos da mesma estrada entram em combate quando suas posições se encontram, mesmo que tenham velocidades diferentes.
+- Uma força terrestre mais rápida também não pode ultrapassar um inimigo que esteja seguindo no mesmo sentido ou pausado na estrada.
+- Aeronaves continuam podendo sobrevoar forças terrestres sem iniciar combate automaticamente.
+
+### Construções
+
+- Combates terrestres, ataques aéreos, bombardeios navais e mísseis não destroem mais construções.
+- As construções da província são removidas somente quando a província é efetivamente conquistada.
+
+### Redirecionamento e conquista
+
+- Uma unidade que recebe um novo destino durante o deslocamento preserva o progresso do trecho atual, sem voltar visualmente ao ponto inicial.
+- O comando **Pausar** fixa a unidade no ponto atual do trecho, permitindo preparar uma emboscada na entrada de uma fronteira.
+- Tropas terrestres pausadas na estrada continuam bloqueando e iniciam combate quando o inimigo as alcança.
+- A conquista por infantaria é processada em cada província alcançada durante uma rota, mesmo quando a unidade continua marchando.
+
+### Validação
+
+- Foram adicionados testes para encontros terrestres com velocidades diferentes, emboscada com tropa pausada, redirecionamento durante a marcha e conquista de províncias intermediárias.
+- Todos os 99 testes do projeto passaram após as alterações.
+
+## 05/12/2026 — Painel de configuração das tropas
+
+- O painel administrativo passou a editar os atributos reais das sete classes de tropa: infantaria, mecanizada, tanque, artilharia, antiaérea, aeronave e marinha.
+- Podem ser configurados vida, ataque, defesa, velocidade, produção, visão, custos, manutenção, requisitos e bônus contra outras classes.
+- As alterações são salvas em `data/config.json`, que continua sendo a fonte de configuração do jogo.
+- O novo balanceamento é aplicado automaticamente às partidas criadas depois da alteração; partidas já em andamento preservam suas regras iniciais.
+- O requisito de tecnologia agora é escolhido em uma lista com as tecnologias disponíveis, sem precisar digitar o identificador manualmente.
+
+## 05/12/2026 — Configuração por modelo de unidade
+
+- Cada tropa cadastrada no arsenal passou a poder ter vida, ataque, defesa, velocidade, visão, custos, manutenção, requisitos e bônus próprios.
+- A categoria genérica continua existindo como base de compatibilidade, domínio e terreno; unidades sem personalização herdam seus valores antigos.
+- O menu de produção das partidas novas mostra os modelos cadastrados pelo nome e produz o modelo escolhido, preservando sua identidade e imagem no mapa.
+- Saves antigos continuam válidos: unidades sem identificador específico usam automaticamente a configuração da categoria.
+- Os novos sprites das construções receberam versionamento de URL para impedir que o cache do navegador continue mostrando as imagens antigas após uma atualização.
+- Missões aéreas agora seguem uma linha direta entre a base e o alvo, tanto na ida quanto no retorno, sem acompanhar a malha de estradas das unidades terrestres.
+- A visão das aeronaves passou a ser mostrada em verde com uma varredura rotativa de radar.
+- Ao selecionar uma aeronave, um círculo branco separado mostra seu alcance máximo real de missão; esse limite não é exibido para tropas terrestres.
+- O radar verde das aeronaves agora aparece somente enquanto elas estão voando; aeronaves paradas na base não exibem a varredura.
+- A animação do radar aéreo recebeu um feixe principal mais definido, rastros graduais e anéis internos para facilitar a leitura sem clarear excessivamente o mapa.
+- Para aeronaves em missão, os comandos **Parar** e **Recuar** agora cancelam a ação e ordenam o retorno obrigatório à base de origem.
+- O comando **Pausar** mantém as aeronaves orbitando temporariamente; a espera aérea dura no máximo 30 minutos de jogo e depois inicia o retorno.
+- O reconhecimento aéreo agora funciona como patrulha: a aeronave circula o alvo em um raio equivalente à visão de um tanque antes de voltar à base.
+- O servidor não cria mais uma sala padrão ao iniciar sem partidas salvas; o lobby permanece vazio até um jogador criar uma sala.

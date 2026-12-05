@@ -812,16 +812,7 @@
     height: var(--sprite-px, 56px);
   }
   .army-sprite::before {
-    content: '';
-    position: absolute;
-    left: 16%;
-    right: 16%;
-    bottom: 12%;
-    height: 24%;
-    border-radius: 50%;
-    background: var(--fac-color, #2563eb);
-    border: 1.5px solid var(--fac-light, #60a5fa);
-    opacity: 0.6;
+    display: none;
   }
   .army-sprite-lift {
     position: relative;
@@ -2414,14 +2405,6 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a5 5 0 0 1 0 10h-3"/></svg>
         <span data-i18n="btnRetreat">Recuar</span>
       </button>
-      <button class="war-act-btn" id="waAirStrike" type="button" style="display:none" title="Ataque Aéreo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 20 14l-6-1.5L12 19l-2-6.5L4 14Z"/></svg>
-        <span data-i18n="btnAirStrike">Aéreo</span>
-      </button>
-      <button class="war-act-btn" id="waNaval" type="button" style="display:none" title="Bombardeio Naval">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v14M8 7h8M6 13c0 4 12 4 12 0"/></svg>
-        <span data-i18n="btnNavalBombard">Naval</span>
-      </button>
       <div class="war-posture">
         <small data-i18n="hudPosture">Postura</small>
         <button id="waPosture" type="button" disabled>
@@ -2546,9 +2529,7 @@
             <button id="btnRetreat" class="danger sm" disabled data-i18n="btnRetreat">Recuar</button>
           </div>
           <div class="row" style="margin-top:5px" id="airNavalRow">
-            <button id="btnAirStrike" class="sm" disabled data-i18n="btnAirStrike">Ataque Aéreo</button>
             <button id="btnAirRecon" class="sm" disabled data-i18n="btnAirRecon">Recon Aéreo</button>
-            <button id="btnNavalBombard" class="sm" disabled data-i18n="btnNavalBombard">Bombardeio Naval</button>
           </div>
         </section>
       </div>
@@ -3084,9 +3065,7 @@ const I18N = {
     btnResume: 'Retomar',
     btnStop: 'Parar',
     btnRetreat: 'Recuar',
-    btnAirStrike: 'Ataque Aéreo',
     btnAirRecon: 'Recon Aéreo',
-    btnNavalBombard: 'Bombardeio Naval',
     hdrResearch: 'Árvore de Pesquisa Tecnológica',
     noResearch: 'Nenhuma pesquisa em andamento.',
     hdrVpBoard: 'Placar de Vitória (Top 5)',
@@ -3351,9 +3330,7 @@ const I18N = {
     btnResume: 'Resume',
     btnStop: 'Stop',
     btnRetreat: 'Retreat',
-    btnAirStrike: 'Air Strike',
     btnAirRecon: 'Air Recon',
-    btnNavalBombard: 'Naval Bombard',
     hdrResearch: 'Technology Research Tree',
     noResearch: 'No research in progress.',
     hdrVpBoard: 'Victory Leaderboard (Top 5)',
@@ -3604,6 +3581,13 @@ function t(key, vars) {
   return s;
 }
 function unitLabel(kind) { return UNIT_LABELS_I18N[currentLang]?.[kind] || kind; }
+function unitModelLabel(unit) {
+  const id = unit && state?.unit_definitions?.[unit.id];
+  return (id && state?.config?.unit_definitions?.[id]?.name) || unitLabel(unit?.kind);
+}
+function productionModelLabel(order) {
+  return (order?.definition_id && state?.config?.unit_definitions?.[order.definition_id]?.name) || unitLabel(order?.kind);
+}
 function bldgLabel(kind) { return BUILDING_LABELS_I18N[currentLang]?.[kind] || kind; }
 function terrainLabel(k) { return TERRAIN_LABELS_I18N[currentLang]?.[k] || k; }
 function techName(tech) {
@@ -3849,7 +3833,7 @@ let matchToken = sessionStorage.getItem('gw_token') || '';
 let accountToken = localStorage.getItem('gw_acc_token') || '';
 let accountProfile = null;
 let selArmy = null, selProv = null, selCountryIso = null;
-let orderMode = 'idle'; // 'idle' | 'move' | 'retreat' | 'attack' | 'route' | 'air_strike' | 'air_recon' | 'naval_bombard' | 'missile'
+let orderMode = 'idle'; // 'idle' | 'move' | 'retreat' | 'attack' | 'route' | 'air_recon' | 'missile'
 let missileFromProv = null;
 let routeWaypoints = [];
 let checkedUnits = new Set();
@@ -4259,7 +4243,7 @@ function detectProgressEvents() {
           tick: state.tick,
           category: t('qUnit'),
           province: prev.province,
-          text: t('evUnitReady', { unit: unitLabel(prev.kind), prov: state.provinces[prev.province]?.name || prev.province }),
+          text: t('evUnitReady', { unit: productionModelLabel(prev), prov: state.provinces[prev.province]?.name || prev.province }),
         });
       }
     }
@@ -4505,9 +4489,44 @@ async function init() {
       type: 'fill',
       source: 'prov',
       paint: {
-        'fill-color': '#040910',
+        'fill-color': '#010308',
         'fill-opacity': ['coalesce', ['feature-state', 'fogOpacity'], 0.0],
       },
+    });
+
+    // Halo de visão das tropas que avançam em território hostil/desconhecido.
+    map.addSource('unit-radar', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'unit-radar-glow',
+      type: 'fill',
+      source: 'unit-radar',
+      paint: {
+        'fill-color': ['match', ['get', 'sensor'], 'station', '#fde68a', 'aircraft', '#34d399', 'aircraft-ring', '#34d399', 'air-range', '#ffffff', '#dff8ff'],
+        'fill-opacity': ['match', ['get', 'sensor'], 'station', 0.10, 'aircraft', 0.055, 'aircraft-ring', 0.0, 'air-range', 0.0, 0.13],
+      },
+    });
+    map.addLayer({
+      id: 'unit-radar-line',
+      type: 'line',
+      source: 'unit-radar',
+      paint: {
+        'line-color': ['match', ['get', 'sensor'], 'station', '#fbbf24', 'aircraft', '#4ade80', 'aircraft-ring', '#86efac', 'air-range', '#ffffff', '#bae6fd'],
+        'line-width': ['match', ['get', 'sensor'], 'air-range', 1.8, 'aircraft-ring', 0.8, 1.4],
+        'line-opacity': ['match', ['get', 'sensor'], 'air-range', 0.82, 'aircraft-ring', 0.32, 'aircraft', 0.9, 0.75],
+      },
+    });
+    map.addSource('air-radar-sweep', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'air-radar-sweep-fill',
+      type: 'fill',
+      source: 'air-radar-sweep',
+      paint: { 'fill-color': '#22c55e', 'fill-opacity': ['coalesce', ['get', 'opacity'], 0.2] },
+    });
+    map.addLayer({
+      id: 'air-radar-sweep-edge',
+      type: 'line',
+      source: 'air-radar-sweep',
+      paint: { 'line-color': '#86efac', 'line-width': ['coalesce', ['get', 'lineWidth'], 1.0], 'line-opacity': ['coalesce', ['get', 'lineOpacity'], 0.6] },
     });
     // 5) Fronteiras finas de províncias (legíveis sobre vegetação e deserto)
     map.addLayer({
@@ -5154,6 +5173,7 @@ function applyDelta(d) {
   }
   if (d.units_removed) d.units_removed.forEach(uid => { delete state.units[uid]; checkedUnits.delete(uid); });
   if (d.units_upsert) d.units_upsert.forEach(u => { state.units[u.id] = u; });
+  if (d.unit_definitions !== undefined) state.unit_definitions = d.unit_definitions;
   state.armies ||= {};
   if (d.armies_removed) d.armies_removed.forEach(aid => { delete state.armies[aid]; if (selArmy === aid) { selArmy = null; orderMode = 'idle'; routeWaypoints = []; } });
   if (d.armies_upsert) d.armies_upsert.forEach(a => { state.armies[a.id] = a; });
@@ -5192,13 +5212,22 @@ function renderProductionButtons() {
     isOwnProv,
     Array.from(techs).sort(),
     Object.keys(provBldgs).filter(k => provBldgs[k]?.hp > 0).sort(),
+    Object.keys(state?.config?.unit_definitions || {}).sort(),
   ]);
   if (sig === lastProdSig) return;
   lastProdSig = sig;
   grid.replaceChildren();
 
-  UNIT_ORDER.forEach(kind => {
-    const st = state?.config?.units?.[kind];
+  const definitions = Object.values(state?.config?.unit_definitions || {});
+  const choices = definitions.map(def => ({ kind: def.kind, definitionId: def.id, name: def.name, stats: def.stats }));
+  for (const kind of UNIT_ORDER) {
+    if (!definitions.some(def => def.kind === kind)) {
+      choices.push({ kind, definitionId: null, name: unitLabel(kind), stats: state?.config?.units?.[kind] });
+    }
+  }
+  choices.forEach(choice => {
+    const { kind, definitionId } = choice;
+    const st = choice.stats;
     if (!st) return;
     const costTxt = `$${st.cost.money} M${st.cost.metal} ${t('oilShort')}${st.cost.oil}`;
     const missingTech = st.required_tech && !techs.has(st.required_tech);
@@ -5210,7 +5239,7 @@ function renderProductionButtons() {
     } else if (isOwnProv && missingBldg) {
       reqNote = `${t('reqLabel')}: ${bldgLabel(st.required_building)}`;
     }
-    const uLbl = unitLabel(kind);
+    const uLbl = choice.name;
     const btn = document.createElement('button');
     btn.className = 'prod-btn';
     btn.disabled = Boolean(!isOwnProv || missingTech || missingBldg);
@@ -5218,7 +5247,9 @@ function renderProductionButtons() {
     btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${escHtml(uLbl)}</span><span class="cost">${escHtml(costTxt)}</span>${reqNote ? `<span class="b-req">${escHtml(reqNote)}</span>` : ''}</span>`;
     btn.onclick = () => {
       if (selProv == null) { logMsg(t('evSelectOwnProv'), true); return; }
-      send({ type: 'Produce', province: selProv, kind });
+      send(definitionId
+        ? { type: 'ProduceUnit', province: selProv, definition_id: definitionId }
+        : { type: 'Produce', province: selProv, kind });
     };
     grid.appendChild(btn);
   });
@@ -5730,6 +5761,14 @@ function getArmyPosition(army, now) {
   const navy = isNavyArmy(army);
   const next = mv && mv.path && mv.path.length ? mv.path[0] : null;
   const from = armyAnchor(army.location, next, navy);
+  if (army.air_mission?.kind === 'Patrol' && !army.air_mission.returning && next == null) {
+    const center = centroids[army.air_mission.target] || from;
+    if (!center) return from || null;
+    const tankVision = state?.config?.units?.Tank?.vision_range ?? 2;
+    const orbitKm = Math.max(1, tankVision) * 112;
+    const bearing = ((now * 0.025) + army.id * 47) % 360;
+    return destinationKm(center, orbitKm, bearing);
+  }
   if (next == null) return from || null;
   const to = armyAnchor(next, army.location, navy);
   if (!from || !to) return from || to || null;
@@ -5949,28 +5988,31 @@ function updateOrderPreview(targetId, pt) {
       ? centroids[startId]
       : (getArmyPosition(army, performance.now()) || centroids[army.location]);
 
-    if (orderMode === 'air_strike' || orderMode === 'air_recon') {
-      isAttack = orderMode === 'air_strike';
-      actionLabel = isAttack ? '✈ ATAQUE AÉREO' : '👁 RECON AÉREO';
-      tipCls = isAttack ? 'is-attack' : 'is-recon';
-      cursorCls = isAttack ? 'cursor-attack' : 'cursor-recon';
-      color = isAttack ? '#ef4444' : '#22d3ee';
-      const maxR = state.config?.air_range || 4;
-      const d = bfsGraphDist(army.location, targetId, maxR + 2);
+    const previewUnits = (army.units || []).map(uid => state.units?.[uid]).filter(Boolean);
+    const attackIsAir = orderMode === 'attack' && previewUnits.length > 0 && previewUnits.every(u => u.kind === 'Aircraft');
+    const attackIsNaval = orderMode === 'attack' && previewUnits.some(u => u.kind === 'Navy') && state.provinces?.[army.location]?.is_sea && !pv?.is_sea;
+
+    if (orderMode === 'air_recon' || attackIsAir) {
+      isAttack = attackIsAir;
+      actionLabel = attackIsAir ? '✈ ATACAR' : '👁 RECON AÉREO';
+      tipCls = attackIsAir ? 'is-attack' : 'is-recon';
+      cursorCls = attackIsAir ? 'cursor-attack' : 'cursor-recon';
+      color = attackIsAir ? '#ef4444' : '#22d3ee';
+      const maxKm = state.config?.air_mission_max_km || 2500;
+      const distanceKm = startCoord && dstCoord ? haversineKm(startCoord, dstCoord) : Infinity;
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
-      else if (d > maxR || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxR})`;
-      else metaText = `Alcance ${d}/${maxR} províncias`;
-    } else if (orderMode === 'naval_bombard') {
+      else if (distanceKm > maxKm || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
+      else metaText = `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
+    } else if (attackIsNaval) {
       isAttack = true;
-      actionLabel = '⚓ BOMBARDEIO NAVAL';
+      actionLabel = '⚓ ATACAR';
       tipCls = 'is-attack';
       cursorCls = 'cursor-attack';
       color = '#ef4444';
       const nbs = worldGraph[army.location] || worldGraph[String(army.location)] || [];
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
-      if (!armyHasKind(army, 'Navy')) blockedReason = 'Exército sem navios';
-      else if (!nbs.includes(targetId) || pv?.is_sea) blockedReason = 'Alvo precisa ser costa adjacente';
+      if (!nbs.includes(targetId)) blockedReason = 'Alvo precisa ser costa adjacente';
       else metaText = 'Costa ao alcance do canhão naval';
     } else if (orderMode === 'retreat') {
       actionLabel = '↩ RECUAR';
@@ -6252,7 +6294,8 @@ const SPRITE_DEFAULT_DIR = 'sudeste';
 const SPRITE_SAFE_TRANSFORMS = new Set(['scaleX(-1)']);
 const TEAM_TINT_STRENGTH = 0.85;
 const UNIT_KIND_CATEGORY = { Tank: 'tank', Mechanized: 'mechanized', Artillery: 'artillery', Infantry: 'infantry', Aircraft: 'aircraft', Navy: 'navy' };
-let troopByCategory = null; // categoria -> manifesto (prefere os procedurais, que têm máscara)
+let troopByCategory = null; // fallback por categoria
+let troopById = {};
 const spriteCache = new Map(); // chave -> { status: 'loading' | 'ready' | 'error', canvas }
 let spriteRenderQueued = false;
 
@@ -6262,11 +6305,13 @@ async function loadTroopCatalog() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const list = await r.json();
     const byCat = {};
+    troopById = {};
     for (const troop of Array.isArray(list) ? list : []) {
       if (!troop || typeof troop.id !== 'string' || typeof troop.category !== 'string') continue;
       const cur = byCat[troop.category];
       const isProc = troop.id.startsWith('proc-');
       if (!cur || (isProc && !cur.id.startsWith('proc-'))) byCat[troop.category] = troop;
+      troopById[troop.id] = troop;
     }
     troopByCategory = byCat;
   } catch (err) {
@@ -6402,7 +6447,8 @@ function spriteDisplayPx() {
 // Devolve o sprite pronto para o exército (ou null para manter o símbolo SVG).
 function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
   if (!troopByCategory) return null;
-  const troop = troopByCategory[UNIT_KIND_CATEGORY[kind]];
+  const definitionId = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
+  const troop = (definitionId && troopById[definitionId]) || troopByCategory[UNIT_KIND_CATEGORY[kind]];
   if (!troop) return null;
   m.spriteDir = armyScreenDirection(army) || m.spriteDir || SPRITE_DEFAULT_DIR;
   const dir = m.spriteDir;
@@ -6444,6 +6490,7 @@ const PROP_PORT_LIFT = 0.35; // porto fica quase sobre a linha da costa
 const PROP_LIFT = 1.05; // sobe a fileira acima do exército parado no centróide
 const PROP_DESTROYED_ALPHA = 0.45;
 const PROP_SOURCE = 'province-props';
+const PROP_ASSET_VERSION = '0b8ae89';
 const BUILDING_PROP = {
   Barracks: 'barracks', Factory: 'factory', Airbase: 'airbase', Port: 'port',
   SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar',
@@ -6451,8 +6498,9 @@ const BUILDING_PROP = {
 const BUILDING_PROP_ORDER = ['Fortification', 'Barracks', 'Factory', 'SupplyDepot', 'Airbase', 'Port', 'RadarStation'];
 
 function requestPropSprite(name, color) {
-  const key = `prop:${name}|256|${color || 'none'}`;
-  const { baseUrl, maskUrl } = variantUrls(`/assets/props/${name}`, false);
+  const key = `prop:${name}|${PROP_ASSET_VERSION}|256|${color || 'none'}`;
+  const baseUrl = `/assets/props/${name}?v=${PROP_ASSET_VERSION}`;
+  const maskUrl = `/assets/props/${name}?mask=1&v=${PROP_ASSET_VERSION}`;
   return requestTintedImage(key, baseUrl, maskUrl, color, `prop/${name}`);
 }
 
@@ -6564,6 +6612,71 @@ function renderProps() {
   map.getSource(PROP_SOURCE).setData({ type: 'FeatureCollection', features });
 }
 
+const VISION_KM_PER_LEVEL = 112;
+const RADAR_STATION_RANGE_KM = 450;
+
+function sensorCircleFeature(center, radiusKm, sensor, id) {
+  const ring = [];
+  for (let i = 0; i <= 72; i++) ring.push(destinationKm(center, radiusKm, i / 72 * 360));
+  return {
+    type: 'Feature',
+    geometry: { type: 'Polygon', coordinates: [ring] },
+    properties: { sensor, id, radiusKm },
+  };
+}
+
+function destinationKm(center, radiusKm, bearingDeg) {
+  const angularDistance = radiusKm / 6371;
+  const lon1 = center[0] * Math.PI / 180;
+  const lat1 = center[1] * Math.PI / 180;
+  const bearing = bearingDeg * Math.PI / 180;
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angularDistance) + Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing));
+  const lon2 = lon1 + Math.atan2(Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1), Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2));
+  return [lon2 * 180 / Math.PI, lat2 * 180 / Math.PI];
+}
+
+let activeAirRadarSensors = [];
+let airRadarSweepRaf = null;
+let airRadarSweepLast = 0;
+function animateAirRadarSweep(now) {
+  airRadarSweepRaf = null;
+  if (!map || !mapReady || !activeAirRadarSensors.length) return;
+  for (const sensor of activeAirRadarSensors) {
+    const army = state?.armies?.[sensor.id];
+    if (army?.air_mission?.kind !== 'Patrol' || army.air_mission.returning || army.movement?.path?.length) continue;
+    const orbitPos = getArmyPosition(army, now);
+    if (!orbitPos) continue;
+    sensor.pos = orbitPos;
+    armyMarkers.get(army.id)?.marker.setLngLat(orbitPos);
+  }
+  if (now - airRadarSweepLast >= 55) {
+    airRadarSweepLast = now;
+    const angle = (now * 0.055) % 360;
+    const trails = [
+      { behind: 0, width: 8, opacity: 0.34, lineOpacity: 0.9, lineWidth: 1.25 },
+      { behind: 8, width: 12, opacity: 0.14, lineOpacity: 0.28, lineWidth: 0.8 },
+      { behind: 20, width: 18, opacity: 0.055, lineOpacity: 0.12, lineWidth: 0.6 },
+    ];
+    const features = activeAirRadarSensors.flatMap(sensor => trails.map((trail, index) => {
+      const ring = [sensor.pos];
+      const start = angle - trail.behind - trail.width;
+      const end = angle - trail.behind;
+      for (let bearing = start; bearing <= end; bearing += 3) ring.push(destinationKm(sensor.pos, sensor.radiusKm, bearing));
+      ring.push(destinationKm(sensor.pos, sensor.radiusKm, end), sensor.pos);
+      return {
+        type:'Feature',
+        geometry:{ type:'Polygon', coordinates:[ring] },
+        properties:{ id:`${sensor.id}-${index}`, opacity:trail.opacity, lineOpacity:trail.lineOpacity, lineWidth:trail.lineWidth },
+      };
+    }));
+    map.getSource('air-radar-sweep')?.setData({ type:'FeatureCollection', features });
+  }
+  airRadarSweepRaf = requestAnimationFrame(animateAirRadarSweep);
+}
+function ensureAirRadarSweep() {
+  if (activeAirRadarSensors.length && airRadarSweepRaf == null) airRadarSweepRaf = requestAnimationFrame(animateAirRadarSweep);
+}
+
 function renderArmies() {
   const armies = Object.values(state.armies || {}).sort((a, b) => a.id - b.id);
   const now = performance.now();
@@ -6586,6 +6699,15 @@ function renderArmies() {
   // Agrupa visualmente exércitos do MESMO dono na mesma província (parados) ou no mesmo trecho/comboio (em movimento),
   // evitando dezenas de marcadores duplicados ou filas gigantes cruzando o mapa.
   const posById = new Map();
+  const radarFeatures = [];
+  const unitSensorByPosition = new Map();
+  for (const province of Object.values(state.provinces || {})) {
+    const station = province.buildings?.RadarStation;
+    const center = centroids[province.id];
+    if (station?.hp > 0 && center && province.owner != null && isAlliedOrSelf(province.owner)) {
+      radarFeatures.push(sensorCircleFeature(center, RADAR_STATION_RANGE_KM, 'station', province.id));
+    }
+  }
   const groupBuckets = new Map(); // groupKey -> { key, slotKey, moving, owner, armies: [] }
   for (const a of armies) {
     const units = (a.units || []).map(uid => state.units[uid]).filter(Boolean);
@@ -6594,6 +6716,25 @@ function renderArmies() {
     if (!pos) continue;
     posById.set(a.id, pos);
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
+    const aircraftInFlight = Boolean(a.air_mission) || moving;
+    if (isAlliedOrSelf(a.owner)) {
+      const visionRange = units.reduce((range, unit) => {
+        const definitionId = state.unit_definitions?.[unit.id];
+        const base = state.config?.unit_definitions?.[definitionId]?.stats?.vision_range ?? state.config?.units?.[unit.kind]?.vision_range ?? 0;
+        return Math.max(range, base);
+      }, 0);
+      const radiusKm = Math.max(1, visionRange) * VISION_KM_PER_LEVEL;
+      const aircraft = units.every(unit => unit.kind === 'Aircraft');
+      if (!aircraft || aircraftInFlight) {
+        const sensorType = aircraft ? 'aircraft' : 'unit';
+        const sensorKey = `${sensorType}|${pos[0].toFixed(3)}|${pos[1].toFixed(3)}`;
+        const current = unitSensorByPosition.get(sensorKey);
+        if (!current || current.radiusKm < radiusKm) {
+          unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id, sensor: sensorType });
+        }
+      }
+      if (aircraft && a.id === selArmy) radarFeatures.push(sensorCircleFeature(pos, state.config?.air_mission_max_km || 2500, 'air-range', a.id));
+    }
     let slotKey, groupKey;
     if (!moving) {
       slotKey = `S:${a.location}`;
@@ -6612,6 +6753,16 @@ function renderArmies() {
     }
     g.armies.push(a);
   }
+  for (const sensor of unitSensorByPosition.values()) {
+    radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm, sensor.sensor, sensor.id));
+    if (sensor.sensor === 'aircraft') {
+      radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm * 0.5, 'aircraft-ring', `${sensor.id}-inner`));
+      radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm * 0.75, 'aircraft-ring', `${sensor.id}-middle`));
+    }
+  }
+  activeAirRadarSensors = Array.from(unitSensorByPosition.values()).filter(sensor => sensor.sensor === 'aircraft');
+  if (!activeAirRadarSensors.length) map.getSource('air-radar-sweep')?.setData({ type:'FeatureCollection', features:[] });
+  ensureAirRadarSweep();
 
   // Agrupa os grupos por slot para separar facções diferentes lado a lado (máximo compacto, sem vazar da província)
   const groupsBySlot = new Map();
@@ -6852,6 +7003,11 @@ function renderArmies() {
     }
   }
 
+  const radarSource = map?.getSource('unit-radar');
+  if (radarSource) {
+    radarSource.setData({ type: 'FeatureCollection', features: radarFeatures });
+  }
+
   const anyMoving = updateRoutesAndPositions(now);
   if (anyMoving) ensureMoveAnimation();
 }
@@ -6864,16 +7020,20 @@ function onArmyClick(armyId) {
     return;
   }
   if (army.owner !== me()) {
-    if (selArmy != null) { onProvince(army.location); return; }
-    selProv = army.location;
-    selCountryIso = provMeta[army.location]?.country || null;
-    if (!isMobileViewport()) setActiveTab('province', false);
+    if (selArmy != null && orderMode !== 'idle') { onProvince(army.location); return; }
+    selArmy = army.id;
+    selProv = null;
+    selCountryIso = null;
+    orderMode = 'idle';
+    routeWaypoints = [];
+    checkedUnits.clear();
+    if (!isMobileViewport()) setActiveTab('army', false);
     render();
     return;
   }
   selArmy = army.id;
-  selProv = army.location;
-  selCountryIso = provMeta[army.location]?.country || null;
+  selProv = null;
+  selCountryIso = null;
   orderMode = 'idle';
   routeWaypoints = [];
   checkedUnits.clear();
@@ -6965,6 +7125,8 @@ function updateArmyActionButtons() {
   const curArmy = selArmy != null ? state?.armies?.[selArmy] : null;
   const isOwnArmy = Boolean(curArmy && curArmy.owner === me());
   const isMoving = Boolean(isOwnArmy && curArmy.movement && curArmy.movement.path && curArmy.movement.path.length);
+  const curArmyUnits = isOwnArmy ? (curArmy.units || []).map(uid => state.units[uid]).filter(Boolean) : [];
+  const isAircraftArmy = curArmyUnits.length > 0 && curArmyUnits.every(u => u.kind === 'Aircraft');
   let canSplit = false;
   if (isOwnArmy && curArmy.units.length >= 2) {
     const inArmy = curArmy.units.filter(uid => checkedUnits.has(uid));
@@ -6983,31 +7145,26 @@ function updateArmyActionButtons() {
   $('btnFortify').disabled = !isOwnArmy;
   $('btnFortify').classList.toggle('active-mode', Boolean(isOwnArmy && curArmy.stance === 'Fortified' && !isMoving));
 
-  $('btnPauseArmy').disabled = !isMoving;
-  $('btnPauseArmy').textContent = curArmy?.paused ? t('btnResume') : t('btnPause');
-  $('btnPauseArmy').classList.toggle('active-mode', Boolean(curArmy?.paused));
+  const airPatrolling = curArmy?.air_mission?.kind === 'Patrol' && !curArmy.air_mission.returning && !isMoving;
+  const airActive = Boolean(curArmy?.air_mission);
+  $('btnPauseArmy').disabled = !isMoving && !airPatrolling;
+  $('btnPauseArmy').textContent = airPatrolling ? t('btnResume') : t('btnPause');
+  $('btnPauseArmy').classList.toggle('active-mode', Boolean(curArmy?.paused || airPatrolling));
 
-  $('btnCancelMove').disabled = !isMoving;
+  $('btnCancelMove').disabled = !isMoving && !airActive;
 
-  $('btnRetreat').disabled = !isOwnArmy;
+  $('btnRetreat').disabled = !isOwnArmy || (isAircraftArmy && !airActive);
   $('btnRetreat').classList.toggle('active-mode', orderMode === 'retreat');
 
-  // J7: Missões Aéreas (exército puramente de Aviação em Base Aérea) e Bombardeio Naval (Marinha em zona marítima)
-  const armyUnits = isOwnArmy ? (curArmy.units || []).map(uid => state.units[uid]).filter(Boolean) : [];
+  // Reconhecimento aéreo permanece uma missão própria; ataques usam o botão Atacar.
+  const armyUnits = curArmyUnits;
   const armyLocProv = isOwnArmy ? state?.provinces?.[curArmy.location] : null;
   const canAirMission = Boolean(
     isOwnArmy && armyUnits.length > 0 && armyUnits.every(u => u.kind === 'Aircraft') &&
     armyLocProv?.buildings?.Airbase?.hp > 0
   );
-  const canNavalBombard = Boolean(
-    isOwnArmy && armyUnits.some(u => u.kind === 'Navy') && armyLocProv?.is_sea
-  );
-  $('btnAirStrike').disabled = !canAirMission;
-  $('btnAirStrike').classList.toggle('active-mode', orderMode === 'air_strike');
   $('btnAirRecon').disabled = !canAirMission;
   $('btnAirRecon').classList.toggle('active-mode', orderMode === 'air_recon');
-  $('btnNavalBombard').disabled = !canNavalBombard;
-  $('btnNavalBombard').classList.toggle('active-mode', orderMode === 'naval_bombard');
 }
 
 function renderRoster() {
@@ -7072,8 +7229,8 @@ function renderRoster() {
     hdr.onclick = () => {
       if (isOwn) {
         selArmy = army.id;
-        selProv = army.location;
-        selCountryIso = provMeta[army.location]?.country || null;
+        selProv = null;
+        selCountryIso = null;
         orderMode = 'idle';
         routeWaypoints = [];
         render();
@@ -7105,7 +7262,7 @@ function renderRoster() {
       sym.style.color = fac.light;
       sym.innerHTML = UNIT_SYMBOLS[u.kind] || '';
       const lbl = document.createElement('span');
-      lbl.textContent = `#${u.id} ${unitLabel(u.kind)}`;
+      lbl.textContent = `#${u.id} ${unitModelLabel(u)}`;
       left.appendChild(sym);
       left.appendChild(lbl);
 
@@ -7118,7 +7275,8 @@ function renderRoster() {
       item.onclick = () => {
         if (!isOwn) return;
         selArmy = army.id;
-        selProv = army.location;
+        selProv = null;
+        selCountryIso = null;
         if (checkedUnits.has(u.id)) checkedUnits.delete(u.id);
         else checkedUnits.add(u.id);
         render();
@@ -7191,7 +7349,7 @@ function render() {
       } else if (mapLayerMode === 'diplomacy') {
         if (pr.owner === myId) { c = '#38bdf8'; ownerOpacity = 0.32; }
         else if (pr.owner != null && isAlliedOrSelf(pr.owner)) { c = '#22c55e'; ownerOpacity = 0.30; }
-        else if (pr.owner != null) { c = '#ef4444'; ownerOpacity = pr.visible ? 0.28 : 0.16; }
+        else if (pr.owner != null) { c = '#5b1118'; ownerOpacity = pr.visible ? 0.58 : 0.38; }
       } else {
         // Político / Tático: relevo puro + destaque só para conquista, próprio, aliado e inimigo visível
         const isConquest = pr.owner === myId && (
@@ -7213,11 +7371,11 @@ function render() {
           c = '#22c55e'; // aliado
           ownerOpacity = 0.24;
         } else if (pr.owner != null && pr.visible) {
-          c = '#ef4444'; // inimigo visível
-          ownerOpacity = 0.24;
+          c = '#5b1118'; // inimigo visível, em vermelho denso e escuro
+          ownerOpacity = 0.58;
         }
       }
-      const fogOpacity = pr.visible ? 0.0 : 0.42;
+      const fogOpacity = pr.visible ? 0.0 : 0.78;
       const key = `${mapLayerMode}|${c}|${ownerOpacity}|${fogOpacity}`;
       if (appliedVisual.get(pr.id) !== key) {
         map.setFeatureState({ source: 'prov', id: pr.id }, { color: c, ownerOpacity, fogOpacity });
@@ -7291,9 +7449,7 @@ function render() {
     }
     if (orderMode === 'retreat') parts.push(t('clickRetreatHint'));
     else if (orderMode === 'attack') parts.push(t('clickAttackHint'));
-    else if (orderMode === 'air_strike') parts.push(t('clickAirStrikeHint'));
     else if (orderMode === 'air_recon') parts.push(t('clickAirReconHint'));
-    else if (orderMode === 'naval_bombard') parts.push(t('clickBombardHint'));
     else if (orderMode === 'route') {
       const wNames = routeWaypoints.map(pid => state.provinces[pid]?.name || pid).join(' → ');
       parts.push(routeWaypoints.length ? t('routeConfirmHint', { w: wNames }) : t('clickRouteHint'));
@@ -7316,7 +7472,7 @@ function render() {
   if (activeTab === 'province') {
     const qLines = [];
     (state.production || []).forEach(o => {
-      qLines.push(`[${t('qUnit')}] ${unitLabel(o.kind)} · ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`);
+    qLines.push(`[${t('qUnit')}] ${productionModelLabel(o)} · ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`);
     });
     (state.constructions || []).forEach(c => {
       qLines.push(`[${t('qBuilding')}] ${bldgLabel(c.kind)} · ${state.provinces[c.province]?.name || c.province} (${c.ticks_left}t · ${formatEta(c.ticks_left)})`);
@@ -7349,20 +7505,13 @@ function onProvince(id) {
       render();
       return;
     }
-    if (orderMode === 'air_strike' || orderMode === 'air_recon') {
+    if (orderMode === 'air_recon') {
       send({
         type: 'LaunchAirMission',
         army: selArmy,
         target: id,
-        mission: orderMode === 'air_strike' ? 'Strike' : 'Recon',
+        mission: 'Patrol',
       });
-      orderMode = 'idle';
-      clearOrderPreview();
-      render();
-      return;
-    }
-    if (orderMode === 'naval_bombard') {
-      send({ type: 'NavalBombard', army: selArmy, target: id });
       orderMode = 'idle';
       clearOrderPreview();
       render();
@@ -7372,22 +7521,36 @@ function onProvince(id) {
       if (orderMode === 'retreat') {
         send({ type: 'RetreatArmy', army: selArmy, to: id });
       } else if (orderMode === 'attack') {
-        send({ type: 'AttackProvince', army: selArmy, target: id });
+        const units = (cur.units || []).map(uid => state.units?.[uid]).filter(Boolean);
+        const allAircraft = units.length > 0 && units.every(u => u.kind === 'Aircraft');
+        const hasNavy = units.some(u => u.kind === 'Navy');
+        const fromSea = Boolean(state.provinces?.[cur.location]?.is_sea);
+        const targetLand = !state.provinces?.[id]?.is_sea;
+        if (allAircraft) {
+          send({ type: 'LaunchAirMission', army: selArmy, target: id, mission: 'Strike' });
+        } else if (hasNavy && fromSea && targetLand) {
+          send({ type: 'NavalBombard', army: selArmy, target: id });
+        } else {
+          send({ type: 'AttackProvince', army: selArmy, target: id });
+        }
       } else if (orderMode === 'move') {
         send({ type: 'MoveArmy', army: selArmy, to: id });
       }
       orderMode = 'idle';
       clearOrderPreview();
-      selProv = cur.location;
-      selCountryIso = provMeta[cur.location]?.country || null;
+      selProv = null;
+      selCountryIso = null;
       render();
       return;
     }
   }
-  if (selProv !== id) checkedUnits.clear();
+  selArmy = null;
+  orderMode = 'idle';
+  routeWaypoints = [];
+  checkedUnits.clear();
   selProv = id;
   selCountryIso = provMeta[id]?.isSea ? null : (provMeta[id]?.country || null);
-  if (!isMobileViewport() && activeTab !== 'province' && activeTab !== 'army') setActiveTab('province', false);
+  if (!isMobileViewport()) setActiveTab('province', false);
   render();
 }
 
@@ -7429,6 +7592,7 @@ $('obStepProduce').onclick = () => {
   const ownProv = Object.values(state.provinces || {}).find(p => p.owner === me() && p.buildings?.Barracks?.hp > 0)
     || Object.values(state.provinces || {}).find(p => p.owner === me());
   if (ownProv) {
+    selArmy = null;
     selProv = ownProv.id;
     selCountryIso = provMeta[ownProv.id]?.country || null;
     if (mapReady && centroids[ownProv.id]) map.easeTo({ center: centroids[ownProv.id], zoom: Math.max(map.getZoom(), 3.2), duration: 400 });
@@ -7441,8 +7605,8 @@ $('obStepMove').onclick = () => {
   const ownArmy = Object.values(state.armies || {}).find(a => a.owner === me());
   if (ownArmy) {
     selArmy = ownArmy.id;
-    selProv = ownArmy.location;
-    selCountryIso = provMeta[ownArmy.location]?.country || null;
+    selProv = null;
+    selCountryIso = null;
     orderMode = 'idle';
     if (mapReady && centroids[ownArmy.location]) map.easeTo({ center: centroids[ownArmy.location], zoom: Math.max(map.getZoom(), 3.4), duration: 400 });
   }
@@ -7656,7 +7820,9 @@ $('btnFortify').onclick = () => {
 };
 $('btnPauseArmy').onclick = () => {
   if (selArmy == null || !state?.armies?.[selArmy]) return;
-  const paused = !state.armies[selArmy].paused;
+  const army = state.armies[selArmy];
+  const airPatrolling = army.air_mission?.kind === 'Patrol' && !army.air_mission.returning && !army.movement?.path?.length;
+  const paused = army.air_mission ? !airPatrolling : !army.paused;
   send({ type: 'SetArmyPaused', army: selArmy, paused });
 };
 $('btnCancelMove').onclick = () => {
@@ -7668,25 +7834,24 @@ $('btnCancelMove').onclick = () => {
 };
 $('btnRetreat').onclick = () => {
   if (selArmy == null) return;
+  const army = state?.armies?.[selArmy];
+  const units = (army?.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
+  const isAircraftArmy = units.length > 0 && units.every(unit => unit.kind === 'Aircraft');
+  if (isAircraftArmy) {
+    if (!army?.air_mission) return;
+    orderMode = 'idle';
+    routeWaypoints = [];
+    clearOrderPreview();
+    send({ type: 'CancelArmyMove', army: selArmy });
+    return;
+  }
   orderMode = orderMode === 'retreat' ? 'idle' : 'retreat';
-  routeWaypoints = [];
-  render();
-};
-$('btnAirStrike').onclick = () => {
-  if (selArmy == null) return;
-  orderMode = orderMode === 'air_strike' ? 'idle' : 'air_strike';
   routeWaypoints = [];
   render();
 };
 $('btnAirRecon').onclick = () => {
   if (selArmy == null) return;
   orderMode = orderMode === 'air_recon' ? 'idle' : 'air_recon';
-  routeWaypoints = [];
-  render();
-};
-$('btnNavalBombard').onclick = () => {
-  if (selArmy == null) return;
-  orderMode = orderMode === 'naval_bombard' ? 'idle' : 'naval_bombard';
   routeWaypoints = [];
   render();
 };
@@ -7787,21 +7952,19 @@ function syncWarHud() {
   const curArmy = selArmy != null ? state.armies?.[selArmy] : null;
   const isOwnArmy = Boolean(curArmy && curArmy.owner === myId);
   const isMoving = Boolean(isOwnArmy && curArmy.movement?.path?.length);
-  const armyUnits = isOwnArmy ? (curArmy.units || []).map(uid => state.units[uid]).filter(Boolean) : [];
-  const armyLocProv = isOwnArmy ? state.provinces?.[curArmy.location] : null;
-  const canAir = Boolean(isOwnArmy && armyUnits.length > 0 && armyUnits.every(u => u.kind === 'Aircraft') && armyLocProv?.buildings?.Airbase?.hp > 0);
-  const canNaval = Boolean(isOwnArmy && armyUnits.some(u => u.kind === 'Navy') && armyLocProv?.is_sea);
+  const curArmyUnits = isOwnArmy ? (curArmy.units || []).map(uid => state.units?.[uid]).filter(Boolean) : [];
+  const isAircraftArmy = curArmyUnits.length > 0 && curArmyUnits.every(unit => unit.kind === 'Aircraft');
 
   $('waMove')?.classList.toggle('active-mode', isOwnArmy && orderMode === 'move');
   if ($('waMove')) $('waMove').disabled = !isOwnArmy;
   if ($('waAttack')) { $('waAttack').disabled = !isOwnArmy; $('waAttack').classList.toggle('active-mode', orderMode === 'attack'); }
   if ($('waRoute')) { $('waRoute').disabled = !isOwnArmy; $('waRoute').classList.toggle('active-mode', orderMode === 'route'); }
   if ($('waFortify')) { $('waFortify').disabled = !isOwnArmy; $('waFortify').classList.toggle('active-mode', Boolean(isOwnArmy && curArmy.stance === 'Fortified' && !isMoving)); }
-  if ($('waPause')) { $('waPause').disabled = !isMoving; $('waPause').classList.toggle('active-mode', Boolean(curArmy?.paused)); }
-  if ($('waStop')) $('waStop').disabled = !isMoving;
-  if ($('waRetreat')) { $('waRetreat').disabled = !isOwnArmy; $('waRetreat').classList.toggle('active-mode', orderMode === 'retreat'); }
-  if ($('waAirStrike')) { $('waAirStrike').style.display = canAir ? 'flex' : 'none'; $('waAirStrike').classList.toggle('active-mode', orderMode === 'air_strike'); }
-  if ($('waNaval')) { $('waNaval').style.display = canNaval ? 'flex' : 'none'; $('waNaval').classList.toggle('active-mode', orderMode === 'naval_bombard'); }
+  const airPatrolling = curArmy?.air_mission?.kind === 'Patrol' && !curArmy.air_mission.returning && !isMoving;
+  const airActive = Boolean(curArmy?.air_mission);
+  if ($('waPause')) { $('waPause').disabled = !isMoving && !airPatrolling; $('waPause').classList.toggle('active-mode', Boolean(curArmy?.paused || airPatrolling)); }
+  if ($('waStop')) $('waStop').disabled = !isMoving && !airActive;
+  if ($('waRetreat')) { $('waRetreat').disabled = !isOwnArmy || (isAircraftArmy && !airActive); $('waRetreat').classList.toggle('active-mode', orderMode === 'retreat'); }
 
   // Badge de propostas diplomáticas pendentes
   const pendingProps = (state.alliance_proposals || []).filter(([, to]) => to === myId).length;
@@ -8010,7 +8173,7 @@ function renderProvPanel() {
 
   const q = [];
   (state.production || []).filter(o => o.province === selProv).forEach(o => {
-    q.push(pdQueueItem(t('pdQueueUnit'), unitLabel(o.kind), o.ticks_left, state.config?.units?.[o.kind]?.build_ticks || o.ticks_left));
+    q.push(pdQueueItem(t('pdQueueUnit'), productionModelLabel(o), o.ticks_left, state.config?.unit_definitions?.[o.definition_id]?.stats?.build_ticks || state.config?.units?.[o.kind]?.build_ticks || o.ticks_left));
   });
   (state.constructions || []).filter(c => c.province === selProv).forEach(c => {
     q.push(pdQueueItem(t('pdQueueBldg'), bldgLabel(c.kind), c.ticks_left, state.config?.buildings?.[c.kind]?.build_ticks || c.ticks_left));
@@ -9242,8 +9405,6 @@ $('waFortify')?.addEventListener('click', () => $('btnFortify')?.click());
 $('waPause')?.addEventListener('click', () => $('btnPauseArmy')?.click());
 $('waStop')?.addEventListener('click', () => $('btnCancelMove')?.click());
 $('waRetreat')?.addEventListener('click', () => $('btnRetreat')?.click());
-$('waAirStrike')?.addEventListener('click', () => $('btnAirStrike')?.click());
-$('waNaval')?.addEventListener('click', () => $('btnNavalBombard')?.click());
 
 window.addEventListener('keydown', ev => {
   if (ev.key === 'Escape') {
