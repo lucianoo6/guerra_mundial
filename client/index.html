@@ -459,14 +459,6 @@
   }
   #map { width: 100%; height: 100%; }
 
-  #propLayer {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 3;
-  }
   #labelLayer {
     position: absolute;
     inset: 0;
@@ -2242,7 +2234,6 @@
     <div id="map"></div>
     <div class="map-grid-overlay"></div>
     <div class="map-vignette"></div>
-    <canvas id="propLayer"></canvas>
     <div id="labelLayer"></div>
     <div id="mapCoords">0°00' N &nbsp; 0°00' E</div>
 
@@ -4681,8 +4672,6 @@ async function init() {
     map.on('zoom', updateUnitZoom);
     loadTroopCatalog();
     map.on('move', renderLabels);
-    map.on('move', renderProps);
-    map.on('resize', renderProps);
     map.on('move', updateMiniViewport);
     map.on('mousemove', e => {
       const el = $('mapCoords');
@@ -6086,7 +6075,7 @@ function requestTintedSprite(troop, dir, small, color) {
 
 function spriteDisplayPx() {
   const z = map ? map.getZoom() : SPRITE_MIN_ZOOM;
-  return Math.round(Math.max(SPRITE_MIN_PX, Math.min(SPRITE_MAX_PX, SPRITE_MIN_PX + (z - SPRITE_MIN_ZOOM) * SPRITE_PX_PER_ZOOM)));
+  return Math.max(SPRITE_MIN_PX, Math.min(SPRITE_MAX_PX, SPRITE_MIN_PX + (z - SPRITE_MIN_ZOOM) * SPRITE_PX_PER_ZOOM));
 }
 
 // Devolve o sprite pronto para o exército (ou null para manter o símbolo SVG).
@@ -6121,84 +6110,111 @@ function applyArmySprite(m, sprite) {
 }
 
 // ===== Construções (props) no mapa =====
-// Uma única camada canvas desenha as construções visíveis de cada província, tingidas pelo dono.
+// Camada de símbolos do MapLibre: desenhada junto com o mapa (sem atraso nem degraus no zoom),
+// com escala contínua por zoom e cada construção tingida pela cor do dono da província.
 const PROP_MIN_ZOOM = 4.6;
+const PROP_FADE_ZOOM = 4.9;
+const PROP_MAX_ZOOM_REF = 8;
 const PROP_MIN_PX = 30;
-const PROP_MAX_PX = 60;
-const PROP_PX_PER_ZOOM = 10;
-const PROP_HIRES_DEVICE_PX = 140;
+const PROP_MAX_PX = 64;
+const PROP_IMAGE_PX = 128; // tamanho lógico das imagens (256 px com pixelRatio 2)
 const PROP_SPACING = 0.72; // fração do tamanho entre construções vizinhas
 const PROP_LIFT = 1.05; // sobe a fileira acima do exército parado no centróide
 const PROP_DESTROYED_ALPHA = 0.45;
-const PROP_MAX_PROVINCES = 120;
+const PROP_SOURCE = 'province-props';
 const BUILDING_PROP = {
   Barracks: 'barracks', Factory: 'factory', Airbase: 'airbase', Port: 'port',
   SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar',
 };
 const BUILDING_PROP_ORDER = ['Fortification', 'Barracks', 'Factory', 'SupplyDepot', 'Airbase', 'Port', 'RadarStation'];
 
-function requestPropSprite(name, small, color) {
-  const key = `prop:${name}|${small ? 128 : 256}|${color || 'none'}`;
-  const { baseUrl, maskUrl } = variantUrls(`/assets/props/${name}`, small);
+function requestPropSprite(name, color) {
+  const key = `prop:${name}|256|${color || 'none'}`;
+  const { baseUrl, maskUrl } = variantUrls(`/assets/props/${name}`, false);
   return requestTintedImage(key, baseUrl, maskUrl, color, `prop/${name}`);
 }
 
-function resizePropLayer(canvas) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.round(canvas.clientWidth * dpr);
-  const h = Math.round(canvas.clientHeight * dpr);
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-  }
-  return dpr;
+// Registra no mapa a imagem tingida (e a versão cinza de destruída); devolve o id ou null se ainda carrega.
+function ensurePropImage(name, color, destroyed) {
+  const entry = requestPropSprite(name, color);
+  if (entry.status !== 'ready') return null;
+  const id = `prop-${name}-${(color || 'none').replace('#', '')}${destroyed ? '-x' : ''}`;
+  if (map.hasImage(id)) return id;
+  const src = entry.canvas;
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (destroyed) ctx.filter = 'grayscale(1)';
+  ctx.drawImage(src, 0, 0);
+  map.addImage(id, ctx.getImageData(0, 0, c.width, c.height), { pixelRatio: src.width / PROP_IMAGE_PX });
+  return id;
+}
+
+function ensurePropLayer() {
+  if (map.getSource(PROP_SOURCE)) return;
+  map.addSource(PROP_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({
+    id: PROP_SOURCE,
+    type: 'symbol',
+    source: PROP_SOURCE,
+    minzoom: PROP_MIN_ZOOM,
+    layout: {
+      'icon-image': ['get', 'icon'],
+      'icon-size': ['interpolate', ['linear'], ['zoom'],
+        PROP_MIN_ZOOM, PROP_MIN_PX / PROP_IMAGE_PX,
+        PROP_MAX_ZOOM_REF, PROP_MAX_PX / PROP_IMAGE_PX],
+      'icon-offset': ['get', 'offset'],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'symbol-sort-key': ['get', 'order'],
+    },
+    paint: {
+      'icon-opacity': ['interpolate', ['linear'], ['zoom'],
+        PROP_MIN_ZOOM, 0,
+        PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, 1]],
+    },
+  });
 }
 
 function provinceProps(p) {
   if (!p || p.is_sea || !p.buildings) return [];
-  return BUILDING_PROP_ORDER.filter(k => p.buildings[k]).map(k => p.buildings[k]);
+  return BUILDING_PROP_ORDER.filter(k => p.buildings[k] && BUILDING_PROP[k]).map(k => p.buildings[k]);
 }
 
-function drawProvinceProps(ctx, list, pt, size, small, color) {
-  const step = size * PROP_SPACING;
-  const x0 = pt.x - (step * (list.length - 1)) / 2 - size / 2;
-  const y = pt.y - size * PROP_LIFT - size / 2;
-  list.forEach((b, i) => {
-    const entry = requestPropSprite(BUILDING_PROP[b.kind], small, color);
-    if (entry.status !== 'ready') return;
-    const destroyed = !(b.hp > 0);
-    ctx.globalAlpha = destroyed ? PROP_DESTROYED_ALPHA : 1;
-    ctx.filter = destroyed ? 'grayscale(1)' : 'none';
-    ctx.drawImage(entry.canvas, x0 + i * step, y, size, size);
-  });
-  ctx.globalAlpha = 1;
-  ctx.filter = 'none';
-}
-
-function renderProps() {
-  const canvas = $('propLayer');
-  if (!canvas || !map || !mapReady) return;
-  const dpr = resizePropLayer(canvas);
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const z = map.getZoom();
-  if (!state || !state.provinces || z < PROP_MIN_ZOOM) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const size = Math.round(Math.max(PROP_MIN_PX, Math.min(PROP_MAX_PX, PROP_MIN_PX + (z - PROP_MIN_ZOOM) * PROP_PX_PER_ZOOM)));
-  const small = size * dpr <= PROP_HIRES_DEVICE_PX;
-  const bounds = map.getBounds();
-  let drawn = 0;
+function propFeatures() {
+  const features = [];
   for (const pid in state.provinces) {
-    if (drawn >= PROP_MAX_PROVINCES) break;
-    const list = provinceProps(state.provinces[pid]);
+    const p = state.provinces[pid];
+    const list = provinceProps(p);
     const c = centroids[pid];
-    if (!list.length || !c || !bounds.contains(c)) continue;
-    const owner = state.provinces[pid].owner;
-    const color = owner != null ? factionOf(owner)?.color : null;
-    drawProvinceProps(ctx, list, map.project(c), size, small, color);
-    drawn++;
+    if (!list.length || !c) continue;
+    const color = p.owner != null ? factionOf(p.owner)?.color : null;
+    list.forEach((b, i) => {
+      const destroyed = !(b.hp > 0);
+      const icon = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed);
+      if (!icon) return;
+      // Deslocamento em pixels da imagem (o MapLibre multiplica por icon-size).
+      const dx = (i - (list.length - 1) / 2) * PROP_IMAGE_PX * PROP_SPACING;
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: c },
+        properties: { icon, destroyed, offset: [dx, -PROP_IMAGE_PX * PROP_LIFT], order: i },
+      });
+    });
   }
+  return features;
+}
+
+let lastPropSig = '';
+function renderProps() {
+  if (!map || !mapReady || !state || !state.provinces) return;
+  ensurePropLayer();
+  const features = propFeatures();
+  const sig = features.map(f => f.properties.icon + f.geometry.coordinates.join(',')).join('|');
+  if (sig === lastPropSig) return;
+  lastPropSig = sig;
+  map.getSource(PROP_SOURCE).setData({ type: 'FeatureCollection', features });
 }
 
 function renderArmies() {
@@ -6400,7 +6416,7 @@ function renderArmies() {
     if (sprite) {
       applyArmySprite(m, sprite);
       m.spriteEl.className = 'army-sprite' + (isSel ? ' selected' : '') + (inCombat ? ' combat' : '');
-      m.spriteEl.style.setProperty('--sprite-px', spritePx + 'px');
+      m.spriteEl.style.setProperty('--sprite-px', spritePx.toFixed(2) + 'px');
       m.spriteEl.style.setProperty('--fac-color', fac.color);
       m.spriteEl.style.setProperty('--fac-light', fac.light);
     }
