@@ -5,8 +5,8 @@ use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-const VISION_KM_PER_LEVEL: u32 = 225;
-const RADAR_STATION_RANGE_KM: u32 = 900;
+const VISION_KM_PER_LEVEL: u32 = 112;
+const RADAR_STATION_RANGE_KM: u32 = 450;
 
 mod double_option {
     use serde::{Deserialize, Deserializer};
@@ -865,6 +865,13 @@ mod tests {
     #[test]
     fn unidade_inimiga_aparece_dentro_do_alcance_visual_amigo() {
         let mut s = GameState::demo();
+        for province in s.provinces.values_mut() {
+            for neighbor in &mut province.neighbors {
+                if matches!((province.id, neighbor.id), (2, 3) | (3, 2)) {
+                    neighbor.km = 200;
+                }
+            }
+        }
         let friendly = s.spawn_army_for_unit(Unit {
             id: 101,
             owner: 1,

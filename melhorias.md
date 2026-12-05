@@ -119,3 +119,32 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O comportamento do servidor agora corresponde ao círculo mostrado no mapa.
 - Tropas fora do radar e da visão das unidades continuam ocultas, exceto durante invasões de território amigo ou combates.
 - O comportamento foi coberto por teste automatizado e todos os 95 testes continuaram passando.
+
+## 05/12/2026 — Movimento terrestre, conquista e construções
+
+### Alcance dos sensores
+
+- Todos os alcances foram reduzidos novamente em 50%.
+- Cada nível de visão passou para 112 km e estações de radar passaram para 450 km.
+
+### Encontro na estrada
+
+- Forças terrestres hostis em sentidos opostos da mesma estrada entram em combate quando suas posições se encontram, mesmo que tenham velocidades diferentes.
+- Aeronaves continuam podendo sobrevoar forças terrestres sem iniciar combate automaticamente.
+
+### Construções
+
+- Combates terrestres, ataques aéreos, bombardeios navais e mísseis não destroem mais construções.
+- As construções da província são removidas somente quando a província é efetivamente conquistada.
+
+### Redirecionamento e conquista
+
+- Uma unidade que recebe um novo destino durante o deslocamento preserva o progresso do trecho atual, sem voltar visualmente ao ponto inicial.
+- O comando **Pausar** fixa a unidade no ponto atual do trecho, permitindo preparar uma emboscada na entrada de uma fronteira.
+- Tropas terrestres pausadas na estrada continuam bloqueando e iniciam combate quando o inimigo as alcança.
+- A conquista por infantaria é processada em cada província alcançada durante uma rota, mesmo quando a unidade continua marchando.
+
+### Validação
+
+- Foram adicionados testes para encontros terrestres com velocidades diferentes, emboscada com tropa pausada, redirecionamento durante a marcha e conquista de províncias intermediárias.
+- Todos os 98 testes do projeto passaram após as alterações.

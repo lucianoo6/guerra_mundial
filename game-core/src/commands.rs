@@ -487,7 +487,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !state.provinces.contains_key(&to) {
                 return Err(CommandError::UnknownProvince);
             }
-            let (from, kinds) = {
+            let (from, kinds, current_movement) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -502,8 +502,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if ks.is_empty() {
                     return Err(CommandError::UnknownArmy);
                 }
-                (a.location, ks)
+                (a.location, ks, a.movement.clone())
             };
+            let current_next = current_movement
+                .as_ref()
+                .filter(|movement| !movement.retreating)
+                .and_then(|movement| movement.path.front().copied());
+            let routing_from = current_next.unwrap_or(from);
             // Aeronaves só podem se reposicionar (FerryTransfer) para Base Aérea aliada dentro do ferry_radius (2x).
             if kinds.contains(&UnitKind::Aircraft) {
                 let valid_airbase = state.provinces.get(&to).is_some_and(|p| {
@@ -514,15 +519,22 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if !valid_airbase {
                     return Err(CommandError::BuildingRequired);
                 }
-                let dist_km =
-                    shortest_distance_km(&state.provinces, from, to).ok_or(CommandError::NoPath)?;
+                let dist_km = shortest_distance_km(&state.provinces, routing_from, to)
+                    .ok_or(CommandError::NoPath)?;
                 let ferry_max = state.config.air_mission_max_km.saturating_mul(2);
                 if dist_km > ferry_max {
                     return Err(CommandError::OutOfRange);
                 }
             }
-            let path = find_army_path_for_player(state, player, from, to, &kinds)
-                .ok_or(CommandError::NoPath)?;
+            let mut path = if routing_from == to {
+                VecDeque::new()
+            } else {
+                find_army_path_for_player(state, player, routing_from, to, &kinds)
+                    .ok_or(CommandError::NoPath)?
+            };
+            if let Some(next) = current_next {
+                path.push_front(next);
+            }
             if kinds_require_fuel(state, &kinds) && player_resource_is_empty(state, player, "oil") {
                 return Err(CommandError::NotEnoughResources);
             }
@@ -541,7 +553,18 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 a.air_mission = None;
                 a.bombard_target = None;
             }
-            set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
+            let movement =
+                if let Some(current) = current_movement.filter(|_| current_next.is_some()) {
+                    Movement {
+                        path,
+                        ticks_left: current.ticks_left,
+                        ticks_total: current.ticks_total,
+                        retreating: false,
+                    }
+                } else {
+                    Movement::new(path, ticks, false)
+                };
+            set_army_movement(state, army, Some(movement));
             Ok(())
         }
         Command::RetreatArmy { army, to } => {
