@@ -4119,8 +4119,8 @@ mod tests {
         });
         let view = s.visible_for(1);
         assert!(
-            !view.units.contains_key(&9),
-            "unidade em P5 está fora do alcance visual direto"
+            view.units.contains_key(&9),
+            "unidade dentro da cobertura do radar deve ser revelada"
         );
         assert!(
             view.radar_contacts

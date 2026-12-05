@@ -112,3 +112,10 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O alcance das estações de radar passou de 1.800 km para 900 km.
 - Unidades concentradas na mesma posição agora compartilham um único círculo visual, evitando que a sobreposição deixe a área branca.
 - O círculo azul pequeno que ficava diretamente sob o sprite das unidades foi removido.
+
+## 05/12/2026 — Radar revela tropas dentro da cobertura
+
+- A cobertura amarela do radar passou a revelar as tropas inimigas que estiverem dentro do alcance.
+- O comportamento do servidor agora corresponde ao círculo mostrado no mapa.
+- Tropas fora do radar e da visão das unidades continuam ocultas, exceto durante invasões de território amigo ou combates.
+- O comportamento foi coberto por teste automatizado e todos os 95 testes continuaram passando.

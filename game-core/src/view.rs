@@ -286,6 +286,7 @@ impl GameState {
     /// Gera a visão completa filtrada por Fog of War para o jogador `viewer`.
     pub fn visible_for(&self, viewer: PlayerId) -> PlayerView {
         let visible_set = self.visible_provinces_for(viewer);
+        let radar_set = self.radar_provinces_for(viewer);
         let mut friendly_owners = self.allies_of(viewer);
         friendly_owners.insert(viewer);
 
@@ -379,6 +380,9 @@ impl GameState {
                     })
                     .unwrap_or(location);
                 if unit_vision_set.contains(&detected_location) {
+                    return true;
+                }
+                if radar_set.contains(&detected_location) {
                     return true;
                 }
 
@@ -523,7 +527,6 @@ impl GameState {
 
         // Contatos de radar (alcance de radar > visual): RadarStation (alcance +4 saltos) e Navy/Aircraft (+3 saltos)
         // detectam assinaturas não identificadas fora da visão direta sem revelar quantidade nem composição exata.
-        let radar_set = self.radar_provinces_for(viewer);
         let mut radar_contacts_set: BTreeSet<RadarContact> = BTreeSet::new();
         for u in self.units.values() {
             if !self.are_allied(u.owner, viewer)
