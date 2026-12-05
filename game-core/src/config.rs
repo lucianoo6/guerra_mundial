@@ -777,7 +777,7 @@ impl Default for GameConfig {
                 upkeep: Resources {
                     money: 5,
                     metal: 0,
-                    oil: 0,
+                    oil: 1,
                 },
                 max_hp: 100,
                 attack: 10,

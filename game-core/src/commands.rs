@@ -155,6 +155,34 @@ fn army_unit_kinds(state: &GameState, unit_ids: &[UnitId]) -> Vec<UnitKind> {
         .collect()
 }
 
+fn player_resource_is_empty(state: &GameState, player: PlayerId, resource: &str) -> bool {
+    state.players.get(&player).is_none_or(|pl| match resource {
+        "oil" => pl.resources.oil <= 0,
+        "metal" => pl.resources.metal <= 0,
+        _ => true,
+    })
+}
+
+fn kinds_require_fuel(state: &GameState, kinds: &[UnitKind]) -> bool {
+    kinds
+        .iter()
+        .any(|&kind| state.config.unit(kind).upkeep.oil > 0)
+}
+
+fn path_enters_hostile_territory(
+    state: &GameState,
+    player: PlayerId,
+    path: &VecDeque<ProvinceId>,
+) -> bool {
+    path.iter().any(|province_id| {
+        state
+            .provinces
+            .get(province_id)
+            .and_then(|province| province.owner)
+            .is_some_and(|owner| !state.are_allied(owner, player))
+    })
+}
+
 fn set_army_movement(state: &mut GameState, army_id: ArmyId, mv: Option<Movement>) {
     let members = match state.armies.get_mut(&army_id) {
         Some(a) => {
@@ -234,8 +262,18 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (u.location, u.kind)
             };
+            if state.config.unit(kind).upkeep.oil > 0
+                && player_resource_is_empty(state, player, "oil")
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let path = find_path(&state.provinces, from, to, kind, &state.config)
                 .ok_or(CommandError::NoPath)?;
+            if player_resource_is_empty(state, player, "metal")
+                && path_enters_hostile_territory(state, player, &path)
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let first = *path.front().ok_or(CommandError::NoPath)?;
             let ticks = edge_ticks(&state.provinces, from, first, kind, &state.config)
                 .ok_or(CommandError::NoPath)?;
@@ -258,6 +296,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (u.location, u.kind)
             };
+            if state.config.unit(kind).upkeep.oil > 0
+                && player_resource_is_empty(state, player, "oil")
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let in_combat = state
                 .units
                 .values()
@@ -480,6 +523,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             }
             let path = find_army_path_for_player(state, player, from, to, &kinds)
                 .ok_or(CommandError::NoPath)?;
+            if kinds_require_fuel(state, &kinds) && player_resource_is_empty(state, player, "oil") {
+                return Err(CommandError::NotEnoughResources);
+            }
+            if player_resource_is_empty(state, player, "metal")
+                && path_enters_hostile_territory(state, player, &path)
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let first = *path.front().ok_or(CommandError::NoPath)?;
             let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
@@ -511,6 +562,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (a.location, a.previous_location, ks)
             };
+            if kinds_require_fuel(state, &kinds) && player_resource_is_empty(state, player, "oil") {
+                return Err(CommandError::NotEnoughResources);
+            }
             let in_combat = state
                 .units
                 .values()
@@ -613,6 +667,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 cursor = wp;
             }
             let first = *full_path.front().ok_or(CommandError::NoPath)?;
+            if kinds_require_fuel(state, &kinds) && player_resource_is_empty(state, player, "oil") {
+                return Err(CommandError::NotEnoughResources);
+            }
+            if player_resource_is_empty(state, player, "metal")
+                && path_enters_hostile_territory(state, player, &full_path)
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
             if let Some(a) = state.armies.get_mut(&army) {
@@ -676,6 +738,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (a.location, ks)
             };
+            if player_resource_is_empty(state, player, "metal")
+                || (kinds_require_fuel(state, &kinds)
+                    && player_resource_is_empty(state, player, "oil"))
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let path = find_army_path_for_player(state, player, from, target, &kinds)
                 .ok_or(CommandError::NoPath)?;
             let first = *path.front().ok_or(CommandError::NoPath)?;
@@ -820,6 +888,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !state.provinces.contains_key(&target) {
                 return Err(CommandError::UnknownProvince);
             }
+            if player_resource_is_empty(state, player, "oil")
+                || (mission == AirMissionKind::Strike
+                    && player_resource_is_empty(state, player, "metal"))
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let (from, kinds) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
@@ -891,6 +965,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::NavalBombard { army, target } => {
+            if player_resource_is_empty(state, player, "oil")
+                || player_resource_is_empty(state, player, "metal")
+            {
+                return Err(CommandError::NotEnoughResources);
+            }
             let target_prov = state
                 .provinces
                 .get(&target)

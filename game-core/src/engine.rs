@@ -236,14 +236,14 @@ fn economy_and_supply(state: &mut GameState) {
         upkeeps.entry(u.owner).or_default().add(up);
     }
 
-    let mut bankrupt: BTreeSet<PlayerId> = BTreeSet::new();
+    let mut upkeep_shortfall: BTreeSet<PlayerId> = BTreeSet::new();
     for (&pid, pl) in state.players.iter_mut() {
         if let Some(g) = gains.get(&pid) {
             pl.resources.add(*g);
         }
         if let Some(up) = upkeeps.get(&pid) {
             if !pl.resources.sub_upkeep(up) {
-                bankrupt.insert(pid);
+                upkeep_shortfall.insert(pid);
             }
         }
     }
@@ -257,7 +257,7 @@ fn economy_and_supply(state: &mut GameState) {
         for p in state.provinces.values_mut() {
             if !p.is_sea && !contested.contains(&p.id) {
                 if let Some(owner) = p.owner {
-                    if !bankrupt.contains(&owner) {
+                    if !upkeep_shortfall.contains(&owner) {
                         p.morale = p.morale.saturating_add(rec).min(100);
                     }
                 }
@@ -270,9 +270,6 @@ fn economy_and_supply(state: &mut GameState) {
     }
 
     let is_supplied = |owner: PlayerId, loc: ProvinceId| -> bool {
-        if bankrupt.contains(&owner) {
-            return false;
-        }
         if let Some(net) = supply_nets.get(&owner) {
             let in_net = net.contains(&loc);
             let adj_to_net = state
@@ -560,6 +557,34 @@ fn movement(state: &mut GameState) {
         if kinds.is_empty() {
             continue;
         }
+        let fuel_dependent = kinds
+            .iter()
+            .any(|&kind| state.config.unit(kind).upkeep.oil > 0);
+        let out_of_fuel = state
+            .players
+            .get(&owner)
+            .is_none_or(|player| player.resources.oil <= 0);
+        if fuel_dependent && out_of_fuel {
+            continue;
+        }
+        let next_hop = state
+            .armies
+            .get(&aid)
+            .and_then(|army| army.movement.as_ref()?.path.front().copied());
+        let out_of_ammunition = state
+            .players
+            .get(&owner)
+            .is_none_or(|player| player.resources.metal <= 0);
+        let entering_hostile = next_hop.is_some_and(|province_id| {
+            state
+                .provinces
+                .get(&province_id)
+                .and_then(|province| province.owner)
+                .is_some_and(|province_owner| !state.are_allied(province_owner, owner))
+        });
+        if out_of_ammunition && entering_hostile {
+            continue;
+        }
         let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
 
         // FSM Anfíbia: processa Embarking/Disembarking antes de avançar o deslocamento.
@@ -817,6 +842,11 @@ fn movement(state: &mut GameState) {
     // 3) Unidades soltas legadas (fora de exército).
     let provinces = &state.provinces;
     let config = &state.config;
+    let fuel_empty_players: BTreeSet<PlayerId> = state
+        .players
+        .iter()
+        .filter_map(|(&player_id, player)| (player.resources.oil <= 0).then_some(player_id))
+        .collect();
     for unit in state.units.values_mut() {
         if in_army.contains(&unit.id) {
             continue;
@@ -824,6 +854,9 @@ fn movement(state: &mut GameState) {
         let Some(mv) = unit.movement.as_mut() else {
             continue;
         };
+        if fuel_empty_players.contains(&unit.owner) && config.unit(unit.kind).upkeep.oil > 0 {
+            continue;
+        }
         if contested.contains(&unit.location) && !mv.retreating {
             continue;
         }
@@ -2086,6 +2119,77 @@ mod tests {
         run(&mut s, INCOME_INTERVAL as u32);
         assert!(!s.units[&1].supplied);
         assert!(s.units[&1].hp < 100);
+    }
+
+    #[test]
+    fn falta_de_petroleo_imobiliza_mas_nao_causa_dano_global() {
+        let mut s = GameState::demo();
+        for province in s.provinces.values_mut() {
+            province.income.oil = 0;
+        }
+        s.players.get_mut(&1).unwrap().resources.oil = 0;
+        let army = s.spawn_army_for_unit(Unit {
+            id: 701,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+
+        assert_eq!(
+            apply(&mut s, 1, Command::MoveArmy { army, to: 2 }),
+            Err(CommandError::NotEnoughResources)
+        );
+        run(&mut s, INCOME_INTERVAL as u32);
+        assert_eq!(s.units[&701].hp, 100);
+        assert!(s.units[&701].supplied);
+    }
+
+    #[test]
+    fn falta_de_metal_bloqueia_ataque_mas_preserva_defesa() {
+        let mut s = GameState::demo();
+        s.players.get_mut(&1).unwrap().resources.metal = 0;
+        s.players.get_mut(&1).unwrap().resources.oil = 100;
+        let attacker = s.spawn_army_for_unit(Unit {
+            id: 711,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.spawn_army_for_unit(Unit {
+            id: 712,
+            owner: 2,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::AttackProvince {
+                    army: attacker,
+                    target: 2,
+                },
+            ),
+            Err(CommandError::NotEnoughResources)
+        );
+
+        s.armies.get_mut(&attacker).unwrap().location = 2;
+        s.units.get_mut(&711).unwrap().location = 2;
+        tick(&mut s);
+        assert!(
+            s.units[&712].hp < 100,
+            "a defesa deve continuar causando dano"
+        );
     }
 
     #[test]
