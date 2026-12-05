@@ -5,7 +5,7 @@
     ['max_hp','Vida máxima'], ['attack','Ataque'], ['defense','Defesa'], ['build_ticks','Tempo de produção'],
     ['speed_km_per_tick','Velocidade (km/tick)'], ['sea_speed_percent','Velocidade no mar (%)'], ['vision_range','Alcance de visão']
   ];
-  let units = {};
+  let units = {}, technologies = [];
   const token = () => document.querySelector('#token').value.trim();
   const status = (message, error=false) => { const el=document.querySelector('#configStatus'); el.textContent=message; el.className='status '+(error?'error':'success'); };
   const num = (card, name) => Number(card.querySelector(`[name="${name}"]`).value);
@@ -19,7 +19,8 @@
       const costs=['money','metal','oil'].map(key=>field(`cost_${key}`,`Custo: ${key}`,data.cost[key])).join('');
       const upkeep=['money','metal','oil'].map(key=>field(`upkeep_${key}`,`Manutenção: ${key}`,data.upkeep[key])).join('');
       const options=buildings.map(value=>`<option value="${value}" ${data.required_building===value?'selected':''}>${value||'Nenhuma'}</option>`).join('');
-      card.innerHTML=`<h3>${labels[kind]||kind}</h3><div class="stat-grid">${stats}${costs}${upkeep}<label>Construção exigida<select name="required_building">${options}</select></label><label class="config-wide">Tecnologia exigida<input name="required_tech" value="${data.required_tech||''}" placeholder="Nenhuma"></label><label class="config-wide">Bônus contra classes (JSON)<textarea class="bonus-box" name="bonus_vs">${JSON.stringify(data.bonus_vs||{},null,2)}</textarea></label></div><div class="config-actions"><small>Alteração aplicada somente a partidas novas.</small><button>SALVAR ${labels[kind].toUpperCase()}</button></div>`;
+      const techOptions=['<option value="">Nenhuma</option>',...technologies.map(tech=>`<option value="${tech.id}" ${data.required_tech===tech.id?'selected':''}>${tech.name} (${tech.id})</option>`)].join('');
+      card.innerHTML=`<h3>${labels[kind]||kind}</h3><div class="stat-grid">${stats}${costs}${upkeep}<label>Construção exigida<select name="required_building">${options}</select></label><label class="config-wide">Tecnologia exigida<select name="required_tech">${techOptions}</select></label><label class="config-wide">Bônus contra classes (JSON)<textarea class="bonus-box" name="bonus_vs">${JSON.stringify(data.bonus_vs||{},null,2)}</textarea></label></div><div class="config-actions"><small>Alteração aplicada somente a partidas novas.</small><button>SALVAR ${labels[kind].toUpperCase()}</button></div>`;
       card.querySelector('button').onclick=()=>save(card, kind);
       grid.append(card);
     }
@@ -31,7 +32,7 @@
     try {
       const response=await fetch('/api/admin/unit-config',{headers:{'X-Admin-Token':token()}});
       const body=await response.json(); if(!response.ok) throw new Error(body.error||`HTTP ${response.status}`);
-      units=body.units; sessionStorage.setItem('adminToken',token()); render(); status('Configurações carregadas.');
+      units=body.units; technologies=body.techs||[]; sessionStorage.setItem('adminToken',token()); render(); status('Configurações carregadas.');
     } catch(error) { status(error.message,true); }
   }
 

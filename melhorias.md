@@ -156,3 +156,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Podem ser configurados vida, ataque, defesa, velocidade, produção, visão, custos, manutenção, requisitos e bônus contra outras classes.
 - As alterações são salvas em `data/config.json`, que continua sendo a fonte de configuração do jogo.
 - O novo balanceamento é aplicado automaticamente às partidas criadas depois da alteração; partidas já em andamento preservam suas regras iniciais.
+- O requisito de tecnologia agora é escolhido em uma lista com as tecnologias disponíveis, sem precisar digitar o identificador manualmente.

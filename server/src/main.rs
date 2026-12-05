@@ -825,10 +825,18 @@ async fn admin_get_unit_config(headers: HeaderMap, State(s): State<AppState>) ->
         }) {
         Ok(config) => (
             StatusCode::OK,
-            Json(serde_json::json!({
-                "units": config.get("units").cloned().unwrap_or_default(),
-                "applies_to": "new_matches"
-            })),
+            Json({
+                let techs = std::fs::read_to_string("data/techs.json")
+                    .ok()
+                    .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                    .and_then(|value| value.get("techs").cloned())
+                    .unwrap_or_default();
+                serde_json::json!({
+                    "units": config.get("units").cloned().unwrap_or_default(),
+                    "techs": techs,
+                    "applies_to": "new_matches"
+                })
+            }),
         )
             .into_response(),
         Err(error) => (
