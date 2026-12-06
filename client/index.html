@@ -4714,6 +4714,13 @@ async function init() {
       },
     });
     map.addLayer({
+      id: 'route-hit',
+      type: 'line',
+      source: 'routes',
+      filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'selected'], true]],
+      paint: { 'line-color': 'rgba(0,0,0,0.01)', 'line-width': 20 },
+    });
+    map.addLayer({
       id: 'route-dest',
       type: 'circle',
       source: 'routes',
@@ -4724,6 +4731,15 @@ async function init() {
         'circle-stroke-color': '#080e16',
         'circle-stroke-width': 1.5,
       },
+    });
+    map.addSource('route-stop-preview', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'route-stop-preview-ring', type: 'circle', source: 'route-stop-preview',
+      paint: { 'circle-radius': 10, 'circle-color': 'rgba(251,191,36,0.22)', 'circle-stroke-color': '#fbbf24', 'circle-stroke-width': 2.5 },
+    });
+    map.addLayer({
+      id: 'route-stop-preview-dot', type: 'circle', source: 'route-stop-preview',
+      paint: { 'circle-radius': 3.5, 'circle-color': '#fff7cc', 'circle-stroke-color': '#111827', 'circle-stroke-width': 1.5 },
     });
     // 9) Prévia interativa do trajeto e mira no hover antes de clicar
     map.addSource('preview-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -4744,10 +4760,17 @@ async function init() {
       filter: ['==', ['get', 'role'], 'path'],
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': 2.6,
-        'line-dasharray': [2.4, 1.8],
-        'line-opacity': 0.95,
+        'line-width': 3.4,
+        'line-dasharray': [2.8, 1.6],
+        'line-opacity': 1,
       },
+    });
+    map.addLayer({
+      id: 'preview-free-hit',
+      type: 'line',
+      source: 'preview-route',
+      filter: ['all', ['==', ['get', 'role'], 'path'], ['==', ['get', 'freeStop'], true]],
+      paint: { 'line-color': 'rgba(0,0,0,0.01)', 'line-width': 22 },
     });
     map.addLayer({
       id: 'preview-reticle-casing',
@@ -4796,8 +4819,96 @@ async function init() {
       },
     });
 
-    map.on('click', 'prov-fill', e => onProvince(Number(e.features[0].properties.id)));
+    map.on('click', 'route-hit', e => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
+      const armyId = Number(e.features?.[0]?.properties?.armyId);
+      const army = state?.armies?.[armyId];
+      if (!army || armyId !== selArmy || !army.movement?.path?.length || armyHasOnlyAircraft(army)) return;
+      if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+      if (e.features?.[0]?.properties?.reverse) {
+        const target = previewRoutePoint(e.features[0], e.lngLat);
+        const currentProgress = Math.max(0, Math.min(1, Number(e.features[0].properties.currentProgress) || 0));
+        if (target) send({ type: 'ReverseArmyToPoint', army: armyId, progress_per_mille: Math.round(target.progress * currentProgress * 1000) });
+        clearRouteStopPreview();
+        return;
+      }
+      scheduleRouteStop(army, e.lngLat);
+    });
+    map.on('mousemove', 'preview-free-hit', e => {
+      const feature = e.features?.[0];
+      const target = previewRoutePoint(feature, e.lngLat);
+      if (!target) return;
+      map.getCanvas().style.cursor = 'crosshair';
+      showCoordinateStopPreview(target.coordinate);
+      $('mapHud').textContent = 'Clique na linha para mandar a tropa parar neste ponto.';
+    });
+    map.on('mouseleave', 'preview-free-hit', () => { clearRouteStopPreview(); });
+    map.on('click', 'preview-free-hit', e => {
+      const feature = e.features?.[0];
+      const target = previewRoutePoint(feature, e.lngLat);
+      const armyId = Number(feature?.properties?.armyId);
+      const targetProvince = Number(feature?.properties?.targetId);
+      if (!target || !Number.isFinite(armyId) || !Number.isFinite(targetProvince)) return;
+      if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+      if (feature?.properties?.reversePreview) {
+        const rawProgress = Math.max(0, Math.min(1, Number(feature.properties.rawCurrentProgress) || 0));
+        const clickedOriginalProgress = rawProgress * (1 - target.progress);
+        send({ type: 'ReverseArmyToPoint', army: armyId, progress_per_mille: Math.round(clickedOriginalProgress * 1000) });
+        orderMode = 'idle';
+        clearOrderPreview();
+        clearRouteStopPreview();
+        render();
+        return;
+      }
+      const isFinalAttack = Boolean(feature?.properties?.isAttack)
+        && target.legIndex >= feature.geometry.coordinates.length - 2
+        && target.progress >= 0.985;
+      if (isFinalAttack) {
+        send({ type: 'AttackProvince', army: armyId, target: targetProvince });
+      } else {
+      const currentProgress = Math.max(0, Math.min(1, Number(feature?.properties?.currentProgress) || 0));
+      const absoluteProgress = target.legIndex === 0
+        ? currentProgress + target.progress * (1 - currentProgress)
+        : target.progress;
+      send({ type: 'MoveArmyToRoutePoint', army: armyId, to: targetProvince, leg_index: target.legIndex, progress_per_mille: Math.round(absoluteProgress * 1000) });
+      }
+      orderMode = 'idle';
+      clearOrderPreview();
+      clearRouteStopPreview();
+      render();
+    });
+    map.on('mousemove', 'route-hit', e => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
+      const armyId = Number(e.features?.[0]?.properties?.armyId);
+      const army = state?.armies?.[armyId];
+      if (!army || armyId !== selArmy || armyHasOnlyAircraft(army)) return;
+      if (orderMode === 'move') {
+        const province = map.queryRenderedFeatures(e.point, { layers: ['prov-fill', 'sea-fill'] })[0];
+        const targetId = Number(province?.properties?.id);
+        if (Number.isFinite(targetId)) {
+          hoverProvId = targetId;
+          hoverPoint = e.point;
+          updateOrderPreview(targetId, e.point);
+          return;
+        }
+      }
+      map.getCanvas().style.cursor = 'crosshair';
+      if (e.features?.[0]?.properties?.reverse) {
+        const target = previewRoutePoint(e.features[0], e.lngLat);
+        if (target) showCoordinateStopPreview(target.coordinate);
+        $('mapHud').textContent = 'Clique atrás da tropa para inverter e recuar até este ponto.';
+        return;
+      }
+      showRouteStopPreview(army, e.lngLat);
+      $('mapHud').textContent = 'Clique no marcador amarelo para parar a tropa aqui e preparar uma emboscada.';
+    });
+    map.on('mouseleave', 'route-hit', () => { map.getCanvas().style.cursor = ''; clearRouteStopPreview(); });
+    map.on('click', 'prov-fill', e => {
+      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
+      onProvince(Number(e.features[0].properties.id));
+    });
     map.on('click', 'sea-fill', e => {
+      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
       onProvince(Number(e.features[0].properties.id));
     });
@@ -5559,22 +5670,45 @@ function armyAllAirOrNavy(army) {
 function estimateArmyEtaTicks(army) {
   const mv = army?.movement;
   if (!mv || !mv.path || !mv.path.length) return 0;
+  if (mv.stop) {
+    let stopLeg = -1;
+    if (mv.stop.from === army.location && mv.path[0] === mv.stop.to) stopLeg = 0;
+    else {
+      for (let i = 1; i < mv.path.length; i++) {
+        if (mv.path[i - 1] === mv.stop.from && mv.path[i] === mv.stop.to) { stopLeg = i; break; }
+      }
+    }
+    if (stopLeg === 0) {
+      const total = Math.max(1, mv.ticks_total || mv.ticks_left || 1);
+      const elapsed = Math.max(0, total - (mv.ticks_left || 0));
+      const targetElapsed = Math.ceil(total * Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000)));
+      return Math.max(0, targetElapsed - elapsed);
+    }
+    if (stopLeg > 0) {
+      let untilStop = Math.max(0, mv.ticks_left || 0);
+      for (let leg = 1; leg < stopLeg; leg++) untilStop += estimateArmyLegTicks(army, mv.path[leg - 1], mv.path[leg]);
+      const stopLegTicks = estimateArmyLegTicks(army, mv.path[stopLeg - 1], mv.path[stopLeg]);
+      return untilStop + Math.ceil(stopLegTicks * Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000)));
+    }
+  }
   let total = Math.max(0, mv.ticks_left || 0);
+  for (let i = 0; i + 1 < mv.path.length; i++) {
+    total += estimateArmyLegTicks(army, mv.path[i], mv.path[i + 1]);
+  }
+  return total;
+}
+
+function estimateArmyLegTicks(army, from, to) {
+  const cA = centroids[from], cB = centroids[to];
+  if (!cA || !cB) return 1;
   const speed = Math.max(1, armySpeedKmPerTick(army));
   const ignoreTerrain = armyAllAirOrNavy(army);
   const terrainsCfg = state?.config?.terrains || {};
   const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
-  for (let i = 0; i + 1 < mv.path.length; i++) {
-    const cA = centroids[mv.path[i]];
-    const cB = centroids[mv.path[i + 1]];
-    if (!cA || !cB) { total += 1; continue; }
-    const km = haversineKm(cA, cB);
-    const tKey = state.provinces[mv.path[i + 1]]?.terrain || provMeta[mv.path[i + 1]]?.terrain || 'Plains';
-    const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
-    const effKm = Math.ceil((km * mult) / 100);
-    total += Math.max(1, Math.ceil((effKm * timeScale) / speed));
-  }
-  return total;
+  const km = haversineKm(cA, cB);
+  const tKey = state.provinces[to]?.terrain || provMeta[to]?.terrain || 'Plains';
+  const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
+  return Math.max(1, Math.ceil((Math.ceil((km * mult) / 100) * timeScale) / speed));
 }
 
 function formatEta(ticks) {
@@ -5797,6 +5931,97 @@ function getArmyPosition(army, now) {
   return interpLonLat(from, to, frac);
 }
 
+function armyHasOnlyAircraft(army) {
+  const units = (army?.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
+  return units.length > 0 && units.every(unit => unit.kind === 'Aircraft');
+}
+
+// Converte o ponto clicado na rota em trecho + progresso. O servidor mantém a
+// unidade em movimento até esse ponto e então pausa sem alterar sua posição.
+function routeStopAtPoint(army, lngLat) {
+  const mv = army?.movement;
+  if (!mv?.path?.length || !map) return null;
+  const now = performance.now();
+  const currentFraction = armyMoveFraction(army, now);
+  const routePoints = [getArmyPosition(army, now)];
+  for (const pid of mv.path) routePoints.push(armyAnchor(pid, null, false));
+  if (routePoints.some(point => !point)) return null;
+
+  const click = map.project([lngLat.lng, lngLat.lat]);
+  let best = null;
+  for (let i = 0; i < routePoints.length - 1; i++) {
+    const a = map.project(routePoints[i]);
+    const b = map.project(routePoints[i + 1]);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const local = len2 > 0
+      ? Math.max(0, Math.min(1, ((click.x - a.x) * dx + (click.y - a.y) * dy) / len2))
+      : 0;
+    const px = a.x + dx * local;
+    const py = a.y + dy * local;
+    const distance2 = (click.x - px) ** 2 + (click.y - py) ** 2;
+    if (!best || distance2 < best.distance2) best = { legIndex: i, local, distance2 };
+  }
+  if (!best) return null;
+  const progress = best.legIndex === 0
+    ? currentFraction + best.local * (1 - currentFraction)
+    : best.local;
+  const from = routePoints[best.legIndex];
+  const to = routePoints[best.legIndex + 1];
+  return { legIndex: best.legIndex, progress, coordinate: [from[0] + (to[0] - from[0]) * best.local, from[1] + (to[1] - from[1]) * best.local] };
+}
+
+function clearRouteStopPreview() {
+  const src = map?.getSource('route-stop-preview');
+  if (src) src.setData({ type: 'FeatureCollection', features: [] });
+}
+
+function showRouteStopPreview(army, lngLat) {
+  const target = routeStopAtPoint(army, lngLat);
+  const src = map?.getSource('route-stop-preview');
+  if (!target || !src) return null;
+  src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: target.coordinate } }] });
+  return target;
+}
+
+function showCoordinateStopPreview(coordinate) {
+  const src = map?.getSource('route-stop-preview');
+  if (!src || !coordinate) return;
+  src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinate } }] });
+}
+
+function previewRoutePoint(feature, lngLat) {
+  const coords = feature?.geometry?.coordinates;
+  if (!Array.isArray(coords) || coords.length < 2 || !map) return null;
+  const click = map.project([lngLat.lng, lngLat.lat]);
+  let best = null;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const a = map.project(coords[i]);
+    const b = map.project(coords[i + 1]);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const local = len2 > 0 ? Math.max(0, Math.min(1, ((click.x - a.x) * dx + (click.y - a.y) * dy) / len2)) : 0;
+    const distance2 = (click.x - (a.x + dx * local)) ** 2 + (click.y - (a.y + dy * local)) ** 2;
+    if (!best || distance2 < best.distance2) best = { legIndex: i, local, distance2 };
+  }
+  if (!best) return null;
+  const from = coords[best.legIndex], to = coords[best.legIndex + 1];
+  return { legIndex: best.legIndex, progress: best.local, coordinate: [from[0] + (to[0] - from[0]) * best.local, from[1] + (to[1] - from[1]) * best.local] };
+}
+
+function scheduleRouteStop(army, lngLat) {
+  const target = routeStopAtPoint(army, lngLat);
+  if (!target) return;
+  send({
+    type: 'SetArmyRouteStop',
+    army: army.id,
+    leg_index: target.legIndex,
+    progress_per_mille: Math.max(0, Math.min(1000, Math.round(target.progress * 1000))),
+  });
+  clearRouteStopPreview();
+}
+
 function isAlliedOrSelf(ownerId) {
   const myId = me();
   if (ownerId === myId) return true;
@@ -5959,7 +6184,8 @@ function updateOrderPreview(targetId, pt) {
 
   const isMissile = orderMode === 'missile' && missileFromProv != null;
   const army = !isMissile && selArmy != null ? state.armies?.[selArmy] : null;
-  const activeFriendly = army && army.owner === me() && orderMode !== 'idle';
+  const freeMovePreview = army && army.owner === me() && orderMode === 'idle' && !armyHasOnlyAircraft(army) && !isNavyArmy(army);
+  const activeFriendly = army && army.owner === me() && (orderMode !== 'idle' || freeMovePreview);
   if (!isMissile && !activeFriendly) {
     if (tip) tip.style.display = 'none';
     src.setData({ type: 'FeatureCollection', features: [] });
@@ -5974,7 +6200,7 @@ function updateOrderPreview(targetId, pt) {
   const hasEnemyUnit = Object.values(state.armies || {}).some(a => a.location === targetId && !isAlliedOrSelf(a.owner));
   const isEnemyProv = Boolean((pv?.owner != null && !isAlliedOrSelf(pv.owner)) || hasEnemyUnit);
 
-  let modeKey = orderMode;
+  let modeKey = freeMovePreview ? 'free_move' : orderMode;
   let actionLabel = '➔ MOVER';
   let tipCls = 'is-move';
   let cursorCls = 'cursor-move';
@@ -5983,6 +6209,8 @@ function updateOrderPreview(targetId, pt) {
   let coords = [];
   let metaText = '';
   let blockedReason = '';
+  let currentNext = null;
+  let reverseCurrent = false;
 
   if (isMissile) {
     modeKey = 'missile';
@@ -6001,9 +6229,11 @@ function updateOrderPreview(targetId, pt) {
       metaText = `Alcance ${d}/${maxR} · Impacto imediato`;
     }
   } else {
+    currentNext = army.movement?.path?.length && orderMode !== 'route' ? army.movement.path[0] : null;
+    reverseCurrent = currentNext != null && targetId === army.location;
     const startId = (orderMode === 'route' && routeWaypoints.length > 0)
       ? routeWaypoints[routeWaypoints.length - 1]
-      : army.location;
+      : (reverseCurrent ? army.location : (currentNext ?? army.location));
     const startCoord = (orderMode === 'route' && routeWaypoints.length > 0)
       ? centroids[startId]
       : (getArmyPosition(army, performance.now()) || centroids[army.location]);
@@ -6064,20 +6294,29 @@ function updateOrderPreview(targetId, pt) {
         cursorCls = 'cursor-attack';
         color = '#ef4444';
       } else {
-        actionLabel = '➔ MOVER';
+        actionLabel = freeMovePreview ? '◇ PARAR NESTE PONTO' : '➔ MOVER';
         tipCls = 'is-move';
         cursorCls = 'cursor-move';
-        color = '#38bdf8';
+        color = freeMovePreview ? '#f8fafc' : '#38bdf8';
       }
 
-      if (targetId === startId) {
+      if (targetId === startId && reverseCurrent && startCoord && dstCoord) {
+        coords = [startCoord, dstCoord];
+        actionLabel = '↩ INVERTER E PARAR NA ROTA';
+        color = '#f8fafc';
+        metaText = 'Clique em qualquer ponto do tracejado para voltar somente até ali.';
+      } else if (targetId === startId && currentNext != null && startCoord && dstCoord) {
+        // A tropa já está neste trecho. Ainda assim, desenha o restante da rota
+        // para que o jogador veja e possa clicar antes de chegar à província.
+        coords = [startCoord, dstCoord];
+        actionLabel = isAttack ? '🎯 ATACAR' : '➔ CONTINUAR NESTA ROTA';
+        metaText = 'Clique em qualquer ponto do tracejado para parar antes da província.';
+      } else if (targetId === startId) {
         if (tip) tip.style.display = 'none';
         src.setData({ type: 'FeatureCollection', features: [] });
         setMapCursorClass(cursorCls);
         return true;
-      }
-
-      if (armyIsInCombatClient(army)) {
+      } else if (armyIsInCombatClient(army)) {
         blockedReason = 'Em combate — use Recuar';
         if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       } else {
@@ -6089,10 +6328,16 @@ function updateOrderPreview(targetId, pt) {
           coords = isNavyArmy(army)
             ? navyPathLine(res.path)
             : res.path.map(pid => armyAnchor(pid, null, false)).filter(Boolean);
-          if (startCoord && coords.length) coords[0] = startCoord;
-          const hops = Math.max(1, res.path.length - 1);
+          if (startCoord && coords.length) {
+            if (currentNext != null) coords.unshift(startCoord);
+            else coords[0] = startCoord;
+          }
+          const extraTicks = (currentNext != null && !reverseCurrent) ? Math.max(0, army.movement?.ticks_left || 0) : 0;
+          const extraHops = (currentNext != null && !reverseCurrent) ? 1 : 0;
+          const totalTicks = res.ticks + extraTicks;
+          const hops = Math.max(1, res.path.length - 1 + extraHops);
           const hopLbl = hops === 1 ? '1 trecho' : `${hops} trechos`;
-          metaText = `⏱ ${formatEta(res.ticks)} · ${hopLbl}${res.amphibious ? ' · ⚓ Anfíbio' : ''}`;
+          metaText = `⏱ ${formatEta(totalTicks)} · ${hopLbl}${res.amphibious ? ' · ⚓ Anfíbio' : ''}`;
         }
       }
     }
@@ -6108,9 +6353,21 @@ function updateOrderPreview(targetId, pt) {
 
   const features = [];
   if (coords.length >= 2) {
+    const routePointSelectable = Boolean(
+      army && army.owner === me() && !blockedReason
+      && !armyHasOnlyAircraft(army) && !isNavyArmy(army)
+      && (freeMovePreview || orderMode === 'move' || orderMode === 'attack')
+    );
+    const rawCurrentProgress = army?.movement ? armyMoveFraction(army, performance.now()) : 0;
     features.push({
       type: 'Feature',
-      properties: { role: 'path', color },
+      properties: {
+        role: 'path', color, freeStop: routePointSelectable, armyId: army?.id ?? -1, targetId,
+        isAttack, reversePreview: reverseCurrent, rawCurrentProgress,
+        currentProgress: army?.movement
+          ? (reverseCurrent ? 0 : rawCurrentProgress)
+          : 0,
+      },
       geometry: { type: 'LineString', coordinates: coords },
     });
   }
@@ -6153,7 +6410,17 @@ function updateRoutesAndPositions(now) {
 
   for (const army of armies) {
     const mv = army.movement;
-    if (!mv || !mv.path || !mv.path.length) continue;
+    if (!mv || !mv.path || !mv.path.length) {
+      if (army.id === selArmy && army.owner === me()) {
+        const selectedPos = getArmyPosition(army, now);
+        if (selectedPos) features.push({
+          type: 'Feature',
+          properties: { armyId: army.id, color: '#f8fafc', selected: true },
+          geometry: { type: 'Point', coordinates: selectedPos },
+        });
+      }
+      continue;
+    }
     const pos = getArmyPosition(army, now);
     if (!pos) continue;
     if (!army.paused) anyMoving = true;
@@ -6169,10 +6436,38 @@ function updateRoutesAndPositions(now) {
       const ahead = mv.path.length > 1 ? navyPathLine(mv.path) : [];
       coords = unwrapLine(at ? [at.pos, ...at.rest, ...ahead] : [pos, ...ahead]);
     } else {
+      const isSelected = army.id === selArmy;
+      const currentProgress = armyMoveFraction(army, now);
+      const originCoord = armyAnchor(army.location, mv.path[0], false);
+      if (isSelected && orderMode === 'move' && originCoord && currentProgress > 0.001) {
+        features.push({
+          type: 'Feature',
+          properties: { armyId: army.id, color: '#f8fafc', selected: true, reverse: true, currentProgress },
+          geometry: { type: 'LineString', coordinates: [originCoord, pos] },
+        });
+      }
       mv.path.forEach(pid => {
         const c = armyAnchor(pid, null, false);
         if (c) coords.push(c);
       });
+      if (mv.stop) {
+        let stopLeg = -1;
+        if (mv.stop.from === army.location && mv.path[0] === mv.stop.to) stopLeg = 0;
+        else {
+          for (let i = 1; i < mv.path.length; i++) {
+            if (mv.path[i - 1] === mv.stop.from && mv.path[i] === mv.stop.to) { stopLeg = i; break; }
+          }
+        }
+        if (stopLeg >= 0) {
+          const from = armyAnchor(mv.stop.from, null, false);
+          const to = armyAnchor(mv.stop.to, null, false);
+          if (from && to) {
+            const frac = Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000));
+            const stopCoord = interpLonLat(from, to, frac);
+            coords = [...coords.slice(0, stopLeg + 1), stopCoord];
+          }
+        }
+      }
     }
     if (coords.length >= 2) {
       const isSelected = army.id === selArmy;
@@ -6192,7 +6487,7 @@ function updateRoutesAndPositions(now) {
       });
       features.push({
         type: 'Feature',
-        properties: { armyId: army.id, color, selected: isSelected },
+        properties: { armyId: army.id, color: mv.stop ? '#f8fafc' : color, selected: isSelected },
         geometry: { type: 'Point', coordinates: coords[coords.length - 1] },
       });
     }
@@ -7584,7 +7879,8 @@ function onProvince(id) {
       render();
       return;
     }
-    if (id !== cur.location) {
+    const isReversingMove = orderMode === 'move' && Boolean(cur.movement?.path?.length) && id === cur.location;
+    if (id !== cur.location || isReversingMove) {
       if (orderMode === 'retreat') {
         send({ type: 'RetreatArmy', army: selArmy, to: id });
       } else if (orderMode === 'attack') {

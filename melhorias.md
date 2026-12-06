@@ -174,3 +174,38 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O comando **Pausar** mantém as aeronaves orbitando temporariamente; a espera aérea dura no máximo 30 minutos de jogo e depois inicia o retorno.
 - O reconhecimento aéreo agora funciona como patrulha: a aeronave circula o alvo em um raio equivalente à visão de um tanque antes de voltar à base.
 - O servidor não cria mais uma sala padrão ao iniciar sem partidas salvas; o lobby permanece vazio até um jogador criar uma sala.
+- As decisões dos bots agora são distribuídas entre os ticks, evitando que dezenas de inteligências artificiais recalculando rotas simultaneamente travem partidas mundiais em 10x.
+- Todas as construções passaram a levar 36.000 ticks, equivalentes a 1 hora real quando a partida está em 10x; partidas restauradas também recebem esse balanceamento.
+- Partidas restauradas agora recarregam a árvore de pesquisas atual de `data/techs.json`, evitando que salas antigas continuem usando durações obsoletas como 20 segundos.
+- Invadir uma província inimiga não revela mais automaticamente todas as forças nela; o defensor só aparece ao entrar no raio real da unidade, ao começar o combate ou ao invadir território do jogador.
+- O botão Parar agora congela tropas terrestres no ponto exato do deslocamento, sem teleportá-las de volta à província de origem.
+- Uma tropa terrestre selecionada pode receber uma parada programada clicando em qualquer ponto de seu trajeto tracejado, permitindo preparar emboscadas entre províncias.
+- Ao passar o mouse sobre a rota selecionada, um marcador amarelo acompanha o ponto exato de parada e a prévia da província deixa de sobrepor o comando de emboscada.
+- Depois de escolher uma parada intermediária, o tracejado passa a terminar nesse ponto e mantém um marcador branco no destino; tropas selecionadas e paradas também recebem um marcador branco.
+- Uma tropa terrestre parada e selecionada agora projeta uma rota branca conforme o mouse percorre o mapa; clicar diretamente nessa linha envia a tropa até o ponto intermediário, sem exigir escolher primeiro uma província.
+- Redirecionar uma tropa parada no meio de um trecho agora calcula a nova rota a partir da posição atual: conclui apenas o restante até o próximo cruzamento e substitui completamente o destino e a parada anteriores, sem misturar porcentagens das duas rotas.
+- Ordenar o retorno à província de origem durante um trecho agora faz a unidade inverter imediatamente na posição atual; ela não precisa mais concluir o destino antigo antes de voltar.
+- Quando a rota nova se sobrepõe à antiga, somente o comando da nova rota é processado; o clique antigo não pode mais sobrescrever a inversão. O cronômetro também passa a mostrar o tempo até o ponto intermediário, não até a província final.
+- Ao selecionar uma tropa em marcha, o trecho já percorrido também aparece tracejado em branco e fica clicável; escolher um ponto atrás faz a unidade inverter imediatamente e recuar somente até aquele ponto.
+# Rotas completas durante o movimento
+
+- Ao selecionar uma unidade que já está em deslocamento e clicar em **Mover**, passar o mouse sobre outro destino mostra a prévia tracejada exata do novo trajeto, partindo da posição atual da tropa.
+- A malha inteira não é acesa: somente o caminho que a unidade realmente seguirá fica destacado, igual ao funcionamento de uma tropa parada na província.
+
+# Movimento e ataque unificados pelo tracejado
+
+- A prévia azul de movimento e a prévia vermelha de ataque agora usam o mesmo tracejado interativo.
+- É possível clicar em qualquer ponto intermediário do tracejado para parar exatamente ali; clicar no fim da linha vermelha mantém a ordem de ataque à província.
+- Ao apontar para a província de origem durante um deslocamento, o trecho de retorno também aparece e aceita uma parada em qualquer ponto.
+
+# Prévia persistente do trajeto
+
+- Nos modos **Mover** e **Atacar**, o tracejado agora é atualizado continuamente enquanto o cursor percorre o mapa, antes de qualquer clique.
+- A prévia não desaparece ao cruzar as camadas de província, rota ou mar e recebeu maior contraste para permanecer legível sobre o terreno.
+- Uma unidade em movimento também mostra o tracejado restante quando o cursor aponta para a própria próxima província; anteriormente esse caso era apagado por engano.
+
+# Visual das rotas compatível com o main
+
+- O tracejado volta a ser criado diretamente ao passar o mouse sobre uma província, preservando o comportamento visual do `main`: azul para movimento e vermelho para ataque.
+- As camadas de parada intermediária não bloqueiam mais a prévia colorida da província; a linha continua aceitando cliques em qualquer ponto.
+- Corrigido o erro de escopo `reverseCurrent is not defined`, que interrompia a criação da camada visual antes de o tracejado aparecer.

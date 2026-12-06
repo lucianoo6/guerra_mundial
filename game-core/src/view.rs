@@ -8,6 +8,33 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 const VISION_KM_PER_LEVEL: u32 = 112;
 const RADAR_STATION_RANGE_KM: u32 = 450;
 
+fn force_position_anchors(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    location: ProvinceId,
+    movement: Option<&Movement>,
+) -> Vec<(ProvinceId, u32)> {
+    let Some(movement) = movement else {
+        return vec![(location, 0)];
+    };
+    let Some(&next) = movement.path.front() else {
+        return vec![(location, 0)];
+    };
+    let Some(edge_km) = provinces
+        .get(&location)
+        .and_then(|province| province.neighbor(next))
+        .map(|neighbor| neighbor.km)
+    else {
+        return vec![(location, 0)];
+    };
+    let total = movement.ticks_total.max(1);
+    let elapsed = total.saturating_sub(movement.ticks_left.min(total));
+    let traveled = ((u64::from(edge_km) * u64::from(elapsed)) / u64::from(total)) as u32;
+    vec![
+        (location, traveled),
+        (next, edge_km.saturating_sub(traveled)),
+    ]
+}
+
 mod double_option {
     use serde::{Deserialize, Deserializer};
 
@@ -203,6 +230,7 @@ fn sanitize_movement(
         ticks_left: mv.ticks_left,
         ticks_total: mv.ticks_total,
         retreating: mv.retreating,
+        stop: None,
     })
 }
 
@@ -296,40 +324,28 @@ impl GameState {
         // Visão direta das unidades amigas. Ela é separada da visão territorial
         // para que uma construção ou uma província conhecida não revele, por si
         // só, todas as forças inimigas presentes no local.
-        let mut unit_vision_seeds: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+        let mut unit_vision_best: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+        let mut unit_vision_queue: VecDeque<(ProvinceId, u32)> = VecDeque::new();
         for unit in self.units.values() {
             if !friendly_owners.contains(&unit.owner) {
                 continue;
             }
-            let sensor_location = unit
-                .movement
-                .as_ref()
-                .and_then(|movement| {
-                    let crossed_border =
-                        movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
-                    crossed_border
-                        .then(|| movement.path.front().copied())
-                        .flatten()
-                })
-                .unwrap_or(unit.location);
             let range = u32::from(
                 self.stats_for_unit(unit)
                     .vision_range
                     .saturating_add(self.tech_vision_bonus(unit.owner, unit.kind)),
             ) * VISION_KM_PER_LEVEL;
-            unit_vision_seeds
-                .entry(sensor_location)
-                .and_modify(|depth| *depth = (*depth).max(range))
-                .or_insert(range);
-        }
-        let mut unit_vision_set = BTreeSet::new();
-        let mut unit_vision_best: BTreeMap<ProvinceId, u32> = BTreeMap::new();
-        let mut unit_vision_queue: VecDeque<(ProvinceId, u32)> = VecDeque::new();
-        for (province, range_km) in unit_vision_seeds {
-            unit_vision_set.insert(province);
-            unit_vision_best.insert(province, range_km);
-            if range_km > 0 {
-                unit_vision_queue.push_back((province, range_km));
+            for (anchor, distance_to_anchor) in
+                force_position_anchors(&self.provinces, unit.location, unit.movement.as_ref())
+            {
+                if distance_to_anchor > range {
+                    continue;
+                }
+                let remaining = range - distance_to_anchor;
+                if unit_vision_best.get(&anchor).copied().unwrap_or(0) <= remaining {
+                    unit_vision_best.insert(anchor, remaining);
+                    unit_vision_queue.push_back((anchor, remaining));
+                }
             }
         }
         while let Some((current, remaining_km)) = unit_vision_queue.pop_front() {
@@ -341,7 +357,6 @@ impl GameState {
                     continue;
                 }
                 let next_remaining = remaining_km - neighbor.km;
-                unit_vision_set.insert(neighbor.id);
                 if unit_vision_best.get(&neighbor.id).copied().unwrap_or(0) < next_remaining {
                     unit_vision_best.insert(neighbor.id, next_remaining);
                     unit_vision_queue.push_back((neighbor.id, next_remaining));
@@ -360,18 +375,28 @@ impl GameState {
                     return true;
                 }
 
-                // O combate tem prioridade sobre a névoa: se uma força amiga está
-                // na mesma província, o adversário precisa aparecer durante a batalha.
-                let engaged_with_friendly = self
-                    .units
-                    .values()
-                    .any(|unit| unit.location == location && friendly_owners.contains(&unit.owner));
+                // O combate tem prioridade sobre a névoa. Apenas forças realmente
+                // paradas juntas contam; atravessar a mesma província não revela tudo.
+                let engaged_with_friendly = movement.is_none()
+                    && self.units.values().any(|unit| {
+                        unit.location == location
+                            && unit.movement.is_none()
+                            && friendly_owners.contains(&unit.owner)
+                    });
                 if engaged_with_friendly {
                     return true;
                 }
 
                 // Em território hostil ou desconhecido, a força é identificada
                 // quando entra no alcance visual real de alguma unidade amiga.
+                let force_anchors = force_position_anchors(&self.provinces, location, movement);
+                if force_anchors.iter().any(|(anchor, distance)| {
+                    unit_vision_best
+                        .get(anchor)
+                        .is_some_and(|remaining| *remaining >= *distance)
+                }) {
+                    return true;
+                }
                 let detected_location = movement
                     .and_then(|movement| {
                         let crossed_border =
@@ -381,9 +406,6 @@ impl GameState {
                             .flatten()
                     })
                     .unwrap_or(location);
-                if unit_vision_set.contains(&detected_location) {
-                    return true;
-                }
                 if radar_set.contains(&detected_location) {
                     return true;
                 }
@@ -937,6 +959,56 @@ mod tests {
         });
 
         assert!(!s.visible_for(1).armies.contains_key(&distant_enemy));
+    }
+
+    #[test]
+    fn invasor_so_revela_defensor_quando_entra_no_raio_visual() {
+        let mut s = GameState::demo();
+        for province in s.provinces.values_mut() {
+            for neighbor in &mut province.neighbors {
+                if matches!((province.id, neighbor.id), (1, 2) | (2, 1)) {
+                    neighbor.km = 400;
+                }
+            }
+        }
+        let friendly = s.spawn_army_for_unit(Unit {
+            id: 105,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 106,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let far = Movement::new(VecDeque::from([2]), 400, false);
+        s.armies.get_mut(&friendly).unwrap().movement = Some(far.clone());
+        s.units.get_mut(&105).unwrap().movement = Some(far);
+        assert!(!s.visible_for(1).armies.contains_key(&enemy));
+
+        s.armies
+            .get_mut(&friendly)
+            .unwrap()
+            .movement
+            .as_mut()
+            .unwrap()
+            .ticks_left = 100;
+        s.units
+            .get_mut(&105)
+            .unwrap()
+            .movement
+            .as_mut()
+            .unwrap()
+            .ticks_left = 100;
+        assert!(s.visible_for(1).armies.contains_key(&enemy));
     }
 
     #[test]

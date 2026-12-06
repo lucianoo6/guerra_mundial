@@ -351,10 +351,16 @@ impl MatchRoom {
                 perm.union(&temp).copied().collect()
             };
             let mut accepted_bot_cmds: Vec<RecordedCommand> = Vec::new();
-            for pid in active_bots {
-                if !(g.tick + pid as u64).is_multiple_of(5) {
-                    continue;
-                }
+            // No mundo com 50 nações, recalcular vários bots no mesmo tick degrada
+            // progressivamente conforme crescem os exércitos. Distribui uma IA a
+            // cada cinco ticks, mantendo o relógio da partida fluido mesmo em 10x.
+            let bot_cycle = active_bots.len().max(1) as u64 * 5;
+            let cycle_slot = g.tick % bot_cycle;
+            let active_bot = cycle_slot
+                .is_multiple_of(5)
+                .then(|| active_bots.get((cycle_slot / 5) as usize))
+                .flatten();
+            if let Some(&pid) = active_bot {
                 let cmds = decide_bot_commands(&g, pid);
                 for cmd in cmds {
                     if apply(&mut g, pid, cmd.clone()).is_ok() {
@@ -799,7 +805,19 @@ impl MatchManager {
         self
     }
 
-    pub fn load_record(&self, record: MatchRecord, start_ticks: bool) -> Arc<MatchRoom> {
+    pub fn load_record(&self, mut record: MatchRecord, start_ticks: bool) -> Arc<MatchRoom> {
+        // Tempos de construção são regras de balanceamento do servidor e devem
+        // acompanhar a configuração atual também nas partidas restauradas.
+        let current_config = self.config.read().unwrap();
+        for (kind, stats) in &mut record.state.config.buildings {
+            if let Some(current) = current_config.buildings.get(kind) {
+                stats.build_ticks = current.build_ticks;
+            }
+        }
+        // A árvore de pesquisa também é balanceamento global. Mantém os IDs já
+        // pesquisados, mas atualiza custos, requisitos, efeitos e duração.
+        record.state.config.techs = current_config.techs.clone();
+        drop(current_config);
         let room = MatchRoom::from_record(record);
         if start_ticks {
             room.start_loop(self.accounts.clone(), self.metrics.clone());

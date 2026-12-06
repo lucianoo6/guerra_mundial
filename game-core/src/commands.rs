@@ -50,6 +50,18 @@ pub enum Command {
         army: ArmyId,
         waypoints: Vec<ProvinceId>,
     },
+    /// Move e para em um ponto intermediário de um trecho da rota calculada.
+    MoveArmyToRoutePoint {
+        army: ArmyId,
+        to: ProvinceId,
+        leg_index: usize,
+        progress_per_mille: u16,
+    },
+    /// Inverte o trecho atual e para em um ponto já percorrido da mesma estrada.
+    ReverseArmyToPoint {
+        army: ArmyId,
+        progress_per_mille: u16,
+    },
     /// J4: Cancela a marcha em andamento de um exército.
     CancelArmyMove {
         army: ArmyId,
@@ -67,6 +79,12 @@ pub enum Command {
     SetArmyPaused {
         army: ArmyId,
         paused: bool,
+    },
+    /// Agenda uma parada em um ponto exato de um dos trechos da rota atual.
+    SetArmyRouteStop {
+        army: ArmyId,
+        leg_index: usize,
+        progress_per_mille: u16,
     },
     /// J5: Constrói ou repara uma estrutura em uma província controlada.
     Construct {
@@ -557,6 +575,39 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 .as_ref()
                 .filter(|movement| !movement.retreating)
                 .and_then(|movement| movement.path.front().copied());
+            // Ao mandar voltar para a origem do trecho atual, inverte a marcha no
+            // ponto exato em vez de obrigar a tropa a chegar ao destino antigo.
+            if current_next.is_some() && to == from {
+                let current = current_movement.ok_or(CommandError::NoPath)?;
+                let next = current_next.ok_or(CommandError::NoPath)?;
+                let elapsed = current.ticks_total.saturating_sub(current.ticks_left);
+                if elapsed == 0 {
+                    return Err(CommandError::InvalidTarget);
+                }
+                let reversed = Movement {
+                    path: VecDeque::from([from]),
+                    ticks_left: elapsed.max(1),
+                    ticks_total: current.ticks_total.max(1),
+                    retreating: false,
+                    stop: None,
+                };
+                if let Some(a) = state.armies.get_mut(&army) {
+                    a.location = next;
+                    a.paused = false;
+                    a.stance = ArmyStance::Normal;
+                    a.attack_target = None;
+                    a.bombard_target = None;
+                }
+                if let Some(a) = state.armies.get(&army) {
+                    for uid in &a.units {
+                        if let Some(unit) = state.units.get_mut(uid) {
+                            unit.location = next;
+                        }
+                    }
+                }
+                set_army_movement(state, army, Some(reversed));
+                return Ok(());
+            }
             let routing_from = current_next.unwrap_or(from);
             // Aeronaves só podem se reposicionar (FerryTransfer) para Base Aérea aliada dentro do ferry_radius (2x).
             if kinds.contains(&UnitKind::Aircraft) {
@@ -609,6 +660,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                         ticks_left: current.ticks_left,
                         ticks_total: current.ticks_total,
                         retreating: false,
+                        stop: None,
                     }
                 } else {
                     Movement::new(path, ticks, false)
@@ -759,6 +811,53 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             set_army_movement(state, army, Some(Movement::new(full_path, ticks, false)));
             Ok(())
         }
+        Command::MoveArmyToRoutePoint {
+            army,
+            to,
+            leg_index,
+            progress_per_mille,
+        } => {
+            apply(state, player, Command::MoveArmy { army, to })?;
+            apply(
+                state,
+                player,
+                Command::SetArmyRouteStop {
+                    army,
+                    leg_index,
+                    progress_per_mille,
+                },
+            )
+        }
+        Command::ReverseArmyToPoint {
+            army,
+            progress_per_mille,
+        } => {
+            let (origin, current_progress) = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                let movement = a.movement.as_ref().ok_or(CommandError::InvalidTarget)?;
+                let elapsed = movement.ticks_total.saturating_sub(movement.ticks_left);
+                let current =
+                    ((u64::from(elapsed) * 1000) / u64::from(movement.ticks_total.max(1))) as u16;
+                (a.location, current)
+            };
+            let clicked = progress_per_mille.min(1000);
+            if clicked >= current_progress {
+                return Err(CommandError::InvalidTarget);
+            }
+            apply(state, player, Command::MoveArmy { army, to: origin })?;
+            apply(
+                state,
+                player,
+                Command::SetArmyRouteStop {
+                    army,
+                    leg_index: 0,
+                    progress_per_mille: 1000u16.saturating_sub(clicked),
+                },
+            )
+        }
         Command::CancelArmyMove { army } => {
             let (is_embarking, is_air_mission) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
@@ -783,16 +882,37 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Ok(());
             }
             if let Some(a) = state.armies.get_mut(&army) {
-                a.paused = false;
+                // Em terra, parar preserva a marcha e o progresso interpolado.
+                // Apagar `movement` faria o cliente reposicionar a tropa na origem.
+                a.paused = !is_embarking && a.movement.is_some();
                 a.attack_target = None;
                 a.air_mission = None;
                 a.bombard_target = None;
+                if !is_embarking {
+                    if let Some(movement) = a.movement.as_mut() {
+                        if let Some(&to) = movement.path.front() {
+                            let progress =
+                                (((movement.ticks_total.saturating_sub(movement.ticks_left))
+                                    as u64
+                                    * 1000)
+                                    / u64::from(movement.ticks_total.max(1)))
+                                    as u16;
+                            movement.stop = Some(MovementStop {
+                                from: a.location,
+                                to,
+                                progress_per_mille: progress,
+                            });
+                        }
+                    }
+                }
                 if is_embarking {
                     // Reverte o progresso de embarque até 0 antes de voltar a OnLand.
                     a.embark_canceling = true;
                 }
             }
-            set_army_movement(state, army, None);
+            if is_embarking {
+                set_army_movement(state, army, None);
+            }
             Ok(())
         }
         Command::AttackProvince { army, target } => {
@@ -884,6 +1004,51 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Ok(());
             }
             a.paused = paused;
+            if !paused {
+                if let Some(movement) = a.movement.as_mut() {
+                    movement.stop = None;
+                }
+            }
+            Ok(())
+        }
+        Command::SetArmyRouteStop {
+            army,
+            leg_index,
+            progress_per_mille,
+        } => {
+            let a = state
+                .armies
+                .get_mut(&army)
+                .ok_or(CommandError::UnknownArmy)?;
+            if a.owner != player {
+                return Err(CommandError::NotYourArmy);
+            }
+            if a.air_mission.is_some() {
+                return Err(CommandError::InvalidTarget);
+            }
+            let movement = a.movement.as_mut().ok_or(CommandError::InvalidTarget)?;
+            if leg_index >= movement.path.len() {
+                return Err(CommandError::InvalidTarget);
+            }
+            let from = if leg_index == 0 {
+                a.location
+            } else {
+                movement.path[leg_index - 1]
+            };
+            let to = movement.path[leg_index];
+            let mut progress = progress_per_mille.min(1000);
+            if leg_index == 0 {
+                let current = (((movement.ticks_total.saturating_sub(movement.ticks_left)) as u64
+                    * 1000)
+                    / u64::from(movement.ticks_total.max(1))) as u16;
+                progress = progress.max(current);
+            }
+            movement.stop = Some(MovementStop {
+                from,
+                to,
+                progress_per_mille: progress,
+            });
+            a.paused = false;
             Ok(())
         }
         Command::Construct { province, kind } => {
