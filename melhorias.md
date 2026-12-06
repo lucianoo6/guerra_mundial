@@ -202,3 +202,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - Nos modos **Mover** e **Atacar**, o tracejado agora é atualizado continuamente enquanto o cursor percorre o mapa, antes de qualquer clique.
 - A prévia não desaparece ao cruzar as camadas de província, rota ou mar e recebeu maior contraste para permanecer legível sobre o terreno.
+- Uma unidade em movimento também mostra o tracejado restante quando o cursor aponta para a própria próxima província; anteriormente esse caso era apagado por engano.

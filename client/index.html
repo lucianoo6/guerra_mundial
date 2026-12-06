@@ -6300,6 +6300,12 @@ function updateOrderPreview(targetId, pt) {
         actionLabel = '↩ INVERTER E PARAR NA ROTA';
         color = '#f8fafc';
         metaText = 'Clique em qualquer ponto do tracejado para voltar somente até ali.';
+      } else if (targetId === startId && currentNext != null && startCoord && dstCoord) {
+        // A tropa já está neste trecho. Ainda assim, desenha o restante da rota
+        // para que o jogador veja e possa clicar antes de chegar à província.
+        coords = [startCoord, dstCoord];
+        actionLabel = isAttack ? '🎯 ATACAR' : '➔ CONTINUAR NESTA ROTA';
+        metaText = 'Clique em qualquer ponto do tracejado para parar antes da província.';
       } else if (targetId === startId) {
         if (tip) tip.style.display = 'none';
         src.setData({ type: 'FeatureCollection', features: [] });
