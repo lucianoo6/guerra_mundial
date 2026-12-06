@@ -4899,7 +4899,6 @@ async function init() {
       onProvince(Number(e.features[0].properties.id));
     });
     map.on('mousemove', 'prov-fill', e => {
-      if (map.queryRenderedFeatures(e.point, { layers: ['route-hit'] }).length) return;
       const props = e.features[0].properties;
       const id = Number(props.id);
       const pv = state && state.provinces[id];
@@ -4919,7 +4918,6 @@ async function init() {
       }
     });
     map.on('mousemove', 'sea-fill', e => {
-      if (map.queryRenderedFeatures(e.point, { layers: ['route-hit'] }).length) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
       const props = e.features[0].properties;
       const id = Number(props.id);
@@ -4935,11 +4933,11 @@ async function init() {
     });
     map.on('mouseleave', 'prov-fill', () => {
       $('mapHud').textContent = t('mapIdleHint');
-      if (!(selArmy != null && (orderMode === 'move' || orderMode === 'attack'))) clearOrderPreview();
+      clearOrderPreview();
     });
     map.on('mouseleave', 'sea-fill', () => {
       $('mapHud').textContent = t('mapIdleHint');
-      if (!(selArmy != null && (orderMode === 'move' || orderMode === 'attack'))) clearOrderPreview();
+      clearOrderPreview();
     });
 
     map.on('zoom', updateUnitZoom);
@@ -4947,15 +4945,6 @@ async function init() {
     map.on('move', renderLabels);
     map.on('move', updateMiniViewport);
     map.on('mousemove', e => {
-      if (selArmy != null && (orderMode === 'move' || orderMode === 'attack')) {
-        const province = map.queryRenderedFeatures(e.point, { layers: ['prov-fill', 'sea-fill'] })[0];
-        const targetId = Number(province?.properties?.id);
-        if (Number.isFinite(targetId)) {
-          hoverProvId = targetId;
-          hoverPoint = e.point;
-          updateOrderPreview(targetId, e.point);
-        }
-      }
       const el = $('mapCoords');
       if (!el || !e?.lngLat) return;
       const lat = e.lngLat.lat, lon = e.lngLat.lng;

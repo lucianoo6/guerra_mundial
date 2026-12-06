@@ -203,3 +203,8 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Nos modos **Mover** e **Atacar**, o tracejado agora é atualizado continuamente enquanto o cursor percorre o mapa, antes de qualquer clique.
 - A prévia não desaparece ao cruzar as camadas de província, rota ou mar e recebeu maior contraste para permanecer legível sobre o terreno.
 - Uma unidade em movimento também mostra o tracejado restante quando o cursor aponta para a própria próxima província; anteriormente esse caso era apagado por engano.
+
+# Visual das rotas compatível com o main
+
+- O tracejado volta a ser criado diretamente ao passar o mouse sobre uma província, preservando o comportamento visual do `main`: azul para movimento e vermelho para ataque.
+- As camadas de parada intermediária não bloqueiam mais a prévia colorida da província; a linha continua aceitando cliques em qualquer ponto.
