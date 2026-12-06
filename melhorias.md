@@ -217,3 +217,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Partidas antigas que já possuíam aeronaves ou navios incorporados a um exército terrestre agora são corrigidas automaticamente ao avançar o jogo. Cada domínio volta a ter seu próprio grupo, sem perder unidades, posição ou rota.
 - Jogadores e bots não podem mais formar um exército misturando domínios diferentes; a separação permanece estável nos ticks seguintes.
 - Ao selecionar um marcador que representa vários exércitos do mesmo domínio no mesmo ponto, o painel agora soma e exibe todas as unidades, HP, ataque e defesa do grupo, além de listar cada exército selecionado.
+- Dentro de um agrupamento visual, clicar no cabeçalho ou na linha de uma unidade agora seleciona somente aquele exército; clicar novamente no marcador do mapa volta a selecionar todo o conjunto.

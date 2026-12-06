@@ -7558,6 +7558,7 @@ function renderRoster() {
     hdr.onclick = () => {
       if (isOwn) {
         selArmy = army.id;
+        selArmyGroup = [army.id];
         selProv = null;
         selCountryIso = null;
         orderMode = 'idle';
@@ -7604,6 +7605,7 @@ function renderRoster() {
       item.onclick = () => {
         if (!isOwn) return;
         selArmy = army.id;
+        selArmyGroup = [army.id];
         selProv = null;
         selCountryIso = null;
         if (checkedUnits.has(u.id)) checkedUnits.delete(u.id);
