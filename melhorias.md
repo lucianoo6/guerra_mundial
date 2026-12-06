@@ -191,3 +191,9 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - Ao selecionar uma unidade que já está em deslocamento e clicar em **Mover**, passar o mouse sobre outro destino mostra a prévia tracejada exata do novo trajeto, partindo da posição atual da tropa.
 - A malha inteira não é acesa: somente o caminho que a unidade realmente seguirá fica destacado, igual ao funcionamento de uma tropa parada na província.
+
+# Movimento e ataque unificados pelo tracejado
+
+- A prévia azul de movimento e a prévia vermelha de ataque agora usam o mesmo tracejado interativo.
+- É possível clicar em qualquer ponto intermediário do tracejado para parar exatamente ali; clicar no fim da linha vermelha mantém a ordem de ataque à província.
+- Ao apontar para a província de origem durante um deslocamento, o trecho de retorno também aparece e aceita uma parada em qualquer ponto.

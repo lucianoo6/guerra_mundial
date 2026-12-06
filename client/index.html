@@ -4836,13 +4836,32 @@ async function init() {
       const targetProvince = Number(feature?.properties?.targetId);
       if (!target || !Number.isFinite(armyId) || !Number.isFinite(targetProvince)) return;
       if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+      if (feature?.properties?.reversePreview) {
+        const rawProgress = Math.max(0, Math.min(1, Number(feature.properties.rawCurrentProgress) || 0));
+        const clickedOriginalProgress = rawProgress * (1 - target.progress);
+        send({ type: 'ReverseArmyToPoint', army: armyId, progress_per_mille: Math.round(clickedOriginalProgress * 1000) });
+        orderMode = 'idle';
+        clearOrderPreview();
+        clearRouteStopPreview();
+        render();
+        return;
+      }
+      const isFinalAttack = Boolean(feature?.properties?.isAttack)
+        && target.legIndex >= feature.geometry.coordinates.length - 2
+        && target.progress >= 0.985;
+      if (isFinalAttack) {
+        send({ type: 'AttackProvince', army: armyId, target: targetProvince });
+      } else {
       const currentProgress = Math.max(0, Math.min(1, Number(feature?.properties?.currentProgress) || 0));
       const absoluteProgress = target.legIndex === 0
         ? currentProgress + target.progress * (1 - currentProgress)
         : target.progress;
       send({ type: 'MoveArmyToRoutePoint', army: armyId, to: targetProvince, leg_index: target.legIndex, progress_per_mille: Math.round(absoluteProgress * 1000) });
+      }
+      orderMode = 'idle';
       clearOrderPreview();
       clearRouteStopPreview();
+      render();
     });
     map.on('mousemove', 'route-hit', e => {
       if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
@@ -6196,7 +6215,7 @@ function updateOrderPreview(targetId, pt) {
       metaText = `Alcance ${d}/${maxR} · Impacto imediato`;
     }
   } else {
-    const currentNext = freeMovePreview && army.movement?.path?.length ? army.movement.path[0] : null;
+    const currentNext = army.movement?.path?.length && orderMode !== 'route' ? army.movement.path[0] : null;
     const reverseCurrent = currentNext != null && targetId === army.location;
     const startId = (orderMode === 'route' && routeWaypoints.length > 0)
       ? routeWaypoints[routeWaypoints.length - 1]
@@ -6267,14 +6286,17 @@ function updateOrderPreview(targetId, pt) {
         color = freeMovePreview ? '#f8fafc' : '#38bdf8';
       }
 
-      if (targetId === startId) {
+      if (targetId === startId && reverseCurrent && startCoord && dstCoord) {
+        coords = [startCoord, dstCoord];
+        actionLabel = '↩ INVERTER E PARAR NA ROTA';
+        color = '#f8fafc';
+        metaText = 'Clique em qualquer ponto do tracejado para voltar somente até ali.';
+      } else if (targetId === startId) {
         if (tip) tip.style.display = 'none';
         src.setData({ type: 'FeatureCollection', features: [] });
         setMapCursorClass(cursorCls);
         return true;
-      }
-
-      if (armyIsInCombatClient(army)) {
+      } else if (armyIsInCombatClient(army)) {
         blockedReason = 'Em combate — use Recuar';
         if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       } else {
@@ -6308,12 +6330,19 @@ function updateOrderPreview(targetId, pt) {
 
   const features = [];
   if (coords.length >= 2) {
+    const routePointSelectable = Boolean(
+      army && army.owner === me() && !blockedReason
+      && !armyHasOnlyAircraft(army) && !isNavyArmy(army)
+      && (freeMovePreview || orderMode === 'move' || orderMode === 'attack')
+    );
+    const rawCurrentProgress = army?.movement ? armyMoveFraction(army, performance.now()) : 0;
     features.push({
       type: 'Feature',
       properties: {
-        role: 'path', color, freeStop: freeMovePreview, armyId: army?.id ?? -1, targetId,
+        role: 'path', color, freeStop: routePointSelectable, armyId: army?.id ?? -1, targetId,
+        isAttack, reversePreview: reverseCurrent, rawCurrentProgress,
         currentProgress: army?.movement
-          ? (reverseCurrent ? 1 - armyMoveFraction(army, performance.now()) : armyMoveFraction(army, performance.now()))
+          ? (reverseCurrent ? 0 : rawCurrentProgress)
           : 0,
       },
       geometry: { type: 'LineString', coordinates: coords },
