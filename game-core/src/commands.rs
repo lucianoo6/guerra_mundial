@@ -796,6 +796,23 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 a.attack_target = None;
                 a.air_mission = None;
                 a.bombard_target = None;
+                if !is_embarking {
+                    if let Some(movement) = a.movement.as_mut() {
+                        if let Some(&to) = movement.path.front() {
+                            let progress =
+                                (((movement.ticks_total.saturating_sub(movement.ticks_left))
+                                    as u64
+                                    * 1000)
+                                    / u64::from(movement.ticks_total.max(1)))
+                                    as u16;
+                            movement.stop = Some(MovementStop {
+                                from: a.location,
+                                to,
+                                progress_per_mille: progress,
+                            });
+                        }
+                    }
+                }
                 if is_embarking {
                     // Reverte o progresso de embarque até 0 antes de voltar a OnLand.
                     a.embark_canceling = true;
@@ -895,6 +912,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Ok(());
             }
             a.paused = paused;
+            if !paused {
+                if let Some(movement) = a.movement.as_mut() {
+                    movement.stop = None;
+                }
+            }
             Ok(())
         }
         Command::SetArmyRouteStop {

@@ -741,7 +741,6 @@ fn movement(state: &mut GameState) {
                         >= u64::from(stop.progress_per_mille) * u64::from(mv.ticks_total.max(1))
             });
             if reached_scheduled_stop && mv.ticks_left > 0 {
-                mv.stop = None;
                 army.paused = true;
             }
             if mv.ticks_left == 0 {

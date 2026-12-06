@@ -6243,7 +6243,17 @@ function updateRoutesAndPositions(now) {
 
   for (const army of armies) {
     const mv = army.movement;
-    if (!mv || !mv.path || !mv.path.length) continue;
+    if (!mv || !mv.path || !mv.path.length) {
+      if (army.id === selArmy && army.owner === me()) {
+        const selectedPos = getArmyPosition(army, now);
+        if (selectedPos) features.push({
+          type: 'Feature',
+          properties: { armyId: army.id, color: '#f8fafc', selected: true },
+          geometry: { type: 'Point', coordinates: selectedPos },
+        });
+      }
+      continue;
+    }
     const pos = getArmyPosition(army, now);
     if (!pos) continue;
     if (!army.paused) anyMoving = true;
@@ -6263,6 +6273,24 @@ function updateRoutesAndPositions(now) {
         const c = armyAnchor(pid, null, false);
         if (c) coords.push(c);
       });
+      if (mv.stop) {
+        let stopLeg = -1;
+        if (mv.stop.from === army.location && mv.path[0] === mv.stop.to) stopLeg = 0;
+        else {
+          for (let i = 1; i < mv.path.length; i++) {
+            if (mv.path[i - 1] === mv.stop.from && mv.path[i] === mv.stop.to) { stopLeg = i; break; }
+          }
+        }
+        if (stopLeg >= 0) {
+          const from = armyAnchor(mv.stop.from, null, false);
+          const to = armyAnchor(mv.stop.to, null, false);
+          if (from && to) {
+            const frac = Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000));
+            const stopCoord = interpLonLat(from, to, frac);
+            coords = [...coords.slice(0, stopLeg + 1), stopCoord];
+          }
+        }
+      }
     }
     if (coords.length >= 2) {
       const isSelected = army.id === selArmy;
@@ -6282,7 +6310,7 @@ function updateRoutesAndPositions(now) {
       });
       features.push({
         type: 'Feature',
-        properties: { armyId: army.id, color, selected: isSelected },
+        properties: { armyId: army.id, color: mv.stop ? '#f8fafc' : color, selected: isSelected },
         geometry: { type: 'Point', coordinates: coords[coords.length - 1] },
       });
     }

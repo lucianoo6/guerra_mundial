@@ -181,3 +181,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O botão Parar agora congela tropas terrestres no ponto exato do deslocamento, sem teleportá-las de volta à província de origem.
 - Uma tropa terrestre selecionada pode receber uma parada programada clicando em qualquer ponto de seu trajeto tracejado, permitindo preparar emboscadas entre províncias.
 - Ao passar o mouse sobre a rota selecionada, um marcador amarelo acompanha o ponto exato de parada e a prévia da província deixa de sobrepor o comando de emboscada.
+- Depois de escolher uma parada intermediária, o tracejado passa a terminar nesse ponto e mantém um marcador branco no destino; tropas selecionadas e paradas também recebem um marcador branco.
