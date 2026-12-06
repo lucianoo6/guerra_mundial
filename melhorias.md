@@ -214,3 +214,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - Unidades no mesmo ponto continuam representadas por um marcador com a quantidade total, mas só são agrupadas quando pertencem ao mesmo domínio: terrestre com terrestre, aéreo com aéreo e naval com naval.
 - Ao selecionar esse marcador, as ordens de mover, atacar, patrulhar, bombardear, recuar ou parar em um ponto do tracejado são enviadas para todas as unidades do grupo.
+- Partidas antigas que já possuíam aeronaves ou navios incorporados a um exército terrestre agora são corrigidas automaticamente ao avançar o jogo. Cada domínio volta a ter seu próprio grupo, sem perder unidades, posição ou rota.

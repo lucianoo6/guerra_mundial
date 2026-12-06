@@ -8,10 +8,89 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// Intervalo padrão de renda (também configurável via `GameConfig::income_interval`).
 pub const INCOME_INTERVAL: u64 = 10;
 
+/// Repara partidas antigas nas quais unidades terrestres, navais e aéreas foram
+/// gravadas dentro do mesmo exército. Cada domínio volta a ter um exército
+/// próprio, mantendo dono, posição e ordem de movimento.
+fn split_mixed_domain_armies(state: &mut GameState) {
+    let army_ids: Vec<ArmyId> = state.armies.keys().copied().collect();
+    let mut next_army_id = state
+        .next_army_id
+        .max(state.armies.keys().next_back().copied().unwrap_or(0) + 1)
+        .max(1);
+    let mut additions = Vec::new();
+
+    for army_id in army_ids {
+        let Some(source) = state.armies.get(&army_id).cloned() else {
+            continue;
+        };
+        let mut by_domain: BTreeMap<UnitDomain, Vec<UnitId>> = BTreeMap::new();
+        for unit_id in &source.units {
+            if let Some(unit) = state.units.get(unit_id) {
+                by_domain
+                    .entry(unit.kind.domain())
+                    .or_default()
+                    .push(*unit_id);
+            }
+        }
+        if by_domain.len() <= 1 {
+            continue;
+        }
+
+        let keep_domain = if by_domain.contains_key(&UnitDomain::Land) {
+            UnitDomain::Land
+        } else if by_domain.contains_key(&UnitDomain::Naval) {
+            UnitDomain::Naval
+        } else {
+            UnitDomain::Air
+        };
+
+        for (domain, units) in by_domain {
+            let mut separated = source.clone();
+            separated.units = units;
+            match domain {
+                UnitDomain::Land => {
+                    separated.home_base = None;
+                    separated.air_mission = None;
+                    separated.bombard_target = None;
+                }
+                UnitDomain::Naval => {
+                    separated.home_base = None;
+                    separated.air_mission = None;
+                    separated.amphibious = AmphibiousState::OnLand;
+                    separated.embark_canceling = false;
+                }
+                UnitDomain::Air => {
+                    if separated.home_base.is_none() {
+                        separated.home_base = Some(separated.location);
+                    }
+                    separated.bombard_target = None;
+                    separated.amphibious = AmphibiousState::OnLand;
+                    separated.embark_canceling = false;
+                }
+            }
+
+            if domain == keep_domain {
+                separated.id = army_id;
+                state.armies.insert(army_id, separated);
+            } else {
+                separated.id = next_army_id;
+                next_army_id += 1;
+                additions.push(separated);
+            }
+        }
+    }
+
+    for army in additions {
+        state.armies.insert(army.id, army);
+    }
+    state.next_army_id = state.next_army_id.max(next_army_id);
+}
+
 /// Avança o mundo em 1 tick.
 /// Ordem: economia/suprimento/moral, construções, pesquisa, produção, movimento/aéreo,
 /// mísseis, combate/bombardeio naval, conquista/ocupação, vitória.
 pub fn tick(state: &mut GameState) {
+    split_mixed_domain_armies(state);
     if state.finished {
         return;
     }
@@ -1911,6 +1990,47 @@ mod tests {
         for _ in 0..n {
             tick(s);
         }
+    }
+
+    #[test]
+    fn save_antigo_separa_exercito_misto_por_dominio() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        let land = s.spawn_army_for_unit(Unit {
+            id: 100,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.units.insert(
+            101,
+            Unit {
+                id: 101,
+                owner: 1,
+                kind: UnitKind::Aircraft,
+                hp: 100,
+                location: 1,
+                movement: None,
+                supplied: true,
+            },
+        );
+        s.armies.get_mut(&land).unwrap().units.push(101);
+
+        tick(&mut s);
+
+        let same_owner: Vec<&Army> = s.armies.values().filter(|a| a.owner == 1).collect();
+        assert_eq!(same_owner.len(), 2);
+        assert_eq!(s.armies[&land].units, vec![100]);
+        let air = same_owner
+            .iter()
+            .find(|a| a.units == vec![101])
+            .expect("aeronave deve ganhar um exército separado");
+        assert_ne!(air.id, land);
+        assert_eq!(air.location, 1);
+        assert_eq!(air.home_base, Some(1));
     }
 
     #[test]
