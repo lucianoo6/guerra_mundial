@@ -4806,6 +4806,7 @@ async function init() {
     });
 
     map.on('click', 'route-hit', e => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];
       if (!army || armyId !== selArmy || !army.movement?.path?.length || armyHasOnlyAircraft(army)) return;
@@ -4837,6 +4838,7 @@ async function init() {
       clearRouteStopPreview();
     });
     map.on('mousemove', 'route-hit', e => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];
       if (!army || armyId !== selArmy || armyHasOnlyAircraft(army)) return;
@@ -5614,22 +5616,45 @@ function armyAllAirOrNavy(army) {
 function estimateArmyEtaTicks(army) {
   const mv = army?.movement;
   if (!mv || !mv.path || !mv.path.length) return 0;
+  if (mv.stop) {
+    let stopLeg = -1;
+    if (mv.stop.from === army.location && mv.path[0] === mv.stop.to) stopLeg = 0;
+    else {
+      for (let i = 1; i < mv.path.length; i++) {
+        if (mv.path[i - 1] === mv.stop.from && mv.path[i] === mv.stop.to) { stopLeg = i; break; }
+      }
+    }
+    if (stopLeg === 0) {
+      const total = Math.max(1, mv.ticks_total || mv.ticks_left || 1);
+      const elapsed = Math.max(0, total - (mv.ticks_left || 0));
+      const targetElapsed = Math.ceil(total * Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000)));
+      return Math.max(0, targetElapsed - elapsed);
+    }
+    if (stopLeg > 0) {
+      let untilStop = Math.max(0, mv.ticks_left || 0);
+      for (let leg = 1; leg < stopLeg; leg++) untilStop += estimateArmyLegTicks(army, mv.path[leg - 1], mv.path[leg]);
+      const stopLegTicks = estimateArmyLegTicks(army, mv.path[stopLeg - 1], mv.path[stopLeg]);
+      return untilStop + Math.ceil(stopLegTicks * Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000)));
+    }
+  }
   let total = Math.max(0, mv.ticks_left || 0);
+  for (let i = 0; i + 1 < mv.path.length; i++) {
+    total += estimateArmyLegTicks(army, mv.path[i], mv.path[i + 1]);
+  }
+  return total;
+}
+
+function estimateArmyLegTicks(army, from, to) {
+  const cA = centroids[from], cB = centroids[to];
+  if (!cA || !cB) return 1;
   const speed = Math.max(1, armySpeedKmPerTick(army));
   const ignoreTerrain = armyAllAirOrNavy(army);
   const terrainsCfg = state?.config?.terrains || {};
   const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
-  for (let i = 0; i + 1 < mv.path.length; i++) {
-    const cA = centroids[mv.path[i]];
-    const cB = centroids[mv.path[i + 1]];
-    if (!cA || !cB) { total += 1; continue; }
-    const km = haversineKm(cA, cB);
-    const tKey = state.provinces[mv.path[i + 1]]?.terrain || provMeta[mv.path[i + 1]]?.terrain || 'Plains';
-    const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
-    const effKm = Math.ceil((km * mult) / 100);
-    total += Math.max(1, Math.ceil((effKm * timeScale) / speed));
-  }
-  return total;
+  const km = haversineKm(cA, cB);
+  const tKey = state.provinces[to]?.terrain || provMeta[to]?.terrain || 'Plains';
+  const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
+  return Math.max(1, Math.ceil((Math.ceil((km * mult) / 100) * timeScale) / speed));
 }
 
 function formatEta(ticks) {
