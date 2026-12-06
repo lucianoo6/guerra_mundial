@@ -4718,6 +4718,15 @@ async function init() {
         'circle-stroke-width': 1.5,
       },
     });
+    map.addSource('route-stop-preview', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'route-stop-preview-ring', type: 'circle', source: 'route-stop-preview',
+      paint: { 'circle-radius': 10, 'circle-color': 'rgba(251,191,36,0.22)', 'circle-stroke-color': '#fbbf24', 'circle-stroke-width': 2.5 },
+    });
+    map.addLayer({
+      id: 'route-stop-preview-dot', type: 'circle', source: 'route-stop-preview',
+      paint: { 'circle-radius': 3.5, 'circle-color': '#fff7cc', 'circle-stroke-color': '#111827', 'circle-stroke-width': 1.5 },
+    });
     // 9) Prévia interativa do trajeto e mira no hover antes de clicar
     map.addSource('preview-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({
@@ -4796,18 +4805,26 @@ async function init() {
       if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
       scheduleRouteStop(army, e.lngLat);
     });
-    map.on('mouseenter', 'route-hit', () => { map.getCanvas().style.cursor = 'crosshair'; });
-    map.on('mouseleave', 'route-hit', () => { map.getCanvas().style.cursor = ''; });
+    map.on('mousemove', 'route-hit', e => {
+      const armyId = Number(e.features?.[0]?.properties?.armyId);
+      const army = state?.armies?.[armyId];
+      if (!army || armyId !== selArmy || armyHasOnlyAircraft(army)) return;
+      map.getCanvas().style.cursor = 'crosshair';
+      showRouteStopPreview(army, e.lngLat);
+      $('mapHud').textContent = 'Clique no marcador amarelo para parar a tropa aqui e preparar uma emboscada.';
+    });
+    map.on('mouseleave', 'route-hit', () => { map.getCanvas().style.cursor = ''; clearRouteStopPreview(); });
     map.on('click', 'prov-fill', e => {
-      if (e.originalEvent?.__routeStopHandled) return;
+      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit'] }).length) return;
       onProvince(Number(e.features[0].properties.id));
     });
     map.on('click', 'sea-fill', e => {
-      if (e.originalEvent?.__routeStopHandled) return;
+      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit'] }).length) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
       onProvince(Number(e.features[0].properties.id));
     });
     map.on('mousemove', 'prov-fill', e => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['route-hit'] }).length) return;
       const props = e.features[0].properties;
       const id = Number(props.id);
       const pv = state && state.provinces[id];
@@ -4827,6 +4844,7 @@ async function init() {
       }
     });
     map.on('mousemove', 'sea-fill', e => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['route-hit'] }).length) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
       const props = e.features[0].properties;
       const id = Number(props.id);
@@ -5810,14 +5828,14 @@ function armyHasOnlyAircraft(army) {
 
 // Converte o ponto clicado na rota em trecho + progresso. O servidor mantém a
 // unidade em movimento até esse ponto e então pausa sem alterar sua posição.
-function scheduleRouteStop(army, lngLat) {
+function routeStopAtPoint(army, lngLat) {
   const mv = army?.movement;
-  if (!mv?.path?.length || !map) return;
+  if (!mv?.path?.length || !map) return null;
   const now = performance.now();
   const currentFraction = armyMoveFraction(army, now);
   const routePoints = [getArmyPosition(army, now)];
   for (const pid of mv.path) routePoints.push(armyAnchor(pid, null, false));
-  if (routePoints.some(point => !point)) return;
+  if (routePoints.some(point => !point)) return null;
 
   const click = map.project([lngLat.lng, lngLat.lat]);
   let best = null;
@@ -5835,16 +5853,38 @@ function scheduleRouteStop(army, lngLat) {
     const distance2 = (click.x - px) ** 2 + (click.y - py) ** 2;
     if (!best || distance2 < best.distance2) best = { legIndex: i, local, distance2 };
   }
-  if (!best) return;
+  if (!best) return null;
   const progress = best.legIndex === 0
     ? currentFraction + best.local * (1 - currentFraction)
     : best.local;
+  const from = routePoints[best.legIndex];
+  const to = routePoints[best.legIndex + 1];
+  return { legIndex: best.legIndex, progress, coordinate: [from[0] + (to[0] - from[0]) * best.local, from[1] + (to[1] - from[1]) * best.local] };
+}
+
+function clearRouteStopPreview() {
+  const src = map?.getSource('route-stop-preview');
+  if (src) src.setData({ type: 'FeatureCollection', features: [] });
+}
+
+function showRouteStopPreview(army, lngLat) {
+  const target = routeStopAtPoint(army, lngLat);
+  const src = map?.getSource('route-stop-preview');
+  if (!target || !src) return null;
+  src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: target.coordinate } }] });
+  return target;
+}
+
+function scheduleRouteStop(army, lngLat) {
+  const target = routeStopAtPoint(army, lngLat);
+  if (!target) return;
   send({
     type: 'SetArmyRouteStop',
     army: army.id,
-    leg_index: best.legIndex,
-    progress_per_mille: Math.max(0, Math.min(1000, Math.round(progress * 1000))),
+    leg_index: target.legIndex,
+    progress_per_mille: Math.max(0, Math.min(1000, Math.round(target.progress * 1000))),
   });
+  clearRouteStopPreview();
 }
 
 function isAlliedOrSelf(ownerId) {
