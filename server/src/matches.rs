@@ -805,7 +805,16 @@ impl MatchManager {
         self
     }
 
-    pub fn load_record(&self, record: MatchRecord, start_ticks: bool) -> Arc<MatchRoom> {
+    pub fn load_record(&self, mut record: MatchRecord, start_ticks: bool) -> Arc<MatchRoom> {
+        // Tempos de construção são regras de balanceamento do servidor e devem
+        // acompanhar a configuração atual também nas partidas restauradas.
+        let current_config = self.config.read().unwrap();
+        for (kind, stats) in &mut record.state.config.buildings {
+            if let Some(current) = current_config.buildings.get(kind) {
+                stats.build_ticks = current.build_ticks;
+            }
+        }
+        drop(current_config);
         let room = MatchRoom::from_record(record);
         if start_ticks {
             room.start_loop(self.accounts.clone(), self.metrics.clone());

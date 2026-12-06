@@ -175,3 +175,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O reconhecimento aéreo agora funciona como patrulha: a aeronave circula o alvo em um raio equivalente à visão de um tanque antes de voltar à base.
 - O servidor não cria mais uma sala padrão ao iniciar sem partidas salvas; o lobby permanece vazio até um jogador criar uma sala.
 - As decisões dos bots agora são distribuídas entre os ticks, evitando que dezenas de inteligências artificiais recalculando rotas simultaneamente travem partidas mundiais em 10x.
+- Todas as construções passaram a levar 36.000 ticks, equivalentes a 1 hora real quando a partida está em 10x; partidas restauradas também recebem esse balanceamento.
