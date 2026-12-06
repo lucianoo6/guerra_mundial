@@ -814,6 +814,9 @@ impl MatchManager {
                 stats.build_ticks = current.build_ticks;
             }
         }
+        // A árvore de pesquisa também é balanceamento global. Mantém os IDs já
+        // pesquisados, mas atualiza custos, requisitos, efeitos e duração.
+        record.state.config.techs = current_config.techs.clone();
         drop(current_config);
         let room = MatchRoom::from_record(record);
         if start_ticks {

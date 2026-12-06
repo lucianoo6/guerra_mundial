@@ -176,3 +176,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O servidor não cria mais uma sala padrão ao iniciar sem partidas salvas; o lobby permanece vazio até um jogador criar uma sala.
 - As decisões dos bots agora são distribuídas entre os ticks, evitando que dezenas de inteligências artificiais recalculando rotas simultaneamente travem partidas mundiais em 10x.
 - Todas as construções passaram a levar 36.000 ticks, equivalentes a 1 hora real quando a partida está em 10x; partidas restauradas também recebem esse balanceamento.
+- Partidas restauradas agora recarregam a árvore de pesquisas atual de `data/techs.json`, evitando que salas antigas continuem usando durações obsoletas como 20 segundos.
