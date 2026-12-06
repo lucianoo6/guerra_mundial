@@ -953,6 +953,116 @@
     background: rgba(56, 189, 248, 0.14);
     border: 1px solid rgba(56, 189, 248, 0.35);
   }
+  #toastStack {
+    position: absolute;
+    top: 82px;
+    right: 12px;
+    z-index: 62;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    pointer-events: none;
+    width: min(256px, calc(100vw - 24px));
+  }
+  .gw-toast {
+    pointer-events: auto;
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px 11px;
+    background: rgba(10, 16, 24, 0.94);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-left: 3px solid #38bdf8;
+    border-radius: 4px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(8px);
+    color: #f1f5f9;
+    cursor: pointer;
+    overflow: hidden;
+    animation: gwToastIn 0.22s ease-out;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+  .gw-toast:hover { border-color: rgba(148, 163, 184, 0.55); background: rgba(15, 23, 34, 0.97); }
+  .gw-toast.out { opacity: 0; transform: translateX(14px); }
+  .gw-toast.t-unit { border-left-color: #38bdf8; }
+  .gw-toast.t-bldg { border-left-color: #f59e0b; }
+  .gw-toast.t-research { border-left-color: #a78bfa; }
+  .gw-toast.t-conquest { border-left-color: #22c55e; }
+  .gw-toast-ico {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    font-size: 14px;
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+  }
+  .gw-toast.t-bldg .gw-toast-ico { background: rgba(245, 158, 11, 0.14); color: #fbbf24; }
+  .gw-toast.t-research .gw-toast-ico { background: rgba(167, 139, 250, 0.15); color: #c4b5fd; }
+  .gw-toast.t-conquest .gw-toast-ico { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
+  .gw-toast-body { flex: 1; min-width: 0; }
+  .gw-toast-tag {
+    display: block;
+    font: 700 9.5px/1.1 var(--font-display);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #7dd3fc;
+    margin-bottom: 2px;
+  }
+  .gw-toast.t-bldg .gw-toast-tag { color: #fbbf24; }
+  .gw-toast.t-research .gw-toast-tag { color: #c4b5fd; }
+  .gw-toast.t-conquest .gw-toast-tag { color: #4ade80; }
+  .gw-toast-msg {
+    display: block;
+    font: 500 12px/1.3 var(--font-ui);
+    color: #e2e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gw-toast-close {
+    background: none;
+    border: 0;
+    color: #64748b;
+    font-size: 12px;
+    padding: 2px 4px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .gw-toast-close:hover { color: #e2e8f0; }
+  .gw-toast-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .gw-toast-bar i {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: #38bdf8;
+    transform-origin: left center;
+    animation: gwToastBar 5.2s linear forwards;
+  }
+  .gw-toast.t-bldg .gw-toast-bar i { background: #f59e0b; }
+  .gw-toast.t-research .gw-toast-bar i { background: #a78bfa; }
+  .gw-toast.t-conquest .gw-toast-bar i { background: #22c55e; }
+  @keyframes gwToastIn {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes gwToastBar {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+  }
+
   #attackToast {
     display: none;
     position: absolute;
@@ -1490,11 +1600,26 @@
   .trr-row em { margin-left: auto; color: var(--accent); font: normal 11px var(--font-mono); }
   .trr-bar { display: block; height: 2px; margin-top: 5px; background: #29323d; overflow: hidden; }
   .trr-bar i { display: block; height: 100%; width: 0; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: width .3s ease; }
-  .top-turn { width: 104px; display: grid; grid-template-columns: auto auto; grid-template-rows: 1fr 1fr; align-items: end; justify-content: center; column-gap: 6px; padding: 0 0 5px; color: var(--text); background: transparent; border: 0; border-right: 1px solid var(--border); border-radius: 0; }
-  .top-turn:hover { background: rgba(56,189,248,.05); }
-  .top-turn small { font: 600 9px var(--font-display); color: var(--muted); letter-spacing: .1em; }
-  .top-turn b { grid-row: span 2; font: 22px/28px var(--font-mono); }
-  .top-turn span { font: 9px var(--font-mono); color: #65717e; }
+  .top-turn {
+    min-width: 106px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 1px;
+    padding: 0 12px;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+    flex-shrink: 0;
+  }
+  .top-turn:hover { background: rgba(56,189,248,.06); }
+  .top-turn-top { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .top-turn small { font: 600 9px/1 var(--font-display); color: var(--muted); letter-spacing: .12em; }
+  .top-turn span { font: 600 9.5px/1 var(--font-mono); color: #7dd3fc; white-space: nowrap; }
+  .top-turn b { font: 700 16px/1.15 var(--font-mono); color: #f1f5f9; letter-spacing: .02em; white-space: nowrap; }
   .top-turn.paused span, .top-turn.paused b { color: var(--gold); }
 
   /* ---- Painel de unidade selecionada (inferior-esquerdo) ---- */
@@ -1838,13 +1963,13 @@
   }
 
   /* ---- S6: controle de velocidade ---- */
-  .top-speed { display: flex; align-items: stretch; border-right: 1px solid var(--border); }
-  .top-speed button { min-width: 34px; display: grid; place-items: center; padding: 0 6px; color: #6f7c88; background: transparent; border: 0; border-radius: 0; font: 11px var(--font-mono); }
-  .top-speed button:hover:not(:disabled) { color: var(--text); background: rgba(56,189,248,.05); }
-  .top-speed button.active { color: var(--accent); box-shadow: inset 0 -2px var(--accent); background: rgba(56,189,248,.06); }
-  .top-speed button.active[data-speed="pause"] { color: var(--gold); box-shadow: inset 0 -2px var(--gold); background: rgba(245,158,11,.08); }
-  .top-speed button:disabled { color: #3d4751; cursor: not-allowed; }
-  .top-speed button.active:disabled { color: #4f7f95; box-shadow: inset 0 -2px #31566a; }
+  .top-speed { display: flex; align-items: stretch; border-right: 1px solid var(--border); flex-shrink: 0; }
+  .top-speed button { min-width: 34px; display: grid; place-items: center; padding: 0 7px; color: #94a3b8; background: transparent; border: 0; border-radius: 0; font: 600 11px var(--font-mono); }
+  .top-speed button:hover:not(:disabled) { color: #f8fafc; background: rgba(56,189,248,.08); }
+  .top-speed button.active { color: #38bdf8; box-shadow: inset 0 -2px #38bdf8; background: rgba(56,189,248,.12); }
+  .top-speed button.active[data-speed="pause"] { color: var(--gold); box-shadow: inset 0 -2px var(--gold); background: rgba(245,158,11,.12); }
+  .top-speed button:disabled { color: #5b6774; cursor: not-allowed; }
+  .top-speed button.active:disabled { color: #7dd3fc; box-shadow: inset 0 -2px #38bdf8; background: rgba(56,189,248,.09); }
 
   /* ---- Launchers compactos (Filas / Comms) ---- */
   .war-launch-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -2109,16 +2234,55 @@
     flex-shrink: 0;
   }
   .war-ring {
-    width: 72px;
-    height: 72px;
+    width: 96px;
+    height: 96px;
+    position: relative;
     display: grid;
     place-items: center;
     color: var(--accent);
-    border: 1px solid rgba(56, 189, 248, 0.6);
     border-radius: 50%;
-    font: 22px var(--font-mono);
-    box-shadow: 0 0 22px rgba(56, 189, 248, 0.15);
+    box-shadow: 0 0 26px rgba(56, 189, 248, 0.16);
   }
+  .war-ring.is-done { color: #4ade80; box-shadow: 0 0 26px rgba(34, 197, 94, 0.22); }
+  .war-ring svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .war-ring-arc {
+    transition: stroke-dashoffset 0.35s ease;
+    filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.65));
+  }
+  .war-ring.is-done .war-ring-arc {
+    filter: drop-shadow(0 0 6px rgba(74, 222, 128, 0.65));
+  }
+  .war-ring-center {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.1;
+  }
+  .war-ring-time {
+    font: 700 14px/1.1 var(--font-mono);
+    color: #e0f2fe;
+    letter-spacing: 0.02em;
+  }
+  .war-ring.is-done .war-ring-time {
+    font-size: 22px;
+    color: #4ade80;
+  }
+  .war-ring-pct {
+    margin-top: 3px;
+    font: 600 10px/1 var(--font-mono);
+    color: #7dd3fc;
+    opacity: 0.9;
+  }
+  .war-ring.is-done .war-ring-pct { color: #86efac; }
   .war-tech-copy { padding: 14px; flex: 1; }
   .war-tech-copy h3 { border: 0; padding: 0; margin: 4px 0 8px; font-size: 18px; color: var(--text); }
   .war-tech-copy p { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.45; }
@@ -2234,7 +2398,8 @@
     </span>
   </button>
   <button id="turnBlock" class="top-turn" type="button" data-i18n-title="hudOpenLog" title="Abrir registro de operações">
-    <small>TICK</small><b id="turnTick">0</b><span id="turnSub">1x</span>
+    <div class="top-turn-top"><small>TICK</small><span id="turnSub">1x</span></div>
+    <b id="turnTick">0</b>
   </button>
   <div class="top-speed" id="speedCtl" role="group" data-i18n-title="speedTitle" title="Velocidade da partida">
     <button type="button" data-speed="pause" aria-label="Pausar"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M8 5v14M16 5v14"/></svg></button>
@@ -2249,6 +2414,7 @@
   <div id="mapWrap">
     <div id="victoryBanner"></div>
     <div id="attackToast"></div>
+    <div id="toastStack" aria-live="polite"></div>
     <div id="map"></div>
     <div class="map-grid-overlay"></div>
     <div class="map-vignette"></div>
@@ -3891,6 +4057,7 @@ let unifiedEvents = [];
 let unreadEvents = 0;
 let seenIntelKeys = new Set();
 let prevResearchedSet = null;
+let prevOwnedProvs = null;
 let prevProductionKeys = null;
 let prevConstructionKeys = null;
 let onboardState = { produced: false, moved: false, researched: false };
@@ -4220,19 +4387,67 @@ function updateOnboarding() {
   $('obResearchMark').textContent = onboardState.researched ? '✓' : '○';
 }
 
+function showGameToast({ type = 'unit', title = '', message = '', province = null, openResearch = false }) {
+  const stack = $('toastStack');
+  if (!stack) return;
+  const icons = { unit: '🛡', bldg: '🏗', research: '🔬', conquest: '⚑' };
+  while (stack.children.length >= 4) {
+    stack.firstElementChild?.remove();
+  }
+  const el = document.createElement('div');
+  el.className = `gw-toast t-${type}`;
+  el.innerHTML =
+    `<div class="gw-toast-ico">${icons[type] || '★'}</div>` +
+    `<div class="gw-toast-body"><span class="gw-toast-tag">${escHtml(title)}</span><span class="gw-toast-msg">${escHtml(message)}</span></div>` +
+    `<button type="button" class="gw-toast-close" aria-label="Fechar">✕</button>` +
+    `<div class="gw-toast-bar"><i></i></div>`;
+  let timer = null;
+  const dismiss = () => {
+    if (timer) clearTimeout(timer);
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 220);
+  };
+  el.querySelector('.gw-toast-close').onclick = ev => { ev.stopPropagation(); dismiss(); };
+  el.onclick = () => {
+    if (openResearch) {
+      if (isMobileViewport()) setActiveTab('research', true);
+      else { openModal('modalResearch'); renderWarResearchModal(); }
+    } else if (province != null && mapReady && centroids[province]) {
+      selArmy = null;
+      selProv = province;
+      selCountryIso = provMeta[province]?.isSea ? null : (provMeta[province]?.country || null);
+      map.easeTo({ center: centroids[province], zoom: Math.max(map.getZoom(), 4.2), duration: 450 });
+      render();
+    }
+    dismiss();
+  };
+  stack.appendChild(el);
+  timer = setTimeout(dismiss, 5200);
+  playAlertTone('progress');
+}
+
 function detectProgressEvents() {
   if (!state) return;
-  const myPlayer = state.players?.[me()];
+  const myId = me();
+  const myPlayer = state.players?.[myId];
   const curRes = new Set(myPlayer?.researched_techs || []);
   if (prevResearchedSet !== null) {
     for (const tid of curRes) {
       if (!prevResearchedSet.has(tid)) {
         const td = state.config?.techs?.[tid];
+        const tn = techName(td || { id: tid, name: tid });
+        const msg = t('evResearchDone', { name: tn });
         pushEvent({
           kind: 'progress',
           tick: state.tick,
           category: t('tabResearch'),
-          text: t('evResearchDone', { name: techName(td || { id: tid, name: tid }) }),
+          text: msg,
+        });
+        showGameToast({
+          type: 'research',
+          title: currentLang === 'en' ? 'Research Complete' : 'Pesquisa Concluída',
+          message: tn,
+          openResearch: true,
         });
       }
     }
@@ -4244,12 +4459,21 @@ function detectProgressEvents() {
   if (prevProductionKeys !== null) {
     for (const [k, prev] of prevProductionKeys) {
       if (!curProd.has(k) && prev.ticks_left <= 2) {
+        const unitTxt = productionModelLabel(prev);
+        const provTxt = state.provinces[prev.province]?.name || prev.province;
+        const msg = t('evUnitReady', { unit: unitTxt, prov: provTxt });
         pushEvent({
           kind: 'progress',
           tick: state.tick,
           category: t('qUnit'),
           province: prev.province,
-          text: t('evUnitReady', { unit: productionModelLabel(prev), prov: state.provinces[prev.province]?.name || prev.province }),
+          text: msg,
+        });
+        showGameToast({
+          type: 'unit',
+          title: currentLang === 'en' ? 'Unit Ready' : 'Unidade Pronta',
+          message: `${unitTxt} · ${provTxt}`,
+          province: prev.province,
         });
       }
     }
@@ -4261,17 +4485,53 @@ function detectProgressEvents() {
   if (prevConstructionKeys !== null) {
     for (const [k, prev] of prevConstructionKeys) {
       if (!curConst.has(k) && prev.ticks_left <= 2) {
+        const bldgTxt = bldgLabel(prev.kind);
+        const provTxt = state.provinces[prev.province]?.name || prev.province;
+        const msg = t('evBldgDone', { bldg: bldgTxt, prov: provTxt });
         pushEvent({
           kind: 'progress',
           tick: state.tick,
           category: t('qBuilding'),
           province: prev.province,
-          text: t('evBldgDone', { bldg: bldgLabel(prev.kind), prov: state.provinces[prev.province]?.name || prev.province }),
+          text: msg,
+        });
+        showGameToast({
+          type: 'bldg',
+          title: currentLang === 'en' ? 'Construction Complete' : 'Construção Concluída',
+          message: `${bldgTxt} · ${provTxt}`,
+          province: prev.province,
         });
       }
     }
   }
   prevConstructionKeys = curConst;
+
+  const curOwned = new Set();
+  for (const p of Object.values(state.provinces || {})) {
+    if (!p.is_sea && p.owner === myId) curOwned.add(p.id);
+  }
+  if (prevOwnedProvs !== null) {
+    for (const pid of curOwned) {
+      if (!prevOwnedProvs.has(pid)) {
+        const provTxt = state.provinces[pid]?.name || `#${pid}`;
+        const msg = currentLang === 'en' ? `Territory conquered: ${provTxt}` : `Território conquistado: ${provTxt}`;
+        pushEvent({
+          kind: 'progress',
+          tick: state.tick,
+          category: currentLang === 'en' ? 'Conquest' : 'Conquista',
+          province: pid,
+          text: msg,
+        });
+        showGameToast({
+          type: 'conquest',
+          title: currentLang === 'en' ? 'Province Conquered' : 'Província Conquistada',
+          message: provTxt,
+          province: pid,
+        });
+      }
+    }
+  }
+  prevOwnedProvs = curOwned;
 }
 
 function applyStaticI18n() {
@@ -5176,6 +5436,7 @@ async function joinSelectedMatch() {
     lastAttackAlertTick = 0;
     seenIntelKeys.clear();
     prevResearchedSet = null;
+    prevOwnedProvs = null;
     prevProductionKeys = null;
     prevConstructionKeys = null;
     connectWs();
@@ -5374,7 +5635,7 @@ function renderProductionButtons() {
     const btn = document.createElement('button');
     btn.className = 'prod-btn';
     btn.disabled = Boolean(!isOwnProv || missingTech || missingBldg);
-    btn.title = reqNote || `${uLbl} (${st.build_ticks}t)`;
+    btn.title = reqNote || `${uLbl} (${formatEta(st.build_ticks)})`;
     btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${escHtml(uLbl)}</span><span class="cost">${escHtml(costTxt)}</span>${reqNote ? `<span class="b-req">${escHtml(reqNote)}</span>` : ''}</span>`;
     btn.onclick = () => {
       if (selProv == null) { logMsg(t('evSelectOwnProv'), true); return; }
@@ -5548,10 +5809,18 @@ function renderVpBoard() {
   });
 }
 
+function canAffordCost(res, cost) {
+  if (!res || !cost) return true;
+  return (res.money || 0) >= (cost.money || 0) &&
+    (res.metal || 0) >= (cost.metal || 0) &&
+    (res.oil || 0) >= (cost.oil || 0);
+}
+
 function renderResearch() {
   const mePl = state?.players?.[me()];
   const researched = new Set(mePl?.researched_techs || []);
   const active = mePl?.active_research || null;
+  const res = mePl?.resources || null;
   const pill = $('topResearchPill');
   if (pill) {
     if (active) {
@@ -5559,11 +5828,12 @@ function renderResearch() {
       const tn = techName(td || { id: active.tech_id, name: active.tech_id });
       const total = Math.max(1, active.ticks_total || td?.research_ticks || active.ticks_left || 1);
       const pct = Math.max(0, Math.min(100, Math.round(((total - active.ticks_left) / total) * 100)));
+      const etaTxt = formatEta(active.ticks_left);
       $('topResName').textContent = tn;
-      $('topResPct').textContent = `${pct}% · ${active.ticks_left}t`;
+      $('topResPct').textContent = `${pct}% · ${etaTxt}`;
       $('topResBar').style.width = `${pct}%`;
       pill.classList.add('active-mode');
-      pill.title = `${t('researching')}: ${tn} (${active.ticks_left}t)`;
+      pill.title = `${t('researching')}: ${tn} (${etaTxt})`;
     } else {
       $('topResName').textContent = t('hudNoResearch');
       $('topResPct').textContent = t('hudTechsDone', { n: researched.size });
@@ -5572,10 +5842,6 @@ function renderResearch() {
       pill.title = t('hdrResearch');
     }
   }
-
-  const sig = JSON.stringify([currentLang, Array.from(researched).sort(), active, matchTickMs]);
-  if (sig === lastTechSig) return;
-  lastTechSig = sig;
 
   const statusEl = $('researchStatus');
   if (active) {
@@ -5586,19 +5852,35 @@ function renderResearch() {
     statusEl.textContent = t('researchSummary', { done: researched.size, total: Object.keys(state?.config?.techs || {}).length });
   }
 
+  const techs = Object.values(state?.config?.techs || {}).sort((a, b) => (a.prerequisites.length - b.prerequisites.length) || a.id.localeCompare(b.id));
+  const affordMask = techs.map(tech => canAffordCost(res, tech.cost) ? '1' : '0').join('');
+  const sig = JSON.stringify([currentLang, Array.from(researched).sort(), active?.tech_id || null, matchTickMs, affordMask]);
+  if (sig === lastTechSig) {
+    // Atualiza apenas barra de progresso e ETA in-place sem recriar os botões (evita perder cliques em 10x)
+    if (active) {
+      const pct = Math.max(0, Math.min(100, Math.round(((active.ticks_total - active.ticks_left) / Math.max(1, active.ticks_total)) * 100)));
+      const etaEl = $('techList')?.querySelector('[data-active-tech-eta]');
+      if (etaEl) etaEl.textContent = formatEta(active.ticks_left);
+      const fillEl = $('techList')?.querySelector('[data-active-tech-fill]');
+      if (fillEl) fillEl.style.width = `${pct}%`;
+    }
+    return;
+  }
+  lastTechSig = sig;
+
   const listEl = $('techList');
   listEl.replaceChildren();
-  const techs = Object.values(state?.config?.techs || {}).sort((a, b) => (a.prerequisites.length - b.prerequisites.length) || a.id.localeCompare(b.id));
   techs.forEach(tech => {
     const isDone = researched.has(tech.id);
     const isActive = active && active.tech_id === tech.id;
     const missingPre = (tech.prerequisites || []).filter(p => !researched.has(p));
+    const affordable = canAffordCost(res, tech.cost);
     const card = document.createElement('div');
     card.className = 'tech-card' + (isDone ? ' done' : isActive ? ' active' : '');
 
     let badge = '';
     if (isDone) badge = `<span class="pill ally">${t('done')}</span>`;
-    else if (isActive) badge = `<span class="pill speed">${active.ticks_left}t</span>`;
+    else if (isActive) badge = `<span class="pill speed" data-active-tech-eta>${escHtml(formatEta(active.ticks_left))}</span>`;
     else if (missingPre.length) badge = `<span class="pill prop">${t('locked')}</span>`;
 
     const preTxt = (tech.prerequisites || []).length
@@ -5614,13 +5896,17 @@ function renderResearch() {
       const pct = Math.max(0, Math.min(100, Math.round(((active.ticks_total - active.ticks_left) / Math.max(1, active.ticks_total)) * 100)));
       const bar = document.createElement('div');
       bar.className = 'tech-prog';
-      bar.innerHTML = `<div class="tech-prog-fill" style="width:${pct}%"></div>`;
+      bar.innerHTML = `<div class="tech-prog-fill" data-active-tech-fill style="width:${pct}%"></div>`;
       card.appendChild(bar);
     } else if (!isDone) {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'primary sm';
-      b.textContent = t('btnResearch');
-      b.disabled = Boolean(active || missingPre.length);
+      if (missingPre.length) b.textContent = t('techLocked');
+      else if (active) b.textContent = currentLang === 'en' ? 'Another research active' : 'Outra pesquisa ativa';
+      else if (!affordable) b.textContent = currentLang === 'en' ? 'Insufficient resources' : 'Recursos insuficientes';
+      else b.textContent = t('btnResearch');
+      b.disabled = Boolean(active || missingPre.length || !affordable);
       b.onclick = () => send({ type: 'StartResearch', tech_id: tech.id });
       card.appendChild(b);
     }
@@ -7547,11 +7833,22 @@ function renderRoster() {
       a.stance,
       a.paused,
       a.attack_target,
-      a.movement ? [a.movement.ticks_left, a.movement.path[a.movement.path.length - 1], a.movement.retreating] : null,
+      a.movement ? [a.movement.path[a.movement.path.length - 1], a.movement.retreating] : null,
       (a.units || []).map(uid => [uid, state.units[uid]?.hp]),
     ]),
   ]);
   if (sig === lastRosterSig) {
+    // Atualiza apenas o texto de status/ETA in-place sem destruir os checkboxes em 10x
+    armiesToShow.forEach(army => {
+      const el = box.querySelector(`[data-roster-status="${army.id}"]`);
+      if (!el) return;
+      const moving = Boolean(army.movement && army.movement.path && army.movement.path.length);
+      if (moving) {
+        const destName = state.provinces[army.movement.path[army.movement.path.length - 1]]?.name || '?';
+        const verb = army.paused ? `${t('paused')} → ` : army.movement.retreating ? `${t('retreating')} → ` : army.attack_target != null ? `${t('assault')} → ` : '→ ';
+        el.textContent = `${verb}${destName} (${formatEta(estimateArmyEtaTicks(army))})`;
+      }
+    });
     updateArmyActionButtons();
     return;
   }
@@ -7587,7 +7884,7 @@ function renderRoster() {
       statusTxt = `${t('fortified')} · ${units.length} ${t('unitsShort')}`;
     }
     const fl = flagHtmlForPlayer(army.owner, 'sm') || `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${fac.color}"></span>`;
-    hdr.innerHTML = `<span class="row">${fl}<span>${escHtml(t('armyWord'))} #${army.id}</span></span><span class="mono muted">${escHtml(statusTxt)}</span>`;
+    hdr.innerHTML = `<span class="row">${fl}<span>${escHtml(t('armyWord'))} #${army.id}</span></span><span class="mono muted" data-roster-status="${army.id}">${escHtml(statusTxt)}</span>`;
     hdr.onclick = () => {
       if (isOwn) {
         selArmy = army.id;
@@ -7659,7 +7956,8 @@ function render() {
   $('speedBadge').textContent = `${spd}x`;
   $('speedBadge').title = `${spd}x (${matchTickMs} ms/tick)`;
   $('turnTick').textContent = String(state.tick);
-  $('turnSub').textContent = matchPaused ? t('speedPausedSub', { s: spd }) : t('tdSpeed', { s: spd, ms: matchTickMs });
+  $('turnSub').textContent = matchPaused ? t('paused').toUpperCase() : `${spd}x`;
+  $('turnBlock').title = `${t('hudOpenLog')} · ${t('tdSpeed', { s: spd, ms: matchTickMs })}`;
   $('turnBlock').classList.toggle('paused', matchPaused);
   syncSpeedCtl();
 
@@ -8739,6 +9037,20 @@ function renderOob() {
     || (oobFilter === 'moving' && isMoving(r))
     || (oobFilter === 'idle' && !isMoving(r))
     || (oobFilter === 'nosupply' && r.a.supplied === false));
+  const structSig = JSON.stringify([
+    currentLang,
+    oobFilter,
+    selArmy,
+    shown.map(({ a, s, st }) => [a.id, a.location, a.supplied, s.cls, s.txt, st.hp, st.hpMax, st.atk, st.def, st.units.length]),
+  ]);
+  if (structSig === oobSig) {
+    // Atualiza apenas o ETA in-place sem destruir os botões da Ordem de Batalha
+    shown.forEach(({ a, s }) => {
+      const subEl = $('oobRows')?.querySelector(`[data-oob-sub="${a.id}"]`);
+      if (subEl) subEl.textContent = s.sub || '';
+    });
+    return;
+  }
   const html = shown.length ? shown.map(({ a, s, st }) => {
     const pct = Math.round((st.hp / Math.max(1, st.hpMax)) * 100);
     const barCls = pct < 35 ? 'red' : pct < 70 ? 'amber' : '';
@@ -8750,15 +9062,13 @@ function renderOob() {
       <b>#${a.id}</b>
       <span class="oob-comp">${comp}</span>
       <span class="oob-loc">${escHtml(loc?.name || `#${a.location}`)}<small>${escHtml(terrainLabel(loc?.terrain || 'Plains'))}</small></span>
-      <span class="oob-status ${s.cls}">${escHtml(s.txt)}${s.sub ? `<small>${escHtml(s.sub)}</small>` : ''}</span>
+      <span class="oob-status ${s.cls}">${escHtml(s.txt)}<small data-oob-sub="${a.id}">${escHtml(s.sub || '')}</small></span>
       <span class="oob-hp"><i><u class="${barCls}" style="width:${pct}%"></u></i><b>${pct}%</b></span>
       <span class="oob-atk">${st.atk} / ${st.def}</span>
     </button>`;
   }).join('') : `<div class="lobby-empty">${escHtml(t('oobEmpty'))}</div>`;
-  if (html !== oobSig) {
-    $('oobRows').innerHTML = html;
-    oobSig = html;
-  }
+  $('oobRows').innerHTML = html;
+  oobSig = structSig;
 }
 function openOob() {
   if (!state) return;
@@ -8845,20 +9155,36 @@ function renderQueue() {
   $('qCntBldg').textContent = String(cnt('bldg'));
   $('qCntMissile').textContent = String(cnt('missile'));
   const shown = items.filter(q => queueFilter === 'all' || q.type === queueFilter);
-  const html = shown.length ? shown.map(q => {
-    const pct = q.total > 0 ? Math.round(((q.total - q.left) / q.total) * 100) : 0;
+  const structSig = JSON.stringify([
+    currentLang,
+    queueFilter,
+    shown.map(q => [q.type, q.hostile, q.item, q.province, q.where]),
+  ]);
+  if (structSig === queueSig) {
+    // Atualiza barra e ETA in-place sem destruir os botões da fila
+    shown.forEach((q, idx) => {
+      const pct = q.total > 0 ? Math.max(0, Math.min(100, Math.round(((q.total - q.left) / q.total) * 100))) : 0;
+      const bar = $('queueRows')?.querySelector(`[data-q-bar="${idx}"]`);
+      if (bar) bar.style.width = `${pct}%`;
+      const pctEl = $('queueRows')?.querySelector(`[data-q-pct="${idx}"]`);
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      const etaEl = $('queueRows')?.querySelector(`[data-q-eta="${idx}"]`);
+      if (etaEl) etaEl.textContent = formatEta(q.left);
+    });
+    return;
+  }
+  const html = shown.length ? shown.map((q, idx) => {
+    const pct = q.total > 0 ? Math.max(0, Math.min(100, Math.round(((q.total - q.left) / q.total) * 100))) : 0;
     return `<button type="button" class="q-row ${q.type}${q.hostile ? ' hostile' : ''}" data-q-prov="${q.province}">
       <span class="q-type">${escHtml(q.label)}</span>
       <span class="q-item">${escHtml(q.item)}</span>
       <span class="oob-loc">${escHtml(q.where)}</span>
-      <span class="q-prog"><i><u style="width:${Math.max(0, Math.min(100, pct))}%"></u></i><b>${pct}%</b></span>
-      <span class="q-eta">${escHtml(formatEta(q.left))}</span>
+      <span class="q-prog"><i><u data-q-bar="${idx}" style="width:${pct}%"></u></i><b data-q-pct="${idx}">${pct}%</b></span>
+      <span class="q-eta" data-q-eta="${idx}">${escHtml(formatEta(q.left))}</span>
     </button>`;
   }).join('') : `<div class="lobby-empty">${escHtml(t('qEmpty'))}</div>`;
-  if (html !== queueSig) {
-    $('queueRows').innerHTML = html;
-    queueSig = html;
-  }
+  $('queueRows').innerHTML = html;
+  queueSig = structSig;
 }
 function openQueue() {
   if (!state) return;
@@ -9364,16 +9690,18 @@ function renderWarAlerts() {
   }
 }
 
+let lastWarResSig = '';
 function renderWarResearchModal() {
   if (!state) return;
   const mePl = state.players?.[me()];
   const researched = new Set(mePl?.researched_techs || []);
   const active = mePl?.active_research || null;
+  const res = mePl?.resources || null;
   const allTechs = state.config?.techs || {};
   const totalCount = Object.keys(allTechs).length;
 
   $('warResDoneStat').textContent = `${researched.size}/${totalCount}`;
-  $('warResActiveStat').textContent = active ? `${active.ticks_left}t` : '---';
+  $('warResActiveStat').textContent = active ? formatEta(active.ticks_left) : '---';
   if (active) {
     const td = allTechs[active.tech_id];
     $('warResStatusLine').textContent = t('researchInProgress', { name: techName(td || { id: active.tech_id, name: active.tech_id }), t: active.ticks_left, eta: formatEta(active.ticks_left) });
@@ -9381,6 +9709,37 @@ function renderWarResearchModal() {
     $('warResStatusLine').textContent = t('researchSummary', { done: researched.size, total: totalCount });
   }
   $('warResFooterRight').textContent = `T:${state.tick}`;
+
+  if (!allTechs[selectedWarTechId]) {
+    selectedWarTechId = Object.keys(allTechs)[0] || '';
+  }
+
+  const affordMask = Object.keys(allTechs).sort().map(id => canAffordCost(res, allTechs[id]?.cost) ? '1' : '0').join('');
+  const warSig = JSON.stringify([currentLang, Array.from(researched).sort(), active?.tech_id || null, selectedWarTechId, matchTickMs, affordMask]);
+  if (warSig === lastWarResSig) {
+    // Atualiza progresso e ETA in-place sem destruir os botões a cada tick (corrige falha de clique em 5x/10x)
+    if (active) {
+      const etaTxt = formatEta(active.ticks_left);
+      const pct = Math.max(0, Math.min(100, Math.round(((active.ticks_total - active.ticks_left) / Math.max(1, active.ticks_total)) * 100)));
+      const progBar = $('warTechTree')?.querySelector('.war-tech-node.active .war-node-prog i');
+      if (progBar) progBar.style.width = `${Math.max(4, pct)}%`;
+      if (selectedWarTechId === active.tech_id) {
+        const arc = $('warResArc');
+        if (arc) {
+          const circ = 2 * Math.PI * 38;
+          arc.setAttribute('stroke-dashoffset', (circ * (1 - pct / 100)).toFixed(2));
+        }
+        const timeEl = $('warResTime');
+        if (timeEl) timeEl.textContent = etaTxt;
+        const pctEl = $('warResPct');
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        const btn = $('warResCmdBtn');
+        if (btn) btn.textContent = `${t('researching')} (${etaTxt})`;
+      }
+    }
+    return;
+  }
+  lastWarResSig = warSig;
 
   const branches = [
     { code: 'LW', name: currentLang === 'en' ? 'Land Warfare' : 'Guerra Terrestre', ids: ['field_logistics', 'mechanized_doctrine', 'composite_armor'] },
@@ -9390,10 +9749,6 @@ function renderWarResearchModal() {
   const knownIds = new Set(branches.flatMap(b => b.ids));
   const extraIds = Object.keys(allTechs).filter(id => !knownIds.has(id));
   if (extraIds.length) branches.push({ code: 'EX', name: 'Special', ids: extraIds });
-
-  if (!allTechs[selectedWarTechId]) {
-    selectedWarTechId = Object.keys(allTechs)[0] || '';
-  }
 
   const tree = $('warTechTree');
   tree.replaceChildren();
@@ -9440,13 +9795,33 @@ function renderWarResearchModal() {
   const isDone = researched.has(tech.id);
   const isActive = Boolean(active && active.tech_id === tech.id);
   const missingPre = (tech.prerequisites || []).filter(p => !researched.has(p));
+  const affordable = canAffordCost(res, tech.cost);
   const preTxt = (tech.prerequisites || []).length
     ? tech.prerequisites.map(p => techName(allTechs[p] || { id: p, name: p })).join(', ')
     : t('noPrereq');
 
+  const ringPct = isDone ? 100 : isActive
+    ? Math.max(0, Math.min(100, Math.round(((active.ticks_total - active.ticks_left) / Math.max(1, active.ticks_total)) * 100)))
+    : 0;
+  const ringCirc = 2 * Math.PI * 38;
+  const ringOffset = ringCirc * (1 - ringPct / 100);
+  const ringMain = isDone ? '✓' : isActive ? formatEta(active.ticks_left) : 'R&D';
+  const ringSub = isDone ? '100%' : isActive ? `${ringPct}%` : formatEta(tech.research_ticks);
+  const gradStart = isDone ? '#22c55e' : '#0284c7';
+  const gradEnd = isDone ? '#6ee7b7' : '#7dd3fc';
+
   const schem = document.createElement('div');
   schem.className = 'war-schematic';
-  schem.innerHTML = `<div class="war-ring">${isDone ? '✓' : isActive ? `${active.ticks_left}t` : 'R&D'}</div>`;
+  schem.innerHTML =
+    `<div class="war-ring${isDone ? ' is-done' : ''}" id="warResRing">` +
+      `<svg viewBox="0 0 96 96" aria-hidden="true">` +
+        `<defs><linearGradient id="warResGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${gradStart}"/><stop offset="100%" stop-color="${gradEnd}"/></linearGradient></defs>` +
+        `<circle cx="48" cy="48" r="45" fill="none" stroke="rgba(56,189,248,0.22)" stroke-width="1" stroke-dasharray="2 5"/>` +
+        `<circle cx="48" cy="48" r="38" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="5"/>` +
+        `<circle id="warResArc" class="war-ring-arc" cx="48" cy="48" r="38" fill="none" stroke="url(#warResGrad)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${ringCirc.toFixed(2)}" stroke-dashoffset="${ringOffset.toFixed(2)}" transform="rotate(-90 48 48)"/>` +
+      `</svg>` +
+      `<div class="war-ring-center"><span class="war-ring-time" id="warResTime">${escHtml(ringMain)}</span><span class="war-ring-pct" id="warResPct">${escHtml(ringSub)}</span></div>` +
+    `</div>`;
   const copy = document.createElement('div');
   copy.className = 'war-tech-copy';
   copy.innerHTML = `<small class="mono muted">${escHtml(tech.id.toUpperCase())}</small>` +
@@ -9459,20 +9834,26 @@ function renderWarResearchModal() {
   const actWrap = document.createElement('div');
   actWrap.style.padding = '12px';
   const cmdBtn = document.createElement('button');
+  cmdBtn.id = 'warResCmdBtn';
   cmdBtn.type = 'button';
   cmdBtn.className = 'primary';
   cmdBtn.style.width = '100%';
   cmdBtn.style.padding = '10px';
-  cmdBtn.disabled = Boolean(isDone || isActive || active || missingPre.length);
-  cmdBtn.textContent = isDone ? t('techCompleted') : isActive ? `${t('researching')} (${active.ticks_left}t)` : missingPre.length ? t('techLocked') : t('beginResearch');
+  cmdBtn.disabled = Boolean(isDone || isActive || active || missingPre.length || !affordable);
+  if (isDone) cmdBtn.textContent = t('techCompleted');
+  else if (isActive) cmdBtn.textContent = `${t('researching')} (${formatEta(active.ticks_left)})`;
+  else if (missingPre.length) cmdBtn.textContent = t('techLocked');
+  else if (active) cmdBtn.textContent = currentLang === 'en' ? 'Another research active' : 'Outra pesquisa ativa';
+  else if (!affordable) cmdBtn.textContent = currentLang === 'en' ? 'Insufficient resources' : 'Recursos insuficientes';
+  else cmdBtn.textContent = t('beginResearch');
   cmdBtn.onclick = () => {
     send({ type: 'StartResearch', tech_id: tech.id });
-    renderWarResearchModal();
   };
   actWrap.appendChild(cmdBtn);
   detail.append(schem, copy, actWrap);
 }
 
+let lastWarDipSig = '';
 function renderWarDiplomacyModal() {
   if (!state) return;
   const myId = me();
@@ -9494,6 +9875,19 @@ function renderWarDiplomacyModal() {
   if (selectedWarNationId == null || !others.some(p => p.id === selectedWarNationId)) {
     selectedWarNationId = others[0]?.id ?? null;
   }
+
+  const dipSig = JSON.stringify([
+    currentLang,
+    query,
+    warDipActiveTab,
+    selectedWarNationId,
+    state.alliances || [],
+    state.alliance_proposals || [],
+    others.map(p => [p.id, p.victory_points || 0]),
+    (state.intel_reports || []).length,
+  ]);
+  if (dipSig === lastWarDipSig) return;
+  lastWarDipSig = dipSig;
 
   const listEl = $('warDipList');
   listEl.replaceChildren();
