@@ -197,3 +197,8 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - A prévia azul de movimento e a prévia vermelha de ataque agora usam o mesmo tracejado interativo.
 - É possível clicar em qualquer ponto intermediário do tracejado para parar exatamente ali; clicar no fim da linha vermelha mantém a ordem de ataque à província.
 - Ao apontar para a província de origem durante um deslocamento, o trecho de retorno também aparece e aceita uma parada em qualquer ponto.
+
+# Prévia persistente do trajeto
+
+- Nos modos **Mover** e **Atacar**, o tracejado agora é atualizado continuamente enquanto o cursor percorre o mapa, antes de qualquer clique.
+- A prévia não desaparece ao cruzar as camadas de província, rota ou mar e recebeu maior contraste para permanecer legível sobre o terreno.
