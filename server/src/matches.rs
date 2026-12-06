@@ -351,10 +351,16 @@ impl MatchRoom {
                 perm.union(&temp).copied().collect()
             };
             let mut accepted_bot_cmds: Vec<RecordedCommand> = Vec::new();
-            for pid in active_bots {
-                if !(g.tick + pid as u64).is_multiple_of(5) {
-                    continue;
-                }
+            // No mundo com 50 nações, recalcular vários bots no mesmo tick degrada
+            // progressivamente conforme crescem os exércitos. Distribui uma IA a
+            // cada cinco ticks, mantendo o relógio da partida fluido mesmo em 10x.
+            let bot_cycle = active_bots.len().max(1) as u64 * 5;
+            let cycle_slot = g.tick % bot_cycle;
+            let active_bot = cycle_slot
+                .is_multiple_of(5)
+                .then(|| active_bots.get((cycle_slot / 5) as usize))
+                .flatten();
+            if let Some(&pid) = active_bot {
                 let cmds = decide_bot_commands(&g, pid);
                 for cmd in cmds {
                     if apply(&mut g, pid, cmd.clone()).is_ok() {

@@ -174,3 +174,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O comando **Pausar** mantém as aeronaves orbitando temporariamente; a espera aérea dura no máximo 30 minutos de jogo e depois inicia o retorno.
 - O reconhecimento aéreo agora funciona como patrulha: a aeronave circula o alvo em um raio equivalente à visão de um tanque antes de voltar à base.
 - O servidor não cria mais uma sala padrão ao iniciar sem partidas salvas; o lobby permanece vazio até um jogador criar uma sala.
+- As decisões dos bots agora são distribuídas entre os ticks, evitando que dezenas de inteligências artificiais recalculando rotas simultaneamente travem partidas mundiais em 10x.
