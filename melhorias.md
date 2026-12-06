@@ -209,3 +209,8 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O tracejado volta a ser criado diretamente ao passar o mouse sobre uma província, preservando o comportamento visual do `main`: azul para movimento e vermelho para ataque.
 - As camadas de parada intermediária não bloqueiam mais a prévia colorida da província; a linha continua aceitando cliques em qualquer ponto.
 - Corrigido o erro de escopo `reverseCurrent is not defined`, que interrompia a criação da camada visual antes de o tracejado aparecer.
+
+# Agrupamento por domínio e ordens coletivas
+
+- Unidades no mesmo ponto continuam representadas por um marcador com a quantidade total, mas só são agrupadas quando pertencem ao mesmo domínio: terrestre com terrestre, aéreo com aéreo e naval com naval.
+- Ao selecionar esse marcador, as ordens de mover, atacar, patrulhar, bombardear, recuar ou parar em um ponto do tracejado são enviadas para todas as unidades do grupo.

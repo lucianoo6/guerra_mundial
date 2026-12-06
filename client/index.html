@@ -3833,6 +3833,7 @@ let matchToken = sessionStorage.getItem('gw_token') || '';
 let accountToken = localStorage.getItem('gw_acc_token') || '';
 let accountProfile = null;
 let selArmy = null, selProv = null, selCountryIso = null;
+let selArmyGroup = [];
 let orderMode = 'idle'; // 'idle' | 'move' | 'retreat' | 'attack' | 'route' | 'air_recon' | 'missile'
 let missileFromProv = null;
 let routeWaypoints = [];
@@ -4839,7 +4840,8 @@ async function init() {
       if (feature?.properties?.reversePreview) {
         const rawProgress = Math.max(0, Math.min(1, Number(feature.properties.rawCurrentProgress) || 0));
         const clickedOriginalProgress = rawProgress * (1 - target.progress);
-        send({ type: 'ReverseArmyToPoint', army: armyId, progress_per_mille: Math.round(clickedOriginalProgress * 1000) });
+        const armyIds = selectedArmyIds().includes(armyId) ? selectedArmyIds() : [armyId];
+        armyIds.forEach(id => send({ type: 'ReverseArmyToPoint', army: id, progress_per_mille: Math.round(clickedOriginalProgress * 1000) }));
         orderMode = 'idle';
         clearOrderPreview();
         clearRouteStopPreview();
@@ -4850,13 +4852,15 @@ async function init() {
         && target.legIndex >= feature.geometry.coordinates.length - 2
         && target.progress >= 0.985;
       if (isFinalAttack) {
-        send({ type: 'AttackProvince', army: armyId, target: targetProvince });
+        const armyIds = selectedArmyIds().includes(armyId) ? selectedArmyIds() : [armyId];
+        armyIds.forEach(id => send({ type: 'AttackProvince', army: id, target: targetProvince }));
       } else {
       const currentProgress = Math.max(0, Math.min(1, Number(feature?.properties?.currentProgress) || 0));
       const absoluteProgress = target.legIndex === 0
         ? currentProgress + target.progress * (1 - currentProgress)
         : target.progress;
-      send({ type: 'MoveArmyToRoutePoint', army: armyId, to: targetProvince, leg_index: target.legIndex, progress_per_mille: Math.round(absoluteProgress * 1000) });
+      const armyIds = selectedArmyIds().includes(armyId) ? selectedArmyIds() : [armyId];
+      armyIds.forEach(id => send({ type: 'MoveArmyToRoutePoint', army: id, to: targetProvince, leg_index: target.legIndex, progress_per_mille: Math.round(absoluteProgress * 1000) }));
       }
       orderMode = 'idle';
       clearOrderPreview();
@@ -6042,6 +6046,23 @@ function clearOrderPreview() {
 function armyHasKind(army, kind) {
   return (army.units || []).some(uid => state?.units?.[uid]?.kind === kind);
 }
+function armyDomain(army) {
+  const units = (army?.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
+  if (units.length && units.every(u => u.kind === 'Aircraft')) return 'air';
+  if (units.length && units.every(u => u.kind === 'Navy')) return 'naval';
+  return 'land';
+}
+function selectedArmyIds() {
+  const primary = state?.armies?.[selArmy];
+  if (!primary) return [];
+  const domain = armyDomain(primary);
+  const ids = (selArmyGroup.length ? selArmyGroup : [selArmy])
+    .filter(id => {
+      const army = state?.armies?.[id];
+      return army && army.owner === primary.owner && armyDomain(army) === domain;
+    });
+  return ids.includes(selArmy) ? ids : [selArmy];
+}
 function armyIsPureNavy(army) {
   const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
   return us.length > 0 && us.every(u => u.kind === 'Navy');
@@ -7036,13 +7057,14 @@ function renderArmies() {
     let slotKey, groupKey;
     if (!moving) {
       slotKey = `S:${a.location}`;
-      groupKey = `${slotKey}|O:${a.owner}`;
+      groupKey = `${slotKey}|O:${a.owner}|D:${armyDomain(a)}`;
     } else {
       const to = a.movement.path[0];
       const frac = 1 - (a.movement.ticks_left || 0) / Math.max(1, a.movement.ticks_total || 1);
-      const bucket = Math.round(frac * 6);
+      // Só forma comboio quando os exércitos estão praticamente no mesmo ponto (precisão de 0,1%).
+      const bucket = Math.round(frac * 1000);
       slotKey = `M:${a.location}->${to}:${bucket}`;
-      groupKey = `${slotKey}|O:${a.owner}`;
+      groupKey = `${slotKey}|O:${a.owner}|D:${armyDomain(a)}`;
     }
     let g = groupBuckets.get(groupKey);
     if (!g) {
@@ -7181,7 +7203,8 @@ function renderArmies() {
       const aid = army.id;
       wrap.addEventListener('click', ev => {
         ev.stopPropagation();
-        onArmyClick(aid);
+        const ids = (wrap.dataset.groupArmyIds || String(aid)).split(',').map(Number).filter(Number.isFinite);
+        onArmyClick(aid, ids);
       });
       m = {
         wrap, badge, symSpan, countEl, stateEl, flagEl, hpFill, etaEl, lastKind: null, lastOwner: null,
@@ -7211,6 +7234,7 @@ function renderArmies() {
     m.badge.style.borderColor = isSel ? '#f59e0b' : fac.light;
 
     const isAir = primary.kind === 'Aircraft';
+    m.wrap.dataset.groupArmyIds = groupArmies.map(a => a.id).join(',');
     const isAirborne = isAir && (moving || Boolean(army.air_mission));
     const sprite = spriteZoom ? resolveArmySprite(army, primary.kind, fac, m, scale, spritePx) : null;
     m.wrap.classList.toggle('sprite-mode', Boolean(sprite));
@@ -7310,7 +7334,7 @@ function renderArmies() {
   if (anyMoving) ensureMoveAnimation();
 }
 
-function onArmyClick(armyId) {
+function onArmyClick(armyId, groupIds = [armyId]) {
   const army = state?.armies?.[armyId];
   if (!army) return;
   if (orderMode === 'missile' && missileFromProv != null) {
@@ -7320,6 +7344,7 @@ function onArmyClick(armyId) {
   if (army.owner !== me()) {
     if (selArmy != null && orderMode !== 'idle') { onProvince(army.location); return; }
     selArmy = army.id;
+    selArmyGroup = [army.id];
     selProv = null;
     selCountryIso = null;
     orderMode = 'idle';
@@ -7330,6 +7355,10 @@ function onArmyClick(armyId) {
     return;
   }
   selArmy = army.id;
+  selArmyGroup = groupIds.filter(id => {
+    const grouped = state?.armies?.[id];
+    return grouped && grouped.owner === army.owner && armyDomain(grouped) === armyDomain(army);
+  });
   selProv = null;
   selCountryIso = null;
   orderMode = 'idle';
@@ -7804,12 +7833,9 @@ function onProvince(id) {
       return;
     }
     if (orderMode === 'air_recon') {
-      send({
-        type: 'LaunchAirMission',
-        army: selArmy,
-        target: id,
-        mission: 'Patrol',
-      });
+      selectedArmyIds().forEach(armyId => send({
+        type: 'LaunchAirMission', army: armyId, target: id, mission: 'Patrol',
+      }));
       orderMode = 'idle';
       clearOrderPreview();
       render();
@@ -7817,22 +7843,21 @@ function onProvince(id) {
     }
     if (id !== cur.location) {
       if (orderMode === 'retreat') {
-        send({ type: 'RetreatArmy', army: selArmy, to: id });
+        selectedArmyIds().forEach(armyId => send({ type: 'RetreatArmy', army: armyId, to: id }));
       } else if (orderMode === 'attack') {
-        const units = (cur.units || []).map(uid => state.units?.[uid]).filter(Boolean);
-        const allAircraft = units.length > 0 && units.every(u => u.kind === 'Aircraft');
-        const hasNavy = units.some(u => u.kind === 'Navy');
-        const fromSea = Boolean(state.provinces?.[cur.location]?.is_sea);
-        const targetLand = !state.provinces?.[id]?.is_sea;
-        if (allAircraft) {
-          send({ type: 'LaunchAirMission', army: selArmy, target: id, mission: 'Strike' });
-        } else if (hasNavy && fromSea && targetLand) {
-          send({ type: 'NavalBombard', army: selArmy, target: id });
-        } else {
-          send({ type: 'AttackProvince', army: selArmy, target: id });
-        }
+        selectedArmyIds().forEach(armyId => {
+          const groupedArmy = state.armies?.[armyId];
+          const units = (groupedArmy?.units || []).map(uid => state.units?.[uid]).filter(Boolean);
+          const allAircraft = units.length > 0 && units.every(u => u.kind === 'Aircraft');
+          const hasNavy = units.some(u => u.kind === 'Navy');
+          const fromSea = Boolean(state.provinces?.[groupedArmy?.location]?.is_sea);
+          const targetLand = !state.provinces?.[id]?.is_sea;
+          if (allAircraft) send({ type: 'LaunchAirMission', army: armyId, target: id, mission: 'Strike' });
+          else if (hasNavy && fromSea && targetLand) send({ type: 'NavalBombard', army: armyId, target: id });
+          else send({ type: 'AttackProvince', army: armyId, target: id });
+        });
       } else if (orderMode === 'move') {
-        send({ type: 'MoveArmy', army: selArmy, to: id });
+        selectedArmyIds().forEach(armyId => send({ type: 'MoveArmy', army: armyId, to: id }));
       }
       orderMode = 'idle';
       clearOrderPreview();
