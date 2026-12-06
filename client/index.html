@@ -4828,7 +4828,11 @@ async function init() {
       const targetProvince = Number(feature?.properties?.targetId);
       if (!target || !Number.isFinite(armyId) || !Number.isFinite(targetProvince)) return;
       if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
-      send({ type: 'MoveArmyToRoutePoint', army: armyId, to: targetProvince, leg_index: target.legIndex, progress_per_mille: Math.round(target.progress * 1000) });
+      const currentProgress = Math.max(0, Math.min(1, Number(feature?.properties?.currentProgress) || 0));
+      const absoluteProgress = target.legIndex === 0
+        ? currentProgress + target.progress * (1 - currentProgress)
+        : target.progress;
+      send({ type: 'MoveArmyToRoutePoint', army: armyId, to: targetProvince, leg_index: target.legIndex, progress_per_mille: Math.round(absoluteProgress * 1000) });
       clearOrderPreview();
       clearRouteStopPreview();
     });
@@ -6144,9 +6148,10 @@ function updateOrderPreview(targetId, pt) {
       metaText = `Alcance ${d}/${maxR} · Impacto imediato`;
     }
   } else {
+    const currentNext = freeMovePreview && army.movement?.path?.length ? army.movement.path[0] : null;
     const startId = (orderMode === 'route' && routeWaypoints.length > 0)
       ? routeWaypoints[routeWaypoints.length - 1]
-      : army.location;
+      : (currentNext ?? army.location);
     const startCoord = (orderMode === 'route' && routeWaypoints.length > 0)
       ? centroids[startId]
       : (getArmyPosition(army, performance.now()) || centroids[army.location]);
@@ -6232,7 +6237,10 @@ function updateOrderPreview(targetId, pt) {
           coords = isNavyArmy(army)
             ? navyPathLine(res.path)
             : res.path.map(pid => armyAnchor(pid, null, false)).filter(Boolean);
-          if (startCoord && coords.length) coords[0] = startCoord;
+          if (startCoord && coords.length) {
+            if (currentNext != null) coords.unshift(startCoord);
+            else coords[0] = startCoord;
+          }
           const hops = Math.max(1, res.path.length - 1);
           const hopLbl = hops === 1 ? '1 trecho' : `${hops} trechos`;
           metaText = `⏱ ${formatEta(res.ticks)} · ${hopLbl}${res.amphibious ? ' · ⚓ Anfíbio' : ''}`;
@@ -6253,7 +6261,10 @@ function updateOrderPreview(targetId, pt) {
   if (coords.length >= 2) {
     features.push({
       type: 'Feature',
-      properties: { role: 'path', color, freeStop: freeMovePreview, armyId: army?.id ?? -1, targetId },
+      properties: {
+        role: 'path', color, freeStop: freeMovePreview, armyId: army?.id ?? -1, targetId,
+        currentProgress: army?.movement ? armyMoveFraction(army, performance.now()) : 0,
+      },
       geometry: { type: 'LineString', coordinates: coords },
     });
   }
