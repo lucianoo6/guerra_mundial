@@ -901,7 +901,7 @@ fn validate_unit_stats(stats: &UnitStats) -> Result<(), String> {
     if !(0..=100_000).contains(&stats.attack) || !(0..=100_000).contains(&stats.defense) {
         return Err("Ataque e defesa devem ficar entre 0 e 100000".into());
     }
-    if stats.build_ticks == 0 || stats.speed_km_per_tick == 0 {
+    if stats.build_ticks == 0 || stats.speed_km_per_hour == 0 {
         return Err("Tempo de produção e velocidade devem ser maiores que zero".into());
     }
     if stats.sea_speed_percent == 0 || stats.sea_speed_percent > 1_000 {

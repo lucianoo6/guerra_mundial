@@ -5663,13 +5663,13 @@ function haversineKm(a, b) {
   return Math.max(1, Math.round(6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)))));
 }
 
-function armySpeedKmPerTick(army) {
+function armySpeedKmPerHour(army) {
   let minSpeed = Infinity;
   const unitsCfg = state?.config?.units || {};
   for (const uid of army.units || []) {
     const u = state.units[uid];
     if (!u) continue;
-    const sp = unitsCfg[u.kind]?.speed_km_per_tick || 150;
+    const sp = unitsCfg[u.kind]?.speed_km_per_hour || unitsCfg[u.kind]?.speed_km_per_tick || 150;
     if (sp < minSpeed) minSpeed = sp;
   }
   return Number.isFinite(minSpeed) ? minSpeed : 150;
@@ -5714,7 +5714,7 @@ function estimateArmyEtaTicks(army) {
 function estimateArmyLegTicks(army, from, to) {
   const cA = centroids[from], cB = centroids[to];
   if (!cA || !cB) return 1;
-  const speed = Math.max(1, armySpeedKmPerTick(army));
+  const speed = Math.max(1, armySpeedKmPerHour(army));
   const ignoreTerrain = armyAllAirOrNavy(army);
   const terrainsCfg = state?.config?.terrains || {};
   const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
@@ -6130,7 +6130,7 @@ function computePreviewPath(army, fromId, toId) {
   const targetIsSea = Boolean(state?.provinces?.[toId]?.is_sea || provMeta[toId]?.isSea);
   if (pureNavy && !targetIsSea) return null;
 
-  const speed = Math.max(1, armySpeedKmPerTick(army));
+  const speed = Math.max(1, armySpeedKmPerHour(army));
   const ignoreTerrain = armyAllAirOrNavy(army);
   const terrainsCfg = state?.config?.terrains || {};
   const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
@@ -8430,7 +8430,8 @@ function renderUnitPanel(army) {
     atk += st.attack || 0;
     def += st.defense || 0;
     if (u.supplied !== false) supplied++;
-    if (st.speed_km_per_tick) minSpd = Math.min(minSpd, st.speed_km_per_tick);
+    const speedKmH = st.speed_km_per_hour || st.speed_km_per_tick;
+    if (speedKmH) minSpd = Math.min(minSpd, speedKmH);
   });
   const mainKind = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
   const hpPct = Math.round((hp / Math.max(1, hpMax)) * 100);

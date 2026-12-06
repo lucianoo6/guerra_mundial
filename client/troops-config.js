@@ -2,7 +2,7 @@
   const categoryKinds={infantry:'Infantry',mechanized:'Mechanized',tank:'Tank',artillery:'Artillery',antiair:'AntiAir',aircraft:'Aircraft',navy:'Navy'};
   const categoryLabels={infantry:'Infantaria',mechanized:'Mecanizada',tank:'Tanque',artillery:'Artilharia',antiair:'Antiaérea',aircraft:'Aeronave',navy:'Marinha'};
   const buildings=['','Barracks','Factory','Airbase','Port','SupplyDepot','Fortification','RadarStation'];
-  const numberFields=[['max_hp','Vida máxima'],['attack','Ataque'],['defense','Defesa'],['build_ticks','Tempo de produção'],['speed_km_per_tick','Velocidade (km/tick)'],['sea_speed_percent','Velocidade no mar (%)'],['vision_range','Alcance de visão']];
+  const numberFields=[['max_hp','Vida máxima'],['attack','Ataque'],['defense','Defesa'],['build_ticks','Tempo de produção'],['speed_km_per_hour','Velocidade (km/h)'],['sea_speed_percent','Velocidade no mar (%)'],['vision_range','Alcance de visão']];
   let troops=[],baseUnits={},technologies=[];
   const token=()=>document.querySelector('#token').value.trim();
   const status=(message,error=false)=>{const el=document.querySelector('#configStatus');el.textContent=message;el.className='status '+(error?'error':'success')};
@@ -14,7 +14,7 @@
     for(const troop of troops){
       const data=effectiveStats(troop);if(!data.cost||!data.upkeep)continue;
       const card=document.createElement('article');card.className='config-card';
-      const stats=numberFields.map(([key,label])=>field(key,label,data[key],['max_hp','build_ticks','speed_km_per_tick','sea_speed_percent'].includes(key)?1:0)).join('');
+      const stats=numberFields.map(([key,label])=>field(key,label,data[key]??(key==='speed_km_per_hour'?data.speed_km_per_tick:undefined),['max_hp','build_ticks','speed_km_per_hour','sea_speed_percent'].includes(key)?1:0)).join('');
       const costs=['money','metal','oil'].map(key=>field(`cost_${key}`,`Custo: ${key}`,data.cost[key])).join('');
       const upkeep=['money','metal','oil'].map(key=>field(`upkeep_${key}`,`Manutenção: ${key}`,data.upkeep[key])).join('');
       const bOpts=buildings.map(value=>`<option value="${value}" ${data.required_building===value?'selected':''}>${value||'Nenhuma'}</option>`).join('');

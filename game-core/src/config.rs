@@ -195,7 +195,7 @@ fn default_missile_max_km() -> u32 {
     2200
 }
 
-fn default_missile_speed_km_per_tick() -> u32 {
+fn default_missile_speed_km_per_hour() -> u32 {
     700
 }
 
@@ -480,7 +480,8 @@ pub struct UnitStats {
     pub attack: i32,
     pub defense: i32,
     pub build_ticks: u32,
-    pub speed_km_per_tick: u32,
+    #[serde(alias = "speed_km_per_tick")]
+    pub speed_km_per_hour: u32,
     /// Multiplicador de velocidade em travessia marítima (em %, ex.: 50 = metade, 150 = 1.5x).
     #[serde(default = "default_100")]
     pub sea_speed_percent: u32,
@@ -533,7 +534,7 @@ impl UnitStats {
         time_scale: u32,
     ) -> u32 {
         let base_speed =
-            (self.speed_km_per_tick.max(1) as u64 * (100 + speed_bonus_pct as u64) / 100).max(1);
+            (self.speed_km_per_hour.max(1) as u64 * (100 + speed_bonus_pct as u64) / 100).max(1);
         let eff_speed = if sea {
             (base_speed * self.sea_speed_percent.max(10) as u64 / 100).max(1)
         } else {
@@ -656,8 +657,9 @@ pub struct GameConfig {
     #[serde(default = "default_missile_max_km")]
     pub missile_max_km: u32,
     /// Velocidade (km/tick) do míssil tático em voo (J8).
-    #[serde(default = "default_missile_speed_km_per_tick")]
-    pub missile_speed_km_per_tick: u32,
+    #[serde(default = "default_missile_speed_km_per_hour")]
+    #[serde(alias = "missile_speed_km_per_tick")]
+    pub missile_speed_km_per_hour: u32,
     /// Dano do míssil tático em unidades hostis no alvo (J8).
     #[serde(default = "default_missile_unit_damage")]
     pub missile_unit_damage: i32,
@@ -804,7 +806,7 @@ impl Default for GameConfig {
                 attack: 10,
                 defense: 3,
                 build_ticks: 5,
-                speed_km_per_tick: 100,
+                speed_km_per_hour: 100,
                 sea_speed_percent: 50,
                 vision_range: 1,
                 required_building: Some(BuildingKind::Barracks),
@@ -830,7 +832,7 @@ impl Default for GameConfig {
                 attack: 20,
                 defense: 6,
                 build_ticks: 7,
-                speed_km_per_tick: 180,
+                speed_km_per_hour: 180,
                 sea_speed_percent: 50,
                 vision_range: 1,
                 required_building: Some(BuildingKind::Factory),
@@ -860,7 +862,7 @@ impl Default for GameConfig {
                 attack: 28,
                 defense: 8,
                 build_ticks: 10,
-                speed_km_per_tick: 200,
+                speed_km_per_hour: 200,
                 sea_speed_percent: 50,
                 vision_range: 1,
                 required_building: Some(BuildingKind::Factory),
@@ -890,7 +892,7 @@ impl Default for GameConfig {
                 attack: 32,
                 defense: 2,
                 build_ticks: 8,
-                speed_km_per_tick: 90,
+                speed_km_per_hour: 90,
                 sea_speed_percent: 45,
                 vision_range: 1,
                 required_building: Some(BuildingKind::Factory),
@@ -920,7 +922,7 @@ impl Default for GameConfig {
                 attack: 22,
                 defense: 5,
                 build_ticks: 8,
-                speed_km_per_tick: 140,
+                speed_km_per_hour: 140,
                 sea_speed_percent: 50,
                 vision_range: 2,
                 required_building: Some(BuildingKind::Factory),
@@ -946,7 +948,7 @@ impl Default for GameConfig {
                 attack: 34,
                 defense: 4,
                 build_ticks: 12,
-                speed_km_per_tick: 450,
+                speed_km_per_hour: 450,
                 sea_speed_percent: 100,
                 vision_range: 2,
                 required_building: Some(BuildingKind::Airbase),
@@ -976,7 +978,7 @@ impl Default for GameConfig {
                 attack: 30,
                 defense: 10,
                 build_ticks: 14,
-                speed_km_per_tick: 180,
+                speed_km_per_hour: 180,
                 sea_speed_percent: 160,
                 vision_range: 2,
                 required_building: Some(BuildingKind::Port),
@@ -1013,7 +1015,7 @@ impl Default for GameConfig {
             spy_morale_drop: default_spy_morale_drop(),
             missile_cost: default_missile_cost(),
             missile_max_km: default_missile_max_km(),
-            missile_speed_km_per_tick: default_missile_speed_km_per_tick(),
+            missile_speed_km_per_hour: default_missile_speed_km_per_hour(),
             missile_unit_damage: default_missile_unit_damage(),
             missile_building_damage: default_missile_building_damage(),
             missile_morale_drop: default_missile_morale_drop(),

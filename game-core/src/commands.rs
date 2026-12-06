@@ -1434,7 +1434,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 pl.resources.sub(&cost);
             }
-            let speed = state.config.missile_speed_km_per_tick.max(100) as u64;
+            let speed = state.config.missile_speed_km_per_hour.max(100) as u64;
             let scaled_km =
                 (dist_km as u64).saturating_mul(state.config.travel_time_scale.max(1) as u64);
             let ticks = scaled_km.div_ceil(speed).clamp(1, u32::MAX as u64) as u32;
