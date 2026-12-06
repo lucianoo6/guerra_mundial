@@ -476,6 +476,9 @@ pub fn default_techs() -> BTreeMap<String, TechDef> {
 pub struct UnitStats {
     pub cost: Resources,
     pub upkeep: Resources,
+    /// Consumo de combustível durante deslocamento, em litros por quilômetro.
+    #[serde(default)]
+    pub fuel_liters_per_km: u32,
     pub max_hp: i32,
     pub attack: i32,
     pub defense: i32,
@@ -516,6 +519,14 @@ fn default_vision() -> u8 {
 }
 
 impl UnitStats {
+    pub fn movement_fuel_liters_per_km(&self) -> u32 {
+        if self.fuel_liters_per_km > 0 {
+            self.fuel_liters_per_km
+        } else {
+            self.upkeep.oil.max(0) as u32
+        }
+    }
+
     /// Ticks para percorrer `km` quilômetros considerando se a aresta é marítima.
     pub fn travel_ticks(&self, km: u32, sea: bool) -> u32 {
         self.travel_ticks_with_speed_bonus(km, sea, 0)
@@ -802,6 +813,7 @@ impl Default for GameConfig {
                     metal: 0,
                     oil: 1,
                 },
+                fuel_liters_per_km: 1,
                 max_hp: 100,
                 attack: 10,
                 defense: 3,
@@ -828,6 +840,7 @@ impl Default for GameConfig {
                     metal: 1,
                     oil: 2,
                 },
+                fuel_liters_per_km: 4,
                 max_hp: 150,
                 attack: 20,
                 defense: 6,
@@ -858,6 +871,7 @@ impl Default for GameConfig {
                     metal: 2,
                     oil: 3,
                 },
+                fuel_liters_per_km: 7,
                 max_hp: 200,
                 attack: 28,
                 defense: 8,
@@ -888,6 +902,7 @@ impl Default for GameConfig {
                     metal: 2,
                     oil: 1,
                 },
+                fuel_liters_per_km: 4,
                 max_hp: 90,
                 attack: 32,
                 defense: 2,
@@ -918,6 +933,7 @@ impl Default for GameConfig {
                     metal: 1,
                     oil: 2,
                 },
+                fuel_liters_per_km: 4,
                 max_hp: 110,
                 attack: 22,
                 defense: 5,
@@ -944,6 +960,7 @@ impl Default for GameConfig {
                     metal: 2,
                     oil: 6,
                 },
+                fuel_liters_per_km: 5,
                 max_hp: 120,
                 attack: 34,
                 defense: 4,
@@ -974,6 +991,7 @@ impl Default for GameConfig {
                     metal: 3,
                     oil: 5,
                 },
+                fuel_liters_per_km: 40,
                 max_hp: 260,
                 attack: 30,
                 defense: 10,

@@ -117,6 +117,7 @@
     "Infantry": {
       "cost": { "money": 350, "metal": 35, "oil": 5 },
       "upkeep": { "money": 12, "metal": 1, "oil": 1 },
+      "fuel_liters_per_km": 1,
       "max_hp": 100,
       "attack": 10,
       "defense": 3,
@@ -131,6 +132,7 @@
     "Mechanized": {
       "cost": { "money": 750, "metal": 90, "oil": 45 },
       "upkeep": { "money": 25, "metal": 3, "oil": 4 },
+      "fuel_liters_per_km": 4,
       "max_hp": 150,
       "attack": 20,
       "defense": 6,
@@ -145,6 +147,7 @@
     "Tank": {
       "cost": { "money": 1150, "metal": 160, "oil": 90 },
       "upkeep": { "money": 40, "metal": 5, "oil": 7 },
+      "fuel_liters_per_km": 7,
       "max_hp": 200,
       "attack": 28,
       "defense": 8,
@@ -159,6 +162,7 @@
     "Artillery": {
       "cost": { "money": 900, "metal": 120, "oil": 50 },
       "upkeep": { "money": 32, "metal": 4, "oil": 4 },
+      "fuel_liters_per_km": 4,
       "max_hp": 90,
       "attack": 32,
       "defense": 2,
@@ -173,6 +177,7 @@
     "AntiAir": {
       "cost": { "money": 850, "metal": 110, "oil": 45 },
       "upkeep": { "money": 28, "metal": 3, "oil": 4 },
+      "fuel_liters_per_km": 4,
       "max_hp": 110,
       "attack": 22,
       "defense": 5,
@@ -187,6 +192,7 @@
     "Aircraft": {
       "cost": { "money": 1600, "metal": 200, "oil": 160 },
       "upkeep": { "money": 55, "metal": 6, "oil": 14 },
+      "fuel_liters_per_km": 5,
       "max_hp": 120,
       "attack": 34,
       "defense": 4,
@@ -201,6 +207,7 @@
     "Navy": {
       "cost": { "money": 1900, "metal": 260, "oil": 140 },
       "upkeep": { "money": 65, "metal": 8, "oil": 12 },
+      "fuel_liters_per_km": 40,
       "max_hp": 260,
       "attack": 30,
       "defense": 10,

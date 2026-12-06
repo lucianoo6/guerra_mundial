@@ -303,7 +303,7 @@ fn economy_and_supply(state: &mut GameState) {
             let scaled = Resources {
                 money: (raw.money * morale_pct + occ_div / 2) / occ_div,
                 metal: (raw.metal * morale_pct + occ_div / 2) / occ_div,
-                oil: (raw.oil * morale_pct + occ_div / 2) / occ_div,
+                oil: ((raw.oil * morale_pct + occ_div / 2) / occ_div).saturating_mul(1_000),
             };
             gains.entry(owner).or_default().add(scaled);
         }
@@ -724,21 +724,44 @@ fn movement(state: &mut GameState) {
         // Missões aéreas já reservam todo o combustível antes da decolagem.
         // Forças terrestres, navais e rebases aéreos comuns pagam enquanto avançam.
         if is_moving && !on_air_mission {
-            let oil_per_interval: i64 = members
+            let liters_per_km: u64 = members
                 .iter()
                 .filter_map(|uid| state.units.get(uid))
-                .map(|unit| state.stats_for_unit(unit).upkeep.oil.max(0))
+                .map(|unit| u64::from(state.stats_for_unit(unit).movement_fuel_liters_per_km()))
                 .sum();
-            let interval = state.config.income_interval.max(1) as i64;
-            let oil_this_tick = (oil_per_interval + interval - 1) / interval;
-            if oil_this_tick > 0 {
+            let liters_this_tick = state
+                .armies
+                .get(&aid)
+                .and_then(|army| {
+                    let movement = army.movement.as_ref()?;
+                    let next = movement.path.front().copied()?;
+                    let km = state
+                        .provinces
+                        .get(&army.location)?
+                        .neighbors
+                        .iter()
+                        .find(|neighbor| neighbor.id == next)?
+                        .km;
+                    let total_ticks = u64::from(movement.ticks_total.max(1));
+                    let before_ticks =
+                        u64::from(movement.ticks_total.saturating_sub(movement.ticks_left));
+                    let after_ticks = (before_ticks + 1).min(total_ticks);
+                    let leg_liters = u64::from(km).saturating_mul(liters_per_km);
+                    Some(
+                        (leg_liters.saturating_mul(after_ticks) / total_ticks)
+                            .saturating_sub(leg_liters.saturating_mul(before_ticks) / total_ticks),
+                    )
+                })
+                .unwrap_or(0)
+                .min(i64::MAX as u64) as i64;
+            if liters_this_tick > 0 {
                 let Some(player) = state.players.get_mut(&owner) else {
                     continue;
                 };
-                if player.resources.oil < oil_this_tick {
+                if player.resources.oil < liters_this_tick {
                     continue;
                 }
-                player.resources.oil -= oil_this_tick;
+                player.resources.oil -= liters_this_tick;
             }
         }
         let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
@@ -1036,23 +1059,48 @@ fn movement(state: &mut GameState) {
         .map(|unit| unit.id)
         .collect();
     for unit_id in loose_ids {
-        let Some((owner, oil_per_interval)) = state
-            .units
-            .get(&unit_id)
-            .map(|unit| (unit.owner, state.stats_for_unit(unit).upkeep.oil.max(0)))
+        let Some((owner, liters_per_km, location, movement)) =
+            state.units.get(&unit_id).and_then(|unit| {
+                Some((
+                    unit.owner,
+                    u64::from(state.stats_for_unit(unit).movement_fuel_liters_per_km()),
+                    unit.location,
+                    unit.movement.clone()?,
+                ))
+            })
         else {
             continue;
         };
-        let interval = state.config.income_interval.max(1) as i64;
-        let oil_this_tick = (oil_per_interval + interval - 1) / interval;
-        if oil_this_tick > 0 {
+        let next = movement.path.front().copied();
+        let liters_this_tick = next
+            .and_then(|next| {
+                state.provinces.get(&location).and_then(|province| {
+                    province
+                        .neighbors
+                        .iter()
+                        .find(|neighbor| neighbor.id == next)
+                        .map(|neighbor| {
+                            let total_ticks = u64::from(movement.ticks_total.max(1));
+                            let before_ticks =
+                                u64::from(movement.ticks_total.saturating_sub(movement.ticks_left));
+                            let after_ticks = (before_ticks + 1).min(total_ticks);
+                            let leg_liters = u64::from(neighbor.km).saturating_mul(liters_per_km);
+                            (leg_liters.saturating_mul(after_ticks) / total_ticks).saturating_sub(
+                                leg_liters.saturating_mul(before_ticks) / total_ticks,
+                            )
+                        })
+                })
+            })
+            .unwrap_or(0)
+            .min(i64::MAX as u64) as i64;
+        if liters_this_tick > 0 {
             let Some(player) = state.players.get_mut(&owner) else {
                 continue;
             };
-            if player.resources.oil < oil_this_tick {
+            if player.resources.oil < liters_this_tick {
                 continue;
             }
-            player.resources.oil -= oil_this_tick;
+            player.resources.oil -= liters_this_tick;
         }
         let Some(unit) = state.units.get_mut(&unit_id) else {
             continue;
@@ -2513,10 +2561,10 @@ mod tests {
             before
         );
 
-        s.players.get_mut(&1).unwrap().resources.oil = 5;
+        s.players.get_mut(&1).unwrap().resources.oil = 1_000;
         tick(&mut s);
         assert!(s.armies[&army].movement.as_ref().unwrap().ticks_left < before);
-        assert!(s.players[&1].resources.oil < 5);
+        assert!(s.players[&1].resources.oil < 1_000);
 
         if let Some(a) = s.armies.get_mut(&army) {
             a.movement = None;
@@ -2576,7 +2624,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(s.players[&1].resources.oil < before);
+        assert_eq!(before - s.players[&1].resources.oil, 4_000);
 
         // Mesmo zerando o estoque depois da decolagem, a reserva já paga garante o retorno.
         s.players.get_mut(&1).unwrap().resources.oil = 0;
@@ -2588,6 +2636,36 @@ mod tests {
         }
         assert!(s.armies[&army].air_mission.is_none());
         assert_eq!(s.armies[&army].location, 1);
+    }
+
+    #[test]
+    fn consumo_terrestre_e_distancia_vezes_litros_por_km() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        for province in s.provinces.values_mut() {
+            province.income.oil = 0;
+        }
+        s.players.get_mut(&1).unwrap().resources.oil = 10_000;
+        let army = s.spawn_army_for_unit(Unit {
+            id: 703,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+
+        apply(&mut s, 1, Command::MoveArmy { army, to: 2 }).unwrap();
+        for _ in 0..2_000 {
+            tick(&mut s);
+            if s.armies[&army].movement.is_none() {
+                break;
+            }
+        }
+
+        assert_eq!(s.armies[&army].location, 2);
+        assert_eq!(s.players[&1].resources.oil, 10_000 - (400 * 7));
     }
 
     #[test]
@@ -3381,7 +3459,7 @@ mod tests {
                     resources: Resources {
                         money: 3000,
                         metal: 500,
-                        oil: 500,
+                        oil: 500_000,
                     },
                     core_provinces: BTreeSet::from([core]),
                     researched_techs: BTreeSet::new(),
@@ -4645,7 +4723,7 @@ mod tests {
                 resources: Resources {
                     money: 1000,
                     metal: 200,
-                    oil: 200,
+                    oil: 200_000,
                 },
                 core_provinces: BTreeSet::from([1]),
                 researched_techs: BTreeSet::new(),

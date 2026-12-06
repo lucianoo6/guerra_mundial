@@ -2,6 +2,17 @@
 
 Este arquivo registra as correções aplicadas ao projeto, com uma descrição simples do comportamento alterado.
 
+## 06/12/2026 — Combustível medido em litros por quilômetro
+
+- O consumo deixou de ser calculado pelo número de ticks e passou a usar a distância real das rotas.
+- Cada unidade possui o atributo `fuel_liters_per_km`, editável no painel como **Combustível (L/km)**.
+- O gasto terrestre e naval corresponde aos quilômetros efetivamente avançados multiplicados pelo consumo do grupo.
+- Velocidade altera somente o tempo da viagem; percorrer a mesma distância consome a mesma quantidade de combustível.
+- Aeronaves reservam antecipadamente os litros necessários para ida e volta; patrulhas incluem a distância estimada durante o período sobre o alvo.
+- A renda de petróleo e o estoque inicial foram convertidos para uma escala em litros.
+- Tropas antigas sem o novo atributo usam temporariamente o antigo valor de petróleo como compatibilidade de configuração.
+- Foram adicionados testes com consumo exato por distância para tanques e aeronaves.
+
 ## 06/12/2026 — Ataque iniciado no meio da estrada
 
 - Emitir uma ordem de ataque para uma unidade parada ou em movimento no meio de um trecho preserva sua posição visual e lógica.

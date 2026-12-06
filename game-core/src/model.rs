@@ -853,7 +853,7 @@ impl GameState {
                     resources: Resources {
                         money: 1000,
                         metal: 100,
-                        oil: 100,
+                        oil: 100_000,
                     },
                     core_provinces: BTreeSet::from([core]),
                     researched_techs: BTreeSet::new(),
@@ -1013,7 +1013,7 @@ impl GameState {
                     resources: Resources {
                         money: 1000,
                         metal: 100,
-                        oil: 100,
+                        oil: 100_000,
                     },
                     core_provinces: cores,
                     researched_techs: BTreeSet::new(),

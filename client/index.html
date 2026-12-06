@@ -4317,15 +4317,21 @@ function computeEconomyRates() {
     const div = (p.occupation_ticks || 0) > 0 ? 200 : 100;
     prod.money += Math.trunc((m * moralePct) / div);
     prod.metal += Math.trunc((meVal * moralePct) / div);
-    prod.oil += Math.trunc((o * moralePct) / div);
+    prod.oil += Math.trunc((o * moralePct) / div) * 1000;
   });
 
   const armyUnitIds = new Set();
-  const movingFuelUnitIds = new Set();
+  const movingFuelPerTick = new Map();
   Object.values(state.armies || {}).forEach(army => {
     (army.units || []).forEach(uid => {
       armyUnitIds.add(uid);
-      if (army.movement && !army.air_mission) movingFuelUnitIds.add(uid);
+      if (army.movement && !army.air_mission) {
+        const next = army.movement.path?.[0];
+        const edge = state.provinces?.[army.location]?.neighbors?.find(n => n.id === next);
+        const unit = state.units?.[uid];
+        const litersPerKm = cfg.units?.[unit?.kind]?.fuel_liters_per_km || cfg.units?.[unit?.kind]?.upkeep?.oil || 0;
+        movingFuelPerTick.set(uid, edge ? (edge.km * litersPerKm) / Math.max(1, army.movement.ticks_total || 1) : 0);
+      }
     });
   });
 
@@ -4335,8 +4341,13 @@ function computeEconomyRates() {
     if (!up) return;
     upkeep.money += up.money || 0;
     upkeep.metal += up.metal || 0;
-    if (movingFuelUnitIds.has(u.id) || (!armyUnitIds.has(u.id) && u.movement)) {
-      upkeep.oil += up.oil || 0;
+    if (movingFuelPerTick.has(u.id)) {
+      upkeep.oil += movingFuelPerTick.get(u.id) * interval;
+    } else if (!armyUnitIds.has(u.id) && u.movement) {
+      const next = u.movement.path?.[0];
+      const edge = state.provinces?.[u.location]?.neighbors?.find(n => n.id === next);
+      const litersPerKm = cfg.units?.[u.kind]?.fuel_liters_per_km || up.oil || 0;
+      upkeep.oil += (edge ? (edge.km * litersPerKm) / Math.max(1, u.movement.ticks_total || 1) : 0) * interval;
     }
   });
 

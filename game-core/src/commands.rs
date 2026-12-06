@@ -188,48 +188,53 @@ fn player_resource_is_empty(state: &GameState, player: PlayerId, resource: &str)
 fn air_mission_fuel_cost(
     state: &GameState,
     members: &[UnitId],
-    outbound_ticks: u32,
+    outbound_km: u32,
     mission: AirMissionKind,
 ) -> i64 {
-    let oil_per_interval: i64 = members
+    members
         .iter()
         .filter_map(|uid| state.units.get(uid))
-        .map(|unit| state.stats_for_unit(unit).upkeep.oil.max(0))
-        .sum();
-    let interval = state.config.income_interval.max(1);
-    let flight_ticks = if mission == AirMissionKind::Ferry {
-        u64::from(outbound_ticks)
-    } else {
-        u64::from(outbound_ticks).saturating_mul(2)
-    };
-    let patrol_ticks = if mission == AirMissionKind::Patrol {
-        u64::from(state.config.air_patrol_fuel_ticks.max(1))
-    } else {
-        0
-    };
-    let charged_intervals = flight_ticks
-        .saturating_add(patrol_ticks)
-        .saturating_add(interval - 1)
-        / interval;
-    oil_per_interval.saturating_mul(charged_intervals.min(i64::MAX as u64) as i64)
+        .map(|unit| {
+            let stats = state.stats_for_unit(unit);
+            let flight_km = if mission == AirMissionKind::Ferry {
+                u64::from(outbound_km)
+            } else {
+                u64::from(outbound_km).saturating_mul(2)
+            };
+            let patrol_km = if mission == AirMissionKind::Patrol {
+                u64::from(stats.speed_km_per_hour)
+                    .saturating_mul(u64::from(state.config.air_patrol_fuel_ticks.max(1)))
+                    / 60
+            } else {
+                0
+            };
+            flight_km
+                .saturating_add(patrol_km)
+                .saturating_mul(u64::from(stats.movement_fuel_liters_per_km()))
+                .min(i64::MAX as u64) as i64
+        })
+        .sum()
 }
 
-fn army_path_total_ticks(
+fn army_path_total_km(
     state: &GameState,
-    player: PlayerId,
     from: ProvinceId,
     path: &VecDeque<ProvinceId>,
-    kinds: &[UnitKind],
 ) -> Option<u32> {
     let mut cursor = from;
     let mut total = 0u32;
     for &next in path {
-        total = total.saturating_add(army_edge_ticks_for_player(
-            state, player, cursor, next, kinds,
-        )?);
+        let km = state
+            .provinces
+            .get(&cursor)?
+            .neighbors
+            .iter()
+            .find(|neighbor| neighbor.id == next)?
+            .km;
+        total = total.saturating_add(km);
         cursor = next;
     }
-    Some(total.max(1))
+    Some(total)
 }
 
 fn set_army_movement(state: &mut GameState, army_id: ArmyId, mv: Option<Movement>) {
@@ -667,12 +672,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 .ok_or(CommandError::NoPath)?;
             let aircraft_transfer = kinds.iter().all(|&kind| kind == UnitKind::Aircraft);
             if aircraft_transfer {
-                let total_ticks = army_path_total_ticks(state, player, from, &path, &kinds)
-                    .ok_or(CommandError::NoPath)?;
+                let total_km =
+                    army_path_total_km(state, from, &path).ok_or(CommandError::NoPath)?;
                 let fuel_cost = air_mission_fuel_cost(
                     state,
                     &state.armies[&army].units,
-                    total_ticks,
+                    total_km,
                     AirMissionKind::Ferry,
                 );
                 let resources = &mut state
@@ -841,12 +846,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             let aircraft_transfer = kinds.iter().all(|&kind| kind == UnitKind::Aircraft);
             let route_target = full_path.back().copied().ok_or(CommandError::NoPath)?;
             if aircraft_transfer {
-                let total_ticks = army_path_total_ticks(state, player, from, &full_path, &kinds)
-                    .ok_or(CommandError::NoPath)?;
+                let total_km =
+                    army_path_total_km(state, from, &full_path).ok_or(CommandError::NoPath)?;
                 let fuel_cost = air_mission_fuel_cost(
                     state,
                     &state.armies[&army].units,
-                    total_ticks,
+                    total_km,
                     AirMissionKind::Ferry,
                 );
                 let resources = &mut state
@@ -1283,7 +1288,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             let path = VecDeque::from([target]);
             let ticks = air_direct_ticks(state, player, from, target, &members)
                 .ok_or(CommandError::NoPath)?;
-            let fuel_cost = air_mission_fuel_cost(state, &members, ticks, mission);
+            let fuel_cost = air_mission_fuel_cost(state, &members, dist_km, mission);
             let resources = &mut state
                 .players
                 .get_mut(&player)
