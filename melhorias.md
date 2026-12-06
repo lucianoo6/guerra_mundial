@@ -219,3 +219,5 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Ao selecionar um marcador que representa vários exércitos do mesmo domínio no mesmo ponto, o painel agora soma e exibe todas as unidades, HP, ataque e defesa do grupo, além de listar cada exército selecionado.
 - Dentro de um agrupamento visual, clicar no cabeçalho ou na linha de uma unidade agora seleciona somente aquele exército; clicar novamente no marcador do mapa volta a selecionar todo o conjunto.
 - Ordens aéreas coletivas agora ignoram aeronaves que já estejam em missão, reabastecendo ou sem base operacional, evitando sequências de `InvalidTarget`; erros restantes aparecem em linguagem compreensível no painel de eventos.
+- Esquadrões aéreos do mesmo jogador que pousam juntos na mesma base agora são fundidos em um exército aéreo real, com várias aeronaves dentro dele; elas podem ser marcadas e separadas novamente pelo botão **Dividir**.
+- Partidas já existentes também consolidam automaticamente os esquadrões individuais que ainda estejam reabastecendo juntos, preservando o maior tempo restante antes de liberar o grupo.

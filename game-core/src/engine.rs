@@ -590,6 +590,25 @@ fn movement(state: &mut GameState) {
         }
     }
 
+    // Saves anteriores à fusão no pouso podem conter vários esquadrões de uma
+    // aeronave já reabastecendo na mesma base. Trata-os como recém-chegados para
+    // formar um único exército aéreo real. Depois do reabastecimento, uma divisão
+    // manual permanece separada normalmente.
+    arrived_armies.extend(state.armies.values().filter_map(|army| {
+        let pure_air = !army.units.is_empty()
+            && army.units.iter().all(|uid| {
+                state
+                    .units
+                    .get(uid)
+                    .is_some_and(|u| u.kind == UnitKind::Aircraft)
+            });
+        (pure_air
+            && army.movement.is_none()
+            && army.air_mission.is_none()
+            && army.refuel_ticks_left > 0)
+            .then_some(army.id)
+    }));
+
     // Forças terrestres hostis em sentidos opostos da mesma estrada entram em
     // combate assim que suas posições se encontram. Aeronaves podem sobrevoar.
     let crossing_plans: Vec<(ArmyId, PlayerId, ProvinceId, ProvinceId, u32, u32, bool)> = state
@@ -917,9 +936,19 @@ fn movement(state: &mut GameState) {
     // 1c) J7: Resolução de missões aéreas (ataque/reconhecimento/patrulha/ferry) e retorno obrigatório à base.
     for (aid, mission) in air_arrivals {
         resolve_air_mission_arrival(state, aid, mission);
+        if state.armies.get(&aid).is_some_and(|a| {
+            a.movement.is_none() && a.air_mission.is_none() && a.bombard_target.is_none()
+        }) {
+            arrived_armies.push(aid);
+        }
     }
     for (aid, mission) in patrol_returns {
         start_air_return_or_crash(state, aid, mission);
+        if state.armies.get(&aid).is_some_and(|a| {
+            a.movement.is_none() && a.air_mission.is_none() && a.bombard_target.is_none()
+        }) {
+            arrived_armies.push(aid);
+        }
     }
 
     // 2) Ao chegar ao destino, exércitos do mesmo dono e mesmo domínio (terra/mar/ar) parados se juntam.
@@ -979,6 +1008,8 @@ fn movement(state: &mut GameState) {
                     kept.units.sort_unstable();
                     kept.units.dedup();
                     kept.supplied = kept.supplied && dropped.supplied;
+                    kept.refuel_ticks_left = kept.refuel_ticks_left.max(dropped.refuel_ticks_left);
+                    kept.aa_cooldown = kept.aa_cooldown.max(dropped.aa_cooldown);
                     kept.paused = false;
                 }
             }
@@ -2067,6 +2098,61 @@ mod tests {
             ),
             Err(CommandError::InvalidTarget)
         );
+    }
+
+    #[test]
+    fn esquadroes_aereos_se_fundem_em_exercito_real_ao_pousar() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Airbase,
+            BuildingInstance {
+                kind: BuildingKind::Airbase,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+
+        for uid in [100, 101] {
+            let aid = s.spawn_army_for_unit(Unit {
+                id: uid,
+                owner: 1,
+                kind: UnitKind::Aircraft,
+                hp: 100,
+                location: 2,
+                movement: None,
+                supplied: true,
+            });
+            let movement = Movement::new(VecDeque::from([1]), 1, false);
+            let army = s.armies.get_mut(&aid).unwrap();
+            army.movement = Some(movement.clone());
+            army.air_mission = Some(AirMission {
+                kind: AirMissionKind::Strike,
+                home_base: 1,
+                target: 2,
+                returning: true,
+                patrol_fuel_ticks: 0,
+            });
+            s.units.get_mut(&uid).unwrap().movement = Some(movement);
+        }
+
+        tick(&mut s);
+
+        let air_armies: Vec<&Army> = s
+            .armies
+            .values()
+            .filter(|army| {
+                army.owner == 1
+                    && army
+                        .units
+                        .iter()
+                        .all(|uid| s.units[uid].kind == UnitKind::Aircraft)
+            })
+            .collect();
+        assert_eq!(air_armies.len(), 1);
+        assert_eq!(air_armies[0].units, vec![100, 101]);
+        assert_eq!(air_armies[0].location, 1);
+        assert!(air_armies[0].refuel_ticks_left > 0);
     }
 
     #[test]
