@@ -184,3 +184,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Depois de escolher uma parada intermediária, o tracejado passa a terminar nesse ponto e mantém um marcador branco no destino; tropas selecionadas e paradas também recebem um marcador branco.
 - Uma tropa terrestre parada e selecionada agora projeta uma rota branca conforme o mouse percorre o mapa; clicar diretamente nessa linha envia a tropa até o ponto intermediário, sem exigir escolher primeiro uma província.
 - Redirecionar uma tropa parada no meio de um trecho agora calcula a nova rota a partir da posição atual: conclui apenas o restante até o próximo cruzamento e substitui completamente o destino e a parada anteriores, sem misturar porcentagens das duas rotas.
+- Ordenar o retorno à província de origem durante um trecho agora faz a unidade inverter imediatamente na posição atual; ela não precisa mais concluir o destino antigo antes de voltar.

@@ -570,6 +570,39 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 .as_ref()
                 .filter(|movement| !movement.retreating)
                 .and_then(|movement| movement.path.front().copied());
+            // Ao mandar voltar para a origem do trecho atual, inverte a marcha no
+            // ponto exato em vez de obrigar a tropa a chegar ao destino antigo.
+            if current_next.is_some() && to == from {
+                let current = current_movement.ok_or(CommandError::NoPath)?;
+                let next = current_next.ok_or(CommandError::NoPath)?;
+                let elapsed = current.ticks_total.saturating_sub(current.ticks_left);
+                if elapsed == 0 {
+                    return Err(CommandError::InvalidTarget);
+                }
+                let reversed = Movement {
+                    path: VecDeque::from([from]),
+                    ticks_left: elapsed.max(1),
+                    ticks_total: current.ticks_total.max(1),
+                    retreating: false,
+                    stop: None,
+                };
+                if let Some(a) = state.armies.get_mut(&army) {
+                    a.location = next;
+                    a.paused = false;
+                    a.stance = ArmyStance::Normal;
+                    a.attack_target = None;
+                    a.bombard_target = None;
+                }
+                if let Some(a) = state.armies.get(&army) {
+                    for uid in &a.units {
+                        if let Some(unit) = state.units.get_mut(uid) {
+                            unit.location = next;
+                        }
+                    }
+                }
+                set_army_movement(state, army, Some(reversed));
+                return Ok(());
+            }
             let routing_from = current_next.unwrap_or(from);
             // Aeronaves só podem se reposicionar (FerryTransfer) para Base Aérea aliada dentro do ferry_radius (2x).
             if kinds.contains(&UnitKind::Aircraft) {

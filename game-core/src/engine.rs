@@ -3839,6 +3839,31 @@ mod tests {
     }
 
     #[test]
+    fn redirecionar_para_origem_inverte_no_ponto_atual() {
+        let mut s = GameState::demo();
+        let army = s.spawn_army_for_unit(Unit {
+            id: 907,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        apply(&mut s, 1, Command::MoveArmy { army, to: 2 }).unwrap();
+        tick(&mut s);
+        let outbound = s.armies[&army].movement.as_ref().unwrap().clone();
+        let elapsed = outbound.ticks_total - outbound.ticks_left;
+
+        apply(&mut s, 1, Command::MoveArmy { army, to: 1 }).unwrap();
+        let reversed = s.armies[&army].movement.as_ref().unwrap();
+        assert_eq!(s.armies[&army].location, 2);
+        assert_eq!(reversed.path.iter().copied().collect::<Vec<_>>(), vec![1]);
+        assert_eq!(reversed.ticks_left, elapsed.max(1));
+        assert_eq!(reversed.ticks_total, outbound.ticks_total);
+    }
+
+    #[test]
     fn infantaria_conquista_cada_provincia_atravessada_e_remove_construcoes() {
         let mut s = GameState::demo();
         s.config.victory_control_percent = 100;

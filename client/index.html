@@ -6149,9 +6149,10 @@ function updateOrderPreview(targetId, pt) {
     }
   } else {
     const currentNext = freeMovePreview && army.movement?.path?.length ? army.movement.path[0] : null;
+    const reverseCurrent = currentNext != null && targetId === army.location;
     const startId = (orderMode === 'route' && routeWaypoints.length > 0)
       ? routeWaypoints[routeWaypoints.length - 1]
-      : (currentNext ?? army.location);
+      : (reverseCurrent ? army.location : (currentNext ?? army.location));
     const startCoord = (orderMode === 'route' && routeWaypoints.length > 0)
       ? centroids[startId]
       : (getArmyPosition(army, performance.now()) || centroids[army.location]);
@@ -6263,7 +6264,9 @@ function updateOrderPreview(targetId, pt) {
       type: 'Feature',
       properties: {
         role: 'path', color, freeStop: freeMovePreview, armyId: army?.id ?? -1, targetId,
-        currentProgress: army?.movement ? armyMoveFraction(army, performance.now()) : 0,
+        currentProgress: army?.movement
+          ? (reverseCurrent ? 1 - armyMoveFraction(army, performance.now()) : armyMoveFraction(army, performance.now()))
+          : 0,
       },
       geometry: { type: 'LineString', coordinates: coords },
     });
