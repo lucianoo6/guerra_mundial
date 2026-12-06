@@ -4811,6 +4811,13 @@ async function init() {
       const army = state?.armies?.[armyId];
       if (!army || armyId !== selArmy || !army.movement?.path?.length || armyHasOnlyAircraft(army)) return;
       if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+      if (e.features?.[0]?.properties?.reverse) {
+        const target = previewRoutePoint(e.features[0], e.lngLat);
+        const currentProgress = Math.max(0, Math.min(1, Number(e.features[0].properties.currentProgress) || 0));
+        if (target) send({ type: 'ReverseArmyToPoint', army: armyId, progress_per_mille: Math.round(target.progress * currentProgress * 1000) });
+        clearRouteStopPreview();
+        return;
+      }
       scheduleRouteStop(army, e.lngLat);
     });
     map.on('mousemove', 'preview-free-hit', e => {
@@ -4843,6 +4850,12 @@ async function init() {
       const army = state?.armies?.[armyId];
       if (!army || armyId !== selArmy || armyHasOnlyAircraft(army)) return;
       map.getCanvas().style.cursor = 'crosshair';
+      if (e.features?.[0]?.properties?.reverse) {
+        const target = previewRoutePoint(e.features[0], e.lngLat);
+        if (target) showCoordinateStopPreview(target.coordinate);
+        $('mapHud').textContent = 'Clique atrás da tropa para inverter e recuar até este ponto.';
+        return;
+      }
       showRouteStopPreview(army, e.lngLat);
       $('mapHud').textContent = 'Clique no marcador amarelo para parar a tropa aqui e preparar uma emboscada.';
     });
@@ -6361,6 +6374,16 @@ function updateRoutesAndPositions(now) {
       const ahead = mv.path.length > 1 ? navyPathLine(mv.path) : [];
       coords = unwrapLine(at ? [at.pos, ...at.rest, ...ahead] : [pos, ...ahead]);
     } else {
+      const isSelected = army.id === selArmy;
+      const currentProgress = armyMoveFraction(army, now);
+      const originCoord = armyAnchor(army.location, mv.path[0], false);
+      if (isSelected && orderMode === 'move' && originCoord && currentProgress > 0.001) {
+        features.push({
+          type: 'Feature',
+          properties: { armyId: army.id, color: '#f8fafc', selected: true, reverse: true, currentProgress },
+          geometry: { type: 'LineString', coordinates: [originCoord, pos] },
+        });
+      }
       mv.path.forEach(pid => {
         const c = armyAnchor(pid, null, false);
         if (c) coords.push(c);

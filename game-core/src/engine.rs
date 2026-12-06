@@ -3864,6 +3864,43 @@ mod tests {
     }
 
     #[test]
+    fn recuar_para_ponto_ja_percorrido_inverte_e_agenda_parada() {
+        let mut s = GameState::demo();
+        let army = s.spawn_army_for_unit(Unit {
+            id: 908,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        apply(&mut s, 1, Command::MoveArmy { army, to: 2 }).unwrap();
+        tick(&mut s);
+        let outbound = s.armies[&army].movement.as_ref().unwrap().clone();
+        let current = ((u64::from(outbound.ticks_total - outbound.ticks_left) * 1000)
+            / u64::from(outbound.ticks_total)) as u16;
+        let behind = current / 2;
+
+        apply(
+            &mut s,
+            1,
+            Command::ReverseArmyToPoint {
+                army,
+                progress_per_mille: behind,
+            },
+        )
+        .unwrap();
+        let reversed = s.armies[&army].movement.as_ref().unwrap();
+        assert_eq!(s.armies[&army].location, 2);
+        assert_eq!(reversed.path.iter().copied().collect::<Vec<_>>(), vec![1]);
+        assert_eq!(
+            reversed.stop.as_ref().unwrap().progress_per_mille,
+            1000 - behind
+        );
+    }
+
+    #[test]
     fn infantaria_conquista_cada_provincia_atravessada_e_remove_construcoes() {
         let mut s = GameState::demo();
         s.config.victory_control_percent = 100;

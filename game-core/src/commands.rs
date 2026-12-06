@@ -57,6 +57,11 @@ pub enum Command {
         leg_index: usize,
         progress_per_mille: u16,
     },
+    /// Inverte o trecho atual e para em um ponto já percorrido da mesma estrada.
+    ReverseArmyToPoint {
+        army: ArmyId,
+        progress_per_mille: u16,
+    },
     /// J4: Cancela a marcha em andamento de um exército.
     CancelArmyMove {
         army: ArmyId,
@@ -820,6 +825,36 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     army,
                     leg_index,
                     progress_per_mille,
+                },
+            )
+        }
+        Command::ReverseArmyToPoint {
+            army,
+            progress_per_mille,
+        } => {
+            let (origin, current_progress) = {
+                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                if a.owner != player {
+                    return Err(CommandError::NotYourArmy);
+                }
+                let movement = a.movement.as_ref().ok_or(CommandError::InvalidTarget)?;
+                let elapsed = movement.ticks_total.saturating_sub(movement.ticks_left);
+                let current =
+                    ((u64::from(elapsed) * 1000) / u64::from(movement.ticks_total.max(1))) as u16;
+                (a.location, current)
+            };
+            let clicked = progress_per_mille.min(1000);
+            if clicked >= current_progress {
+                return Err(CommandError::InvalidTarget);
+            }
+            apply(state, player, Command::MoveArmy { army, to: origin })?;
+            apply(
+                state,
+                player,
+                Command::SetArmyRouteStop {
+                    army,
+                    leg_index: 0,
+                    progress_per_mille: 1000u16.saturating_sub(clicked),
                 },
             )
         }
