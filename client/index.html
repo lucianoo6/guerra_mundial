@@ -4046,6 +4046,29 @@ function logMsg(text, isErr = false) {
   });
 }
 
+function commandErrorText(code) {
+  const pt = {
+    InvalidTarget: 'Esta unidade não pode cumprir essa ordem no estado atual.',
+    NotEnoughResources: 'Recursos insuficientes para cumprir a ordem.',
+    BuildingRequired: 'É necessária uma construção operacional para cumprir a ordem.',
+    OutOfRange: 'O destino está fora do alcance da unidade.',
+    NoPath: 'Não existe uma rota válida até o destino.',
+    AirUnitRequired: 'Esta ordem exige uma unidade aérea.',
+    NavalUnitRequired: 'Esta ordem exige uma unidade naval.',
+    NotAdjacent: 'O destino precisa ser adjacente.',
+    DestinationHostile: 'O destino está ocupado por uma força hostil.',
+    GameFinished: 'A partida já terminou.',
+  };
+  const en = {
+    InvalidTarget: 'This unit cannot execute that order in its current state.',
+    NotEnoughResources: 'Not enough resources to execute the order.',
+    BuildingRequired: 'An operational building is required for this order.',
+    OutOfRange: 'The destination is outside this unit’s range.',
+    NoPath: 'There is no valid route to the destination.',
+  };
+  return (currentLang === 'en' ? en[code] : pt[code]) || code;
+}
+
 function addChat(m) {
   const d = document.createElement('div');
   const tag = m.channel === 'allies' ? `[${t('chanAllies').toUpperCase()}]` : `[${t('chanGlobal').toUpperCase()}]`;
@@ -5266,7 +5289,7 @@ function connectWs() {
     } else if (m.type === 'Speed' && m.speed) {
       onSpeedChanged(m.speed);
     } else if (m.error) {
-      logMsg(m.error, true);
+      logMsg(commandErrorText(m.error), true);
     } else if (m.ok) {
       logMsg(t('evOrderOk'));
     }
@@ -6062,6 +6085,11 @@ function selectedArmyIds() {
       return army && army.owner === primary.owner && armyDomain(army) === domain;
     });
   return ids.includes(selArmy) ? ids : [selArmy];
+}
+function armyCanLaunchAirMission(army, target) {
+  if (!army || army.air_mission || Number(army.refuel_ticks_left || 0) > 0 || army.location === target) return false;
+  if (!armyIsPureAir(army)) return false;
+  return Boolean(state?.provinces?.[army.location]?.buildings?.Airbase?.hp > 0);
 }
 function armyIsPureNavy(army) {
   const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
@@ -7837,9 +7865,14 @@ function onProvince(id) {
       return;
     }
     if (orderMode === 'air_recon') {
-      selectedArmyIds().forEach(armyId => send({
+      const selected = selectedArmyIds();
+      const eligible = selected.filter(armyId => armyCanLaunchAirMission(state.armies?.[armyId], id));
+      eligible.forEach(armyId => send({
         type: 'LaunchAirMission', army: armyId, target: id, mission: 'Patrol',
       }));
+      if (eligible.length < selected.length) {
+        logMsg(`${selected.length - eligible.length} aeronave(s) indisponível(is) foram ignoradas.`, true);
+      }
       orderMode = 'idle';
       clearOrderPreview();
       render();
@@ -7849,6 +7882,7 @@ function onProvince(id) {
       if (orderMode === 'retreat') {
         selectedArmyIds().forEach(armyId => send({ type: 'RetreatArmy', army: armyId, to: id }));
       } else if (orderMode === 'attack') {
+        let unavailableAircraft = 0;
         selectedArmyIds().forEach(armyId => {
           const groupedArmy = state.armies?.[armyId];
           const units = (groupedArmy?.units || []).map(uid => state.units?.[uid]).filter(Boolean);
@@ -7856,10 +7890,14 @@ function onProvince(id) {
           const hasNavy = units.some(u => u.kind === 'Navy');
           const fromSea = Boolean(state.provinces?.[groupedArmy?.location]?.is_sea);
           const targetLand = !state.provinces?.[id]?.is_sea;
-          if (allAircraft) send({ type: 'LaunchAirMission', army: armyId, target: id, mission: 'Strike' });
+          if (allAircraft && armyCanLaunchAirMission(groupedArmy, id)) send({ type: 'LaunchAirMission', army: armyId, target: id, mission: 'Strike' });
+          else if (allAircraft) unavailableAircraft++;
           else if (hasNavy && fromSea && targetLand) send({ type: 'NavalBombard', army: armyId, target: id });
           else send({ type: 'AttackProvince', army: armyId, target: id });
         });
+        if (unavailableAircraft > 0) {
+          logMsg(`${unavailableAircraft} aeronave(s) indisponível(is) foram ignoradas.`, true);
+        }
       } else if (orderMode === 'move') {
         selectedArmyIds().forEach(armyId => send({ type: 'MoveArmy', army: armyId, to: id }));
       }
