@@ -34,7 +34,7 @@ de fundo; ícones de linha 24×24 com `stroke-width 1.7` e `linecap square`.
 | Topbar: facção | `.top-faction` / `#myFaction` | `state.players[viewer].name` + bandeira |
 | Topbar: Funds/Metal/Oil +delta | `.top-res-pill` | `resources` + `computeEconomyRates()` |
 | Topbar: Active Research + barra | `#topResearchPill` | `active_research.{ticks_left,ticks_total}` → abre a árvore |
-| Topbar: Turn 42 | `#turnBlock` (TICK) | `state.tick` e velocidade da partida → abre o Registro |
+| Topbar: Turn 42 | `#turnBlock` (TICK) | `state.tick` (sem vírgula) e velocidade da partida em 2 linhas (`TICK 1x` + contador; `ms/tick` no tooltip) → abre o Registro |
 | Launcher Diplomacy & Intel | `#btnOpenDipModal` | propostas de aliança pendentes (badge) |
 | Launcher Victory Report | `#btnOpenVictory` | aparece quando `state.finished`; badge = posição no ranking |
 | Alertas (Supply / Combat) | `#warAlerts` | exércitos sem suprimento, frentes com contato hostil, eventos não lidos |
@@ -43,7 +43,7 @@ de fundo; ícones de linha 24×24 com `stroke-width 1.7` e `linecap square`.
 | Posture | `.war-posture` | `ArmyStance` (Normal/Fortificado) → `FortifyArmy` |
 | Theater Overview (minimapa) | `#miniMap` | centróides das províncias coloridos por dono; retângulo = viewport do MapLibre; clique centraliza |
 | Camadas Political/Terrain/Supply/Diplomacy | `#warLayerBtns` | `mapLayerMode` |
-| Modal Research & Technology | `#modalResearch` | `config.techs`, `StartResearch` |
+| Modal Research & Technology | `#modalResearch` | `config.techs`, `StartResearch`, progresso radial SVG (`.war-ring`), validação de custo (`canAffordCost`) |
 | Modal Diplomacy & Intelligence | `#modalDiplomacy` | alianças, VP, `DeploySpy`, `ProposeAlliance`/`AcceptAlliance`/`BreakAlliance` |
 | Drawer Turn Resolution | `#modalTurnLog` | feed unificado de eventos, filtros, “ver no mapa”, “ciente” zera os não lidos |
 | Modal Victory Report | `#modalVictory` | vencedor, VP/meta, ranking, províncias, techs, unidades, eventos de combate |
@@ -91,3 +91,38 @@ Ordenados por valor para o jogador. Cada um diz o que precisaria de backend.
 | S7 | ~~Perfil do Comandante / Ranking~~ | **implementado** | — |
 | S8 | ~~Gráfico de campanha~~ | **implementado** (`/vp_history`) | — |
 | S9 | ~~Configurações~~ | **implementado** | — |
+
+## 5. Convenções de UX, Notificações e Atualização por Tick
+
+Ajustes e regras consolidadas em `client/index.html` para manter a HUD legível e responsiva em velocidades altas (`5x`/`10x`):
+
+### Formatação de números, tempos e ticks
+- **Recursos e custos** (`$`, metal, petróleo): formatados com separador de milhar via `fmtNum()` (ex.: `3,150`).
+- **Valores de tick**: **nunca usar vírgula** em nenhum lugar da interface — exibir sempre o inteiro puro (`state.tick` → `37194`, `T:37194`).
+- **Durações de construção e pesquisa**: exibidas em tempo legível via `formatEta()` (ex.: `1h07m`, `15m`) em vez de ticks brutos.
+
+### Topbar direita (`#turnBlock` e `#speedCtl`)
+- **`.top-turn` (`#turnBlock`)**: layout vertical em 2 linhas — cabeçalho `TICK` + badge de velocidade (`1x` ou `PAUSADO`) em `white-space: nowrap` no topo e contador puro (`String(state.tick)`) em destaque abaixo; o detalhe `ms/tick` fica apenas no `title` (tooltip).
+- **`.top-speed` (`#speedCtl`)**: contraste reforçado nos botões `⏸ 1x 2x 5x 10x` para estados ocioso (`#94a3b8`), desabilitado legível (`#5b6774`) e ativo em ciano (`#38bdf8` / `#7dd3fc`).
+
+### Pesquisa (`#modalResearch`)
+- **Progresso radial SVG (`.war-ring`)**: anel circular `96×96px` (`#warResArc`, `#warResTime`, `#warResPct`) com brilho ciano durante a pesquisa, tempo restante via `formatEta()`, percentual concluído e estado finalizado em verde (`✓`).
+- **Validação de início**: checagem real de recursos (`canAffordCost`) antes de habilitar o botão, exibindo o motivo exato quando bloqueado (`Outra pesquisa ativa` ou `Recursos insuficientes`).
+
+### Toasts táticos empilháveis (`#toastStack`)
+- Posicionados à direita (`right: 12px`, `top: 82px`, largura `256px`), alinhados abaixo de `#warAlerts`.
+- Disparados por `detectProgressEvents()` via `showGameToast()` para 4 eventos:
+  - **Unidade pronta** (`unit`)
+  - **Construção concluída** (`bldg`)
+  - **Pesquisa concluída** (`research`)
+  - **Província conquistada** (`conquest`, rastreada via `prevOwnedProvs`)
+- Até 4 toasts simultâneos, auto-dismiss em `5.2s`, som dedicado `playAlertTone('progress')`, e clique interativo (centraliza a província no mapa ou abre `#modalResearch`).
+
+### Estabilidade de clique sob velocidade alta (`5x`/`10x`)
+- **Regra de renderização**: funções chamadas a cada tick dentro de `render()` / `syncWarHud()` **não podem** destruir e recriar o DOM (`replaceChildren()` / `innerHTML`) quando apenas `ticks_left` ou `ETA` mudam — a `100 ms/tick` isso descarta cliques do usuário entre `mousedown` e `mouseup`.
+- **Assinatura estrutural + atualização *in-place*** implementada em:
+  - `renderResearch()` e `renderWarResearchModal()` (`lastWarResSig`)
+  - `renderWarDiplomacyModal()` (`lastWarDipSig`)
+  - `renderRoster()` (`lastRosterSig` sem `ticks_left`, atualização em `[data-roster-status]`)
+  - `renderOob()` (`oobSig`, atualização em `[data-oob-sub]`)
+  - `renderQueue()` (`queueSig`, atualização em `[data-q-bar]`, `[data-q-pct]`, `[data-q-eta]`)

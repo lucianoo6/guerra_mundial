@@ -10,8 +10,10 @@ use crate::materials::{
     MAT_CONCRETE, MAT_GRILLE, MAT_HULL, MAT_LAMP, MAT_LAMP_RED, MAT_METAL, MAT_OPTICS, MAT_PAINT,
     MAT_ROOF, MAT_RUBBER, MAT_SAND, MAT_STEEL, MAT_STOWAGE, MAT_TEAM, MAT_WOOD,
 };
+use crate::materials::{MAT_FOLIAGE, MAT_WATER};
+use crate::noise::fbm;
 use crate::parts::culled;
-use crate::sdf::{box_sdf, capsule_sdf, cyl_sdf, rep_lim, rot_z, Axis, Scene};
+use crate::sdf::{box_sdf, capsule_sdf, cyl_sdf, rep_lim, rot_z, smin, sphere_sdf, Axis, Scene};
 use crate::vec3::Vec3;
 
 /// Meia largura da base quadrada da maquete.
@@ -39,6 +41,18 @@ pub fn local(p: Vec3, c: Vec3, yaw: f32) -> Vec3 {
 
 /// Base quadrada da maquete (topo em z = 0).
 pub fn tile(p: Vec3, sc: &mut Scene, mat: u8) {
+    if mat != MAT_WATER {
+        // Terreno com borda irregular (só o contorno em xy é perturbado; o topo fica em z = 0).
+        let b = rect2(p, v(0.0, 0.0, 0.0), TILE_HALF - 0.05, TILE_HALF - 0.05);
+        let dxy = if b < -0.7 {
+            b - 0.55
+        } else {
+            b - 0.55 * fbm(v(p.x * 0.9, p.y * 0.9, 0.0), 3, 5)
+        };
+        let dz = (p.z + TILE_THICK).abs() - TILE_THICK;
+        sc.add(dxy.max(dz), mat);
+        return;
+    }
     sc.add(
         box_sdf(
             p,
@@ -558,4 +572,94 @@ pub fn tent(p: Vec3, sc: &mut Scene, c: Vec3, hx: f32, hy: f32, h: f32) {
         .max(-p.z)
         .max((p.y - (c.y - hy)).abs() - 0.02);
     sc.add(door, MAT_GRILLE);
+}
+
+/// Árvore vista de cima: copa de três esferas fundidas (raio `r`) e tronco curto.
+pub fn tree(p: Vec3, sc: &mut Scene, c: Vec3, r: f32) {
+    if culled(p, sc, v(c.x, c.y, r * 1.1), v(r * 1.35, r * 1.35, r * 1.2)) {
+        return;
+    }
+    sc.add(
+        cyl_sdf(p, v(c.x, c.y, r * 0.45), 0.05, r * 0.45, Axis::Z, 0.0),
+        MAT_WOOD,
+    );
+    let a = sphere_sdf(p, v(c.x, c.y, r), r);
+    let b = sphere_sdf(p, v(c.x + r * 0.45, c.y - r * 0.2, r * 0.85), r * 0.7);
+    let d = sphere_sdf(p, v(c.x - r * 0.4, c.y + r * 0.3, r * 0.9), r * 0.65);
+    sc.add(smin(smin(a, b, 0.2), d, 0.2), MAT_FOLIAGE);
+}
+
+/// Unidade de ar-condicionado / exaustor de telhado: caixa metálica com ventoinha escura.
+pub fn hvac(p: Vec3, sc: &mut Scene, c: Vec3, hx: f32, hy: f32, h: f32) {
+    if culled(
+        p,
+        sc,
+        v(c.x, c.y, c.z + h * 0.5),
+        v(hx + 0.05, hy + 0.05, h * 0.5 + 0.05),
+    ) {
+        return;
+    }
+    sc.add(
+        box_sdf(p, v(c.x, c.y, c.z + h * 0.5), v(hx, hy, h * 0.5), 0.015),
+        MAT_METAL,
+    );
+    sc.add(
+        cyl_sdf(
+            p,
+            v(c.x, c.y, c.z + h + 0.005),
+            hx.min(hy) * 0.62,
+            0.012,
+            Axis::Z,
+            0.0,
+        ),
+        MAT_GRILLE,
+    );
+}
+
+/// Galpão de duas águas girado 90° (cumeeira ao longo de y) em torno do próprio centro.
+pub fn gable_hall_y(p: Vec3, sc: &mut Scene, h: &Hall) {
+    let c = h.c;
+    let q = v(c.x + (p.y - c.y), c.y - (p.x - c.x), p.z);
+    gable_hall(q, sc, h);
+}
+
+/// Muro baixo de concreto no perímetro de um retângulo, com um portão na face sul (-y):
+/// `gap = (deslocamento em x do centro do portão, meia largura)`.
+#[allow(clippy::too_many_arguments)]
+pub fn perimeter_wall(
+    p: Vec3,
+    sc: &mut Scene,
+    c: Vec3,
+    hx: f32,
+    hy: f32,
+    t: f32,
+    h: f32,
+    gap: (f32, f32),
+) {
+    let ring = rect2(p, c, hx, hy).abs() - t;
+    let g = box_sdf(p, v(c.x + gap.0, c.y - hy, h * 0.5), v(gap.1, 0.6, h), 0.0);
+    sc.add(ring.max(p.z - h).max(-p.z).max(-g), MAT_CONCRETE);
+}
+
+/// Marcação pintada na cor da equipe sobre o chão (visível de cima).
+pub fn team_pad(p: Vec3, sc: &mut Scene, c: Vec3, hx: f32, hy: f32) {
+    sc.add(
+        box_sdf(p, v(c.x, c.y, 0.04), v(hx, hy, 0.012), 0.0),
+        MAT_TEAM,
+    );
+}
+
+/// Linhas de vaga de estacionamento (paralelas a y) de `x0` a `x1`, `n` vagas, centradas em `yc`.
+pub fn parking_lines(p: Vec3, sc: &mut Scene, x0: f32, x1: f32, yc: f32, half_len: f32, n: usize) {
+    let pitch = (x1 - x0) / n as f32;
+    let lx = rep_lim(p.x - (x0 + x1) * 0.5, pitch, n + 1);
+    sc.add(
+        box_sdf(
+            v(lx, p.y - yc, p.z),
+            v(0.0, 0.0, 0.03),
+            v(0.025, half_len, 0.012),
+            0.0,
+        ),
+        MAT_PAINT,
+    );
 }

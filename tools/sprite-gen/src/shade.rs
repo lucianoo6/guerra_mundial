@@ -5,9 +5,12 @@ use image::{GrayImage, Luma, Rgba, RgbaImage};
 use rayon::prelude::*;
 
 use crate::camera::{OrthoCamera, DEFAULT_ELEV_DEG};
-use crate::materials::{material_for, CamoPalette, Material, DUST_COLOR};
+use crate::materials::{
+    material_for, CamoPalette, Material, DUST_COLOR, MAT_ASPHALT, MAT_CONCRETE, MAT_DIRT,
+    MAT_FOLIAGE, MAT_GRASS, MAT_GRAVEL, MAT_OLIVE_ROOF, MAT_ROOF, MAT_WATER,
+};
 use crate::noise::fbm;
-use crate::sdf::Scene;
+use crate::sdf::{rep, Scene};
 use crate::vec3::Vec3;
 
 const MARCH_STEPS: u32 = 160;
@@ -31,6 +34,8 @@ pub struct RenderConfig {
     pub span: f32,
     pub elev_deg: f32,
     pub palette: CamoPalette,
+    /// Visão de satélite: sem contornos, textura de solo/telhado, sombras longas e névoa leve.
+    pub satellite: bool,
 }
 
 impl RenderConfig {
@@ -41,7 +46,14 @@ impl RenderConfig {
             span,
             elev_deg: DEFAULT_ELEV_DEG,
             palette,
+            satellite: false,
         }
+    }
+
+    /// Ativa (ou não) o acabamento de imagem de satélite.
+    pub const fn with_satellite(mut self, on: bool) -> Self {
+        self.satellite = on;
+        self
     }
 
     /// Mesma configuração com outra elevação de câmera (graus).
@@ -99,7 +111,20 @@ struct Lighting {
 }
 
 impl Lighting {
-    fn new(cam: &OrthoCamera) -> Self {
+    fn new(cam: &OrthoCamera, satellite: bool) -> Self {
+        if satellite {
+            // Sol mais baixo (sombras longas projetadas no chão), ambiente azulado e discreto.
+            let light_dir = Vec3::new(-0.52, -0.40, 0.68).normalize();
+            return Self {
+                light_dir,
+                fill_dir: Vec3::new(0.70, 0.25, 0.45).normalize(),
+                half_vec: (light_dir - cam.fwd).normalize(),
+                sky: Vec3::new(0.30, 0.36, 0.46),
+                ground: Vec3::new(0.18, 0.16, 0.12),
+                key: Vec3::new(1.30, 1.20, 1.00),
+                fill: Vec3::new(0.05, 0.06, 0.08),
+            };
+        }
         let light_dir = Vec3::new(-0.45, -0.35, 0.82).normalize();
         Self {
             light_dir,
@@ -134,6 +159,60 @@ fn surface_albedo(mat: &Material, pm: Vec3, nm: Vec3, convex: f32) -> Vec3 {
     albedo + chip
 }
 
+/// Albedo de imagem de satélite: textura vem do plano xy (visto de cima), sem sujeira vertical
+/// nem lascas de tinta; solo, vegetação, telhados e asfalto ganham granulação própria.
+fn satellite_albedo(mat: &Material, id: u8, pm: Vec3) -> Vec3 {
+    let q = Vec3::new(pm.x, pm.y, 0.0);
+    let fine = fbm(q * 22.0, 2, 53);
+    let mid = fbm(q * 5.0, 3, 61);
+    let broad = fbm(q * 0.9, 4, 71);
+    let base = mat.base;
+    let a = match id {
+        MAT_GRASS => {
+            let dry = mix(
+                base,
+                Vec3::new(0.19, 0.16, 0.08),
+                smoothstep(0.35, 0.75, broad),
+            );
+            dry * (0.72 + 0.56 * mid)
+        }
+        MAT_DIRT => {
+            let patch = mix(
+                base,
+                Vec3::new(0.11, 0.09, 0.06),
+                smoothstep(0.40, 0.80, mid),
+            );
+            // Trilhas de pneu: faixas escuras alongadas em x.
+            let track = smoothstep(
+                0.58,
+                0.78,
+                fbm(Vec3::new(q.x * 0.5, q.y * 6.0, 0.0), 3, 109),
+            );
+            patch * (0.80 + 0.40 * broad) * (1.0 - 0.30 * track)
+        }
+        MAT_FOLIAGE => base * (0.50 + 1.00 * fbm(pm * 9.0, 3, 83)),
+        MAT_ASPHALT => {
+            // Manchas de óleo e remendos de asfalto.
+            let oil = smoothstep(0.62, 0.80, fbm(q * 2.5, 3, 101));
+            base * (0.80 + 0.40 * fine) * (1.0 - 0.45 * oil) * (0.85 + 0.30 * broad)
+        }
+        MAT_GRAVEL => {
+            let stain = smoothstep(0.60, 0.80, fbm(q * 2.0, 3, 103));
+            base * (0.85 + 0.30 * fine) * (1.0 - 0.35 * stain)
+        }
+        MAT_CONCRETE | MAT_ROOF | MAT_OLIVE_ROOF => {
+            // Juntas de placa/painel a cada 0,55 e manchas de intemperismo.
+            let sx = smoothstep(0.012, 0.0, rep(pm.x, 0.55).abs());
+            let sy = smoothstep(0.012, 0.0, rep(pm.y, 0.55).abs());
+            let weather = smoothstep(0.55, 0.80, fbm(q * 1.6, 3, 107));
+            base * (0.88 + 0.24 * mid) * (1.0 - 0.22 * sx.max(sy)) * (1.0 - 0.25 * weather)
+        }
+        MAT_WATER => base * (0.75 + 0.60 * fbm(q * 3.0, 3, 97)),
+        _ => base * (0.88 + 0.24 * mid),
+    };
+    a * (0.94 + 0.12 * fine)
+}
+
 /// Renderiza um modelo SDF (`Fn(Vec3, &mut Scene)`) na orientação `yaw_deg`.
 pub fn render_model<F>(model: &F, yaw_deg: f32, cfg: RenderConfig) -> RenderedSprite
 where
@@ -142,7 +221,8 @@ where
     let n = cfg.size * cfg.ss;
     let n_usize = n as usize;
     let cam = OrthoCamera::new(yaw_deg, cfg.span, cfg.elev_deg);
-    let lit = Lighting::new(&cam);
+    let sat = cfg.satellite;
+    let lit = Lighting::new(&cam, sat);
 
     let eval_scene = |p: Vec3| -> Scene {
         let mut sc = Scene::new();
@@ -180,12 +260,13 @@ where
         let concave = (-lap * 0.028).clamp(0.0, 1.0);
 
         // Sombra suave
+        let sharp = if sat { 18.0 } else { SHADOW_SHARPNESS };
         let mut res = 1.0f32;
         let mut tt = 0.04f32;
         let shadow_org = p + nrm * 0.02;
         for _ in 0..SHADOW_STEPS {
             let d = eval_dist(shadow_org + lit.light_dir * tt);
-            res = res.min(SHADOW_SHARPNESS * d / tt.max(1e-3));
+            res = res.min(sharp * d / tt.max(1e-3));
             if res < 0.01 {
                 break;
             }
@@ -205,7 +286,11 @@ where
 
         let pm = cam.to_model(p);
         let nm = cam.to_model(nrm);
-        let albedo = surface_albedo(&mat, pm, nm, convex);
+        let albedo = if sat {
+            satellite_albedo(&mat, sc.mat, pm)
+        } else {
+            surface_albedo(&mat, pm, nm, convex)
+        };
         let cavity = 1.0 - 0.6 * concave;
 
         let ndl = nrm.dot(lit.light_dir).max(0.0);
@@ -216,8 +301,10 @@ where
         let spec_amt = nrm.dot(lit.half_vec).max(0.0).powf(mat.gloss)
             * mat.spec
             * shadow
-            * (0.6 + 0.8 * convex);
-        let rim = (1.0 - nrm.dot(-cam.fwd)).clamp(0.0, 1.0).powi(4) * 0.10 * ao;
+            * (0.6 + 0.8 * convex)
+            * if sat { 0.5 } else { 1.0 };
+        let rim_k = if sat { 0.0 } else { 0.10 };
+        let rim = (1.0 - nrm.dot(-cam.fwd)).clamp(0.0, 1.0).powi(4) * rim_k * ao;
 
         let col = albedo.mul_elem(diffuse) + lit.key * spec_amt + lit.sky * rim;
         HiPixel {
@@ -250,14 +337,16 @@ where
         })
         .collect();
 
-    let hi_px = finish_hi_res(&hi, n_usize);
+    let hi_px = finish_hi_res(&hi, n_usize, sat);
     let (mut rgba, mask) = downsample(&hi_px, &hi, n_usize, cfg.size, cfg.ss as usize);
-    darken_silhouette_rim(&mut rgba);
+    if !sat {
+        darken_silhouette_rim(&mut rgba);
+    }
     RenderedSprite { rgba, mask }
 }
 
 /// Linhas internas por descontinuidade de profundidade + tone mapping + gama (pré-multiplicado).
-fn finish_hi_res(hi: &[HiPixel], n: usize) -> Vec<[f32; 4]> {
+fn finish_hi_res(hi: &[HiPixel], n: usize, sat: bool) -> Vec<[f32; 4]> {
     (0..n * n)
         .into_par_iter()
         .map(|i| {
@@ -275,18 +364,27 @@ fn finish_hi_res(hi: &[HiPixel], n: usize) -> Vec<[f32; 4]> {
                 }
             };
             let mut edge = 0.0f32;
-            if x > 0 && x + 1 < n {
+            if !sat && x > 0 && x + 1 < n {
                 let d2 = depth_at(x - 1, y) + depth_at(x + 1, y) - 2.0 * c.depth;
                 edge = edge.max(smoothstep(0.06, 0.20, d2.abs()));
             }
-            if y > 0 && y + 1 < n {
+            if !sat && y > 0 && y + 1 < n {
                 let d2 = depth_at(x, y - 1) + depth_at(x, y + 1) - 2.0 * c.depth;
                 edge = edge.max(smoothstep(0.06, 0.20, d2.abs()));
             }
             let k = 1.0 - LINE_DARKEN * edge;
             let inv_gamma = 1.0 / 2.2;
             let ch = |v: f32| tonemap(v * k).powf(inv_gamma);
-            [ch(c.col.x), ch(c.col.y), ch(c.col.z), 1.0]
+            let mut rgb = [ch(c.col.x), ch(c.col.y), ch(c.col.z)];
+            if sat {
+                // Dessaturação leve + véu atmosférico, como em imagem orbital.
+                let l = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+                for v in rgb.iter_mut() {
+                    let d = l + (*v - l) * 0.82;
+                    *v = (d * 0.94 + 0.045).clamp(0.0, 1.0);
+                }
+            }
+            [rgb[0], rgb[1], rgb[2], 1.0]
         })
         .collect()
 }

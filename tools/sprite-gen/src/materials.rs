@@ -37,6 +37,14 @@ pub const MAT_SAND: u8 = 17;
 pub const MAT_WOOD: u8 = 18;
 /// Telhado de chapa ondulada verde-oliva.
 pub const MAT_OLIVE_ROOF: u8 = 19;
+/// Grama rala / terreno vegetado (visão de satélite).
+pub const MAT_GRASS: u8 = 20;
+/// Terra batida e solo exposto.
+pub const MAT_DIRT: u8 = 21;
+/// Copa de árvore vista de cima.
+pub const MAT_FOLIAGE: u8 = 22;
+/// Brita / pátio de cascalho.
+pub const MAT_GRAVEL: u8 = 23;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Material {
@@ -158,6 +166,22 @@ pub fn material_for(id: u8, palette: CamoPalette) -> Material {
         MAT_SAND => mat(Vec3::new(0.42, 0.33, 0.19), 0.04, 8.0, 0.1, 0.15),
         MAT_WOOD => mat(Vec3::new(0.24, 0.13, 0.055), 0.06, 10.0, 0.2, 0.25),
         MAT_OLIVE_ROOF => mat(Vec3::new(0.11, 0.13, 0.06), 0.22, 26.0, 0.3, 0.15),
+        MAT_GRASS => Material {
+            plain: true,
+            ..mat(Vec3::new(0.095, 0.115, 0.045), 0.02, 6.0, 0.0, 0.0)
+        },
+        MAT_DIRT => Material {
+            plain: true,
+            ..mat(Vec3::new(0.21, 0.165, 0.105), 0.02, 6.0, 0.0, 0.0)
+        },
+        MAT_FOLIAGE => Material {
+            plain: true,
+            ..mat(Vec3::new(0.028, 0.052, 0.016), 0.04, 8.0, 0.0, 0.0)
+        },
+        MAT_GRAVEL => Material {
+            plain: true,
+            ..mat(Vec3::new(0.24, 0.225, 0.19), 0.03, 6.0, 0.0, 0.0)
+        },
         MAT_RUBBER => Material {
             plain: true,
             ..mat(Vec3::new(0.028, 0.027, 0.026), 0.12, 12.0, 0.15, 0.55)

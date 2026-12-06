@@ -1,6 +1,6 @@
 //! Testes de aceite do motor procedural de sprites (`sprite-gen`).
 
-use sprite_gen::camera::{DIRS, PROP_SPAN, PROP_YAW_DEG};
+use sprite_gen::camera::{DIRS, PROP_ELEV_DEG, PROP_SPAN, PROP_YAW_DEG};
 use sprite_gen::materials::CamoPalette;
 use sprite_gen::models::artillery::{eval_artillery, ArtilleryParams};
 use sprite_gen::models::mechanized::{eval_mechanized, MechanizedParams};
@@ -115,7 +115,7 @@ fn todos_veiculos_e_props_possuem_mascara_nao_vazia() {
     );
     assert!(mask_nonzero_pixels(&arty) > 0, "máscara vazia em artillery");
 
-    let cfg_p = RenderConfig::new(64, 1, PROP_SPAN, CamoPalette::Olive);
+    let cfg_p = RenderConfig::new(64, 1, PROP_SPAN, CamoPalette::Olive).with_elev(PROP_ELEV_DEG);
     for &(name, func) in &PROPS {
         let sp = render_model(&func, PROP_YAW_DEG, cfg_p);
         assert!(opaque_bbox(&sp).is_some(), "prop {name} vazio");
