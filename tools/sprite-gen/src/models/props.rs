@@ -5,14 +5,15 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::materials::{
-    MAT_ASPHALT, MAT_CONCRETE, MAT_GRILLE, MAT_HULL, MAT_LAMP_RED, MAT_METAL, MAT_OLIVE_ROOF,
-    MAT_OPTICS, MAT_PAINT, MAT_ROOF, MAT_RUBBER, MAT_SAND, MAT_STEEL, MAT_STOWAGE, MAT_TEAM,
-    MAT_WATER, MAT_YELLOW,
+    MAT_ASPHALT, MAT_CONCRETE, MAT_DIRT, MAT_GRASS, MAT_GRAVEL, MAT_GRILLE, MAT_HULL, MAT_LAMP_RED,
+    MAT_METAL, MAT_OLIVE_ROOF, MAT_OPTICS, MAT_PAINT, MAT_ROOF, MAT_RUBBER, MAT_STEEL, MAT_STOWAGE,
+    MAT_TEAM, MAT_WATER, MAT_YELLOW,
 };
 use crate::models::prop_parts::{
     container, control_tower, corrugate, crate_pile, dish, fence, flag, fuel_tank, gable_hall,
-    lattice_mast, local, mast_pole, quonset, sandbag_wall, slab, tent, tile, truck, v, watch_tower,
-    wheel_set, Hall, TILE_HALF,
+    gable_hall_y, hvac, lattice_mast, local, mast_pole, parking_lines, perimeter_wall, quonset,
+    sandbag_wall, slab, team_pad, tent, tile, tree, truck, v, watch_tower, wheel_set, Hall,
+    TILE_HALF,
 };
 use crate::parts::{culled, polytope};
 use crate::sdf::{box_sdf, capsule_sdf, cyl_sdf, rep, rep_lim, Axis, Scene};
@@ -22,8 +23,10 @@ use crate::vec3::Vec3;
 // Quartel-general
 // ---------------------------------------------------------------------------------------
 
+#[allow(dead_code)]
 const FLOOR_H: f32 = 0.95;
 
+#[allow(dead_code)]
 /// Prédio de escritórios de laje plana com janelas nas faces visíveis e platibanda.
 fn office_block(p: Vec3, sc: &mut Scene, c: Vec3, hx: f32, hy: f32, floors: usize) {
     let h = floors as f32 * FLOOR_H;
@@ -73,46 +76,54 @@ fn office_block(p: Vec3, sc: &mut Scene, c: Vec3, hx: f32, hy: f32, floors: usiz
         ),
         MAT_METAL,
     );
+    // Equipamentos de telhado: é o que se enxerga de cima.
+    hvac(
+        p,
+        sc,
+        v(c.x - hx * 0.45, c.y - hy * 0.35, h + 0.02),
+        0.28,
+        0.2,
+        0.16,
+    );
+    hvac(
+        p,
+        sc,
+        v(c.x + hx * 0.05, c.y - hy * 0.4, h + 0.02),
+        0.22,
+        0.22,
+        0.12,
+    );
 }
 
 pub fn barracks(p: Vec3, sc: &mut Scene) {
-    tile(p, sc, MAT_CONCRETE);
-    slab(p, sc, (-3.9, 1.0), (-3.9, -1.2), 0.03, MAT_ASPHALT);
-    // Contorno pintado do pátio (distância só no plano xy, para não cobrir o asfalto).
-    let line = box_sdf(p, v(-1.45, -2.55, 0.0), v(2.2, 1.1, 10.0), 0.0).abs() - 0.035;
-    sc.add(line.max(p.z - 0.042).max(0.018 - p.z), MAT_PAINT);
-    office_block(p, sc, v(-1.2, 1.2, 0.0), 2.4, 1.3, 2);
-    office_block(p, sc, v(2.3, 1.7, 0.0), 1.1, 1.6, 1);
-    // Marquise da entrada na cor da equipe e porta.
-    sc.add(
-        box_sdf(p, v(-1.2, -0.3, 0.98), v(0.6, 0.26, 0.045), 0.015),
-        MAT_TEAM,
-    );
-    sc.add(
-        box_sdf(p, v(-1.2, -0.12, 0.42), v(0.32, 0.03, 0.42), 0.01),
-        MAT_GRILLE,
-    );
-    let roof_z = 2.0 * FLOOR_H + 0.02;
-    dish(
-        p,
-        sc,
-        v(-2.6, 1.6, roof_z + 0.5),
-        0.36,
-        v(-0.55, -0.75, 0.45),
-        0.45,
-    );
-    dish(
-        p,
-        sc,
-        v(-1.6, 2.0, roof_z + 0.35),
-        0.24,
-        v(-0.2, -0.8, 0.6),
-        0.3,
-    );
-    lattice_mast(p, sc, v(0.2, 1.9, roof_z), 1.7, 0.2);
-    mast_pole(p, sc, v(2.9, 2.6, FLOOR_H + 0.02), 1.1);
-    flag(p, sc, v(1.6, -2.6, 0.0), 3.1);
-    truck(p, sc, v(-3.0, -2.6, 0.0), PI);
+    tile(p, sc, MAT_GRASS);
+    slab(p, sc, (-3.8, 3.8), (-3.8, 3.8), 0.02, MAT_CONCRETE);
+    // Pátio de formatura em asfalto, estrada do portão e contorno pintado.
+    slab(p, sc, (-2.3, 2.3), (-1.9, 1.9), 0.035, MAT_ASPHALT);
+    slab(p, sc, (-0.5, 0.5), (-3.8, -1.9), 0.035, MAT_ASPHALT);
+    let line = box_sdf(p, v(0.0, 0.0, 0.0), v(2.0, 1.6, 10.0), 0.0).abs() - 0.03;
+    sc.add(line.max(p.z - 0.05).max(0.03 - p.z), MAT_PAINT);
+    team_pad(p, sc, v(0.0, 0.0, 0.0), 0.7, 0.7);
+    // Alojamentos baixos de telhado verde-oliva em volta do pátio.
+    let mk = |cx: f32, cy: f32, hx: f32, hy: f32| Hall {
+        c: v(cx, cy, 0.0),
+        hx,
+        hy,
+        wall_h: 0.7,
+        roof_h: 0.45,
+        wall: MAT_CONCRETE,
+        roof: MAT_OLIVE_ROOF,
+    };
+    gable_hall(p, sc, &mk(-1.9, 2.7, 1.6, 0.6));
+    gable_hall(p, sc, &mk(1.9, 2.7, 1.6, 0.6));
+    gable_hall(p, sc, &mk(-1.9, -2.7, 1.6, 0.6));
+    gable_hall(p, sc, &mk(1.9, -2.7, 1.6, 0.6));
+    gable_hall_y(p, sc, &mk(-3.0, 0.0, 0.95, 0.55));
+    gable_hall_y(p, sc, &mk(3.0, 0.0, 0.95, 0.55));
+    perimeter_wall(p, sc, v(0.0, 0.0, 0.0), 3.88, 3.88, 0.08, 0.4, (0.0, 0.55));
+    truck(p, sc, v(-1.2, -1.1, 0.0), FRAC_PI_2);
+    truck(p, sc, v(1.15, 1.1, 0.0), -FRAC_PI_2 + 0.1);
+    flag(p, sc, v(2.0, -1.45, 0.0), 2.8);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -139,7 +150,17 @@ fn rollup_door(p: Vec3, sc: &mut Scene, x: f32, y: f32, hw: f32, h: f32) {
 }
 
 pub fn factory(p: Vec3, sc: &mut Scene) {
-    tile(p, sc, MAT_CONCRETE);
+    tile(p, sc, MAT_DIRT);
+    slab(p, sc, (-3.9, 3.4), (-3.9, 3.4), 0.02, MAT_GRAVEL);
+    for (x, y, r) in [
+        (3.8, 0.5, 0.38),
+        (3.8, 2.3, 0.36),
+        (-3.7, 3.8, 0.38),
+        (-1.5, 3.85, 0.34),
+        (1.2, 3.8, 0.38),
+    ] {
+        tree(p, sc, v(x, y, 0.0), r);
+    }
     let hall = Hall {
         c: v(-0.4, 0.7, 0.0),
         hx: 3.0,
@@ -176,6 +197,19 @@ pub fn factory(p: Vec3, sc: &mut Scene) {
     fuel_tank(p, sc, v(2.5, -3.2, 0.0), 0.36, 0.85, true, MAT_ROOF);
     crate_pile(p, sc, v(-2.8, -2.9, 0.0), 3, 2);
     crate_pile(p, sc, v(-0.3, -2.7, 0.0), 2, 2);
+    // Friso da equipe na cumeeira (visível de cima) e caminhões nas vagas do pátio.
+    sc.add(
+        box_sdf(
+            p,
+            v(hall.c.x, hall.c.y, hall.wall_h + hall.roof_h),
+            v(hall.hx - 0.3, 0.12, 0.05),
+            0.01,
+        ),
+        MAT_TEAM,
+    );
+    parking_lines(p, sc, 0.1, 1.8, -2.6, 0.95, 2);
+    truck(p, sc, v(0.525, -2.6, 0.0), 0.05);
+    truck(p, sc, v(1.375, -2.55, 0.0), -0.04);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -238,7 +272,11 @@ fn jet(p: Vec3, sc: &mut Scene, c: Vec3, yaw: f32) {
 }
 
 pub fn airbase(p: Vec3, sc: &mut Scene) {
-    tile(p, sc, MAT_CONCRETE);
+    tile(p, sc, MAT_GRASS);
+    slab(p, sc, (-2.1, 3.4), (-3.9, 3.9), 0.02, MAT_CONCRETE);
+    for (x, y, r) in [(3.8, 0.2, 0.36), (3.8, 1.9, 0.38), (3.75, 3.5, 0.34)] {
+        tree(p, sc, v(x, y, 0.0), r);
+    }
     slab(
         p,
         sc,
@@ -481,7 +519,17 @@ pub fn port(p: Vec3, sc: &mut Scene) {
 // ---------------------------------------------------------------------------------------
 
 pub fn depot(p: Vec3, sc: &mut Scene) {
-    tile(p, sc, MAT_CONCRETE);
+    tile(p, sc, MAT_DIRT);
+    slab(p, sc, (-3.4, 3.9), (-3.9, 3.4), 0.02, MAT_GRAVEL);
+    for (x, y, r) in [
+        (-3.8, 1.4, 0.38),
+        (-3.8, 3.0, 0.36),
+        (-3.8, -2.4, 0.40),
+        (-1.0, 3.85, 0.34),
+        (0.6, 3.85, 0.34),
+    ] {
+        tree(p, sc, v(x, y, 0.0), r);
+    }
     let hall = Hall {
         c: v(-1.0, 1.7, 0.0),
         hx: 2.2,
@@ -528,6 +576,15 @@ pub fn depot(p: Vec3, sc: &mut Scene) {
     crate_pile(p, sc, v(0.4, -1.0, 0.0), 2, 1);
     truck(p, sc, v(1.7, -2.6, 0.0), PI + 0.35);
     truck(p, sc, v(3.2, -2.3, 0.0), PI);
+    sc.add(
+        box_sdf(
+            p,
+            v(hall.c.x, hall.c.y, hall.wall_h + hall.roof_h),
+            v(hall.hx - 0.3, 0.12, 0.05),
+            0.01,
+        ),
+        MAT_TEAM,
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -582,7 +639,10 @@ fn bunker(p: Vec3, sc: &mut Scene, c: Vec3) {
 }
 
 pub fn fortification(p: Vec3, sc: &mut Scene) {
-    tile(p, sc, MAT_SAND);
+    tile(p, sc, MAT_DIRT);
+    for (x, y, r) in [(-3.3, 3.2, 0.34), (3.3, -3.3, 0.32), (3.3, -0.4, 0.30)] {
+        tree(p, sc, v(x, y, 0.0), r);
+    }
     bunker(p, sc, v(0.0, 0.5, 0.0));
     sandbag_wall(p, sc, true, (-2.2, -0.5), -1.55, 3);
     sandbag_wall(p, sc, true, (0.5, 2.2), -1.55, 3);
@@ -590,6 +650,7 @@ pub fn fortification(p: Vec3, sc: &mut Scene) {
     sandbag_wall(p, sc, false, (-1.3, 2.3), 2.35, 2);
     fence(p, sc, v(0.0, 0.0, 0.0), 3.85, 3.85, 1.0);
     watch_tower(p, sc, v(2.95, 2.95, 0.0), 1.9);
+    team_pad(p, sc, v(-2.9, -2.9, 0.0), 0.45, 0.45);
     crate_pile(p, sc, v(-3.0, 0.9, 0.0), 2, 2);
     flag(p, sc, v(0.75, 1.15, 1.02), 1.35);
 }
@@ -688,8 +749,13 @@ fn yagi(p: Vec3, sc: &mut Scene, base: Vec3, h: f32) {
 }
 
 pub fn radar(p: Vec3, sc: &mut Scene) {
-    tile(p, sc, MAT_SAND);
+    tile(p, sc, MAT_DIRT);
+    for (x, y, r) in [(3.2, -3.2, 0.34), (-3.3, 0.6, 0.34), (0.2, 2.3, 0.34)] {
+        tree(p, sc, v(x, y, 0.0), r);
+    }
     slab(p, sc, (-3.2, 2.7), (-2.8, 1.7), 0.05, MAT_CONCRETE);
+    fence(p, sc, v(0.0, 0.0, 0.0), 3.85, 3.85, 1.0);
+    team_pad(p, sc, v(0.9, -2.3, 0.0), 0.5, 0.4);
     radar_truck(p, sc, v(-0.5, -0.6, 0.05), FRAC_PI_2 + 0.25);
     lattice_mast(p, sc, v(-3.0, 2.9, 0.0), 3.1, 0.24);
     lattice_mast(p, sc, v(-1.8, 3.3, 0.0), 2.5, 0.2);

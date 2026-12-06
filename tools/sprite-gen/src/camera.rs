@@ -14,7 +14,8 @@ pub const DIRS: [(&str, f32); 8] = [
 ];
 
 pub const DEFAULT_ELEV_DEG: f32 = 38.0;
-pub const PROP_YAW_DEG: f32 = -35.0;
+pub const PROP_ELEV_DEG: f32 = 90.0;
+pub const PROP_YAW_DEG: f32 = 0.0;
 pub const PROP_SPAN: f32 = 7.8;
 
 #[derive(Clone, Copy, Debug)]

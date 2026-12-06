@@ -609,6 +609,7 @@
 
   .roster { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 210px; overflow-y: auto; }
   .army-group {
+    flex-shrink: 0;
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: 5px;
@@ -717,7 +718,7 @@
   }
   #orderPreviewTip {
     position: absolute;
-    z-index: 42;
+    z-index: 12;
     pointer-events: none;
     display: none;
     min-width: 158px;
@@ -1628,7 +1629,7 @@
   body.has-unit-panel aside#sideDrawer { bottom: 210px; max-height: min(400px, calc(100% - 210px - var(--launch-clear, 130px))); }
   .up-visual { position: relative; overflow: hidden; border-right: 1px solid var(--border); background: linear-gradient(145deg, rgba(56,189,248,.04), transparent); }
   .up-grid { position: absolute; inset: 0; opacity: .3; background-image: linear-gradient(rgba(112,137,148,.25) 1px, transparent 1px), linear-gradient(90deg, rgba(112,137,148,.25) 1px, transparent 1px); background-size: 12px 12px; transform: perspective(130px) rotateX(56deg) scale(1.4); transform-origin: 50% 100%; }
-  .up-tank { position: absolute; width: 138px; left: -2px; bottom: 4px; filter: drop-shadow(0 6px 6px #000); }
+  .up-sprite { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); width: 122px; height: 102px; object-fit: contain; filter: drop-shadow(0 6px 8px rgba(0,0,0,.78)); pointer-events: none; }
   .up-symbol { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: 70px; height: 50px; display: grid; place-items: center; color: #bbecff; background: rgba(22,80,105,.9); border: 1px solid #8edfff; box-shadow: 0 6px 14px rgba(0,0,0,.5); font: 26px var(--font-mono); }
   .up-symbol.hostile, .up-badge.hostile { color: #ffc2c2; border-color: #f87c7c; background: rgba(105,31,35,.92); }
   .up-badge { position: absolute; left: 7px; top: 10px; width: 32px; height: 25px; color: var(--accent); border: 1px solid var(--accent); background: rgba(5,16,22,.86); }
@@ -1887,9 +1888,29 @@
   .pd-lines b { color: #a8b7c3; font: normal 10px var(--font-mono); text-align: right; }
   .pd-bldgs { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 10px; border-bottom: 1px solid var(--border); }
   .pd-bldgs:empty { display: none; }
-  .pd-chip { padding: 2px 6px; color: #9fb0bf; background: #182029; border: 1px solid #36424d; font: 9.5px var(--font-mono); }
+  .pd-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; color: #9fb0bf; background: #182029; border: 1px solid #36424d; border-radius: 0; font: 9.5px var(--font-mono); cursor: pointer; transition: border-color .14s, color .14s, background .14s; }
+  .pd-chip img { width: 16px; height: 16px; object-fit: contain; flex-shrink: 0; }
+  button.pd-chip:hover { color: #e2f5ff; border-color: #3e6c82; background: #1d2934; }
+  button.pd-chip.active { color: #e2f5ff; border-color: var(--accent); background: rgba(56,189,248,.14); box-shadow: inset 0 -2px var(--accent); }
   .pd-chip.damaged { color: var(--gold); border-color: #70582e; }
-  .pd-chip.none { color: #56636d; border-style: dashed; }
+  .pd-chip.none { color: #56636d; border-style: dashed; cursor: default; }
+  .pd-bldg-preview { display: grid; grid-template-columns: 118px 1fr; min-height: 98px; border-bottom: 1px solid var(--border); background: linear-gradient(110deg, rgba(56,189,248,.05), rgba(10,14,20,.65)); }
+  .pd-bldg-stage { position: relative; overflow: hidden; border-right: 1px solid var(--border); }
+  .pd-bldg-sprite { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -48%); width: 92px; height: 92px; object-fit: contain; filter: drop-shadow(0 6px 8px rgba(0,0,0,.75)); pointer-events: none; }
+  .pd-bldg-info { position: relative; padding: 8px 10px; display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; }
+  .pd-bldg-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .pd-bldg-head b { font: 700 13px/1 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pd-bldg-close { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; color: #7e8d9b; background: transparent; border: 1px solid #2d3742; border-radius: 0; font: 12px var(--font-mono); cursor: pointer; flex-shrink: 0; }
+  .pd-bldg-close:hover { color: var(--text); border-color: var(--accent); }
+  .pd-bldg-status { font: 600 9px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--green); }
+  .pd-bldg-status.warn { color: var(--gold); }
+  .pd-bldg-status.bad { color: var(--red); }
+  .pd-bldg-hpbar { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; font: 600 9px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: #7f8c99; }
+  .pd-bldg-hpbar b { font: normal 9.5px var(--font-mono); color: #b5c2ce; }
+  .pd-bldg-hpbar i { grid-column: 1 / -1; display: block; height: 3px; background: #26303a; }
+  .pd-bldg-hpbar u { display: block; height: 100%; width: 0; background: var(--accent); text-decoration: none; transition: width .2s ease; }
+  .pd-bldg-hpbar u.amber { background: var(--gold); }
+  .pd-bldg-hpbar u.red { background: var(--red); }
   .pd-queue { display: grid; gap: 5px; padding: 7px 10px; border-bottom: 1px solid var(--border); }
   .pd-queue:empty { display: none; }
   .pd-q > div { display: flex; justify-content: space-between; color: #9fadb8; font: 600 9.5px var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
@@ -2479,6 +2500,24 @@
         <div id="pdOccRow" style="display:none"><small data-i18n="pdOccupation">Ocupação</small><b id="pdOcc">---</b></div>
       </div>
       <div class="pd-bldgs" id="pdBldgs"></div>
+      <div class="pd-bldg-preview" id="pdBldgPreview" style="display:none">
+        <div class="pd-bldg-stage">
+          <div class="up-grid"></div>
+          <canvas class="pd-bldg-sprite" id="pdBldgSprite" width="256" height="256"></canvas>
+        </div>
+        <div class="pd-bldg-info">
+          <div class="pd-bldg-head">
+            <b id="pdBldgName">---</b>
+            <button type="button" class="pd-bldg-close" id="pdBldgClose" title="Fechar">×</button>
+          </div>
+          <div class="pd-bldg-status" id="pdBldgStatus">---</div>
+          <div class="pd-bldg-hpbar">
+            <span>HP</span>
+            <b id="pdBldgHpTxt">0/0</b>
+            <i><u id="pdBldgHpBar"></u></i>
+          </div>
+        </div>
+      </div>
       <div class="pd-queue" id="pdQueue"></div>
       <div class="pd-actions" id="pdActions"></div>
     </section>
@@ -2491,19 +2530,7 @@
       </div>
       <div class="up-visual">
         <div class="up-grid"></div>
-        <svg class="up-tank" id="upTank" viewBox="0 0 220 100" role="img" aria-label="Blindado">
-          <defs><linearGradient id="upArmor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#91a189"/><stop offset=".55" stop-color="#536257"/><stop offset="1" stop-color="#2a3532"/></linearGradient></defs>
-          <ellipse cx="108" cy="82" rx="80" ry="10" fill="#080b0e" opacity=".6"/>
-          <path d="m33 63 20-15 115 8 19 17-20 15-113-8Z" fill="#222b2b" stroke="#819189"/>
-          <path d="m42 59 14-8 111 8 12 11-17 9-106-7Z" fill="url(#upArmor)" stroke="#a8b5a7"/>
-          <path d="m62 72 96 7-8 9-83-5Z" fill="#151b1c"/>
-          <g fill="#090d0f" stroke="#66756d"><circle cx="66" cy="77" r="7"/><circle cx="86" cy="79" r="7"/><circle cx="107" cy="80" r="7"/><circle cx="128" cy="81" r="7"/><circle cx="148" cy="82" r="7"/></g>
-          <path d="m78 51 24-17 48 4 18 17-26 14-50-4Z" fill="url(#upArmor)" stroke="#a8b5a7"/>
-          <path d="m104 36 18-7 18 5 3 8-17 9-22-4Z" fill="#728176" stroke="#a8b5a7"/>
-          <path d="m135 36 63-18 4 4-58 26Z" fill="#84948a" stroke="#b8c2ba"/>
-          <path d="m91 47 20 2-2 10-21-3Z" fill="#232d2c"/>
-          <path d="m60 55-12 9m18-5-14 10m103-5 15 10" stroke="#b5c0b8" opacity=".6"/>
-        </svg>
+        <canvas class="up-sprite" id="upSprite" width="256" height="256" style="display:none"></canvas>
         <div class="up-symbol" id="upSymbol"><span id="upSymbolGlyph"></span></div>
         <div class="up-badge" id="upBadge"><small>XX</small><span><i></i><b></b></span></div>
         <span class="up-ready" id="upReady">---</span>
@@ -5164,7 +5191,8 @@ async function init() {
     });
     map.on('mouseleave', 'route-hit', () => { map.getCanvas().style.cursor = ''; clearRouteStopPreview(); });
     map.on('click', 'prov-fill', e => {
-      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
+      if (e.originalEvent?.__routeStopHandled || e.originalEvent?.__propHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
+      selBldgKind = null;
       onProvince(Number(e.features[0].properties.id));
     });
     map.on('click', 'sea-fill', e => {
@@ -6930,6 +6958,8 @@ function scheduleArmyRender() {
     if (state && mapReady) {
       renderArmies();
       renderProps();
+      renderUnitPanel(selArmy != null ? state.armies?.[selArmy] : null);
+      renderProvPanel();
     }
   });
 }
@@ -7083,15 +7113,16 @@ function applyArmySprite(m, sprite) {
 const PROP_MIN_ZOOM = 4.6;
 const PROP_FADE_ZOOM = 4.9;
 const PROP_MAX_ZOOM_REF = 8;
-const PROP_MIN_PX = 30;
-const PROP_MAX_PX = 64;
+const PROP_MIN_PX = 20;
+const PROP_MAX_PX = 42;
 const PROP_IMAGE_PX = 128; // tamanho lógico das imagens (256 px com pixelRatio 2)
-const PROP_SPACING = 0.72; // fração do tamanho entre construções vizinhas
-const PROP_PORT_LIFT = 0.35; // porto fica quase sobre a linha da costa
-const PROP_LIFT = 1.05; // sobe a fileira acima do exército parado no centróide
+const PROP_SPACING = 1.32; // espaçamento generoso entre complexos no plano do chão
+const PROP_PORT_LIFT = 0; // porto ancorado diretamente sobre a linha da costa
+const PROP_LIFT = 1.08; // posiciona os complexos ao redor do centro da província
+const PROP_ACTIVE_ALPHA = 0.88; // leve transparência para integrar à textura do satélite
 const PROP_DESTROYED_ALPHA = 0.45;
 const PROP_SOURCE = 'province-props';
-const PROP_ASSET_VERSION = '0b8ae89';
+const PROP_ASSET_VERSION = 'sat90d';
 const BUILDING_PROP = {
   Barracks: 'barracks', Factory: 'factory', Airbase: 'airbase', Port: 'port',
   SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar',
@@ -7105,20 +7136,46 @@ function requestPropSprite(name, color) {
   return requestTintedImage(key, baseUrl, maskUrl, color, `prop/${name}`);
 }
 
-// Registra no mapa a imagem tingida (e a versão cinza de destruída); devolve o id ou null se ainda carrega.
+// Registra no mapa a imagem tingida com gradação de satélite e borda suavizada no terreno.
 function ensurePropImage(name, color, destroyed) {
   const entry = requestPropSprite(name, color);
   if (entry.status !== 'ready') return null;
-  const id = `prop-${name}-${(color || 'none').replace('#', '')}${destroyed ? '-x' : ''}`;
+  const id = `prop-${PROP_ASSET_VERSION}-${name}-${(color || 'none').replace('#', '')}${destroyed ? '-x' : ''}`;
   if (map.hasImage(id)) return id;
   const src = entry.canvas;
+  const w = src.width, h = src.height;
   const c = document.createElement('canvas');
-  c.width = src.width;
-  c.height = src.height;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (destroyed) ctx.filter = 'grayscale(1)';
-  ctx.drawImage(src, 0, 0);
-  map.addImage(id, ctx.getImageData(0, 0, c.width, c.height), { pixelRatio: src.width / PROP_IMAGE_PX });
+  // Gradação realista de satélite (menos brilho artificial, tons terrosos compatíveis com Esri Imagery)
+  ctx.filter = destroyed
+    ? 'grayscale(1) brightness(0.54) contrast(1.14)'
+    : 'brightness(0.75) contrast(1.12) saturate(0.76) sepia(0.10)';
+  // Recorta 2.5% da borda dura externa e expande levemente para eliminar a moldura preta quadrada
+  const pad = Math.round(w * 0.025);
+  ctx.drawImage(src, pad, pad, w - pad * 2, h - pad * 2, 0, 0, w, h);
+  ctx.filter = 'none';
+  // Vinheta suave nas bordas para o pátio de concreto se fundir organicamente ao terreno
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const edge = w * 0.13;
+  for (let y = 0; y < h; y++) {
+    const dy = Math.min(y, h - 1 - y);
+    const fy = dy >= edge ? 1 : dy / edge;
+    for (let x = 0; x < w; x++) {
+      const dx = Math.min(x, w - 1 - x);
+      const fx = dx >= edge ? 1 : dx / edge;
+      const f = fx * fy;
+      if (f < 1) {
+        const smooth = f * f * (3 - 2 * f);
+        const idx = (y * w + x) * 4 + 3;
+        d[idx] = Math.round(d[idx] * smooth);
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  map.addImage(id, imgData, { pixelRatio: w / PROP_IMAGE_PX });
   return id;
 }
 
@@ -7132,10 +7189,15 @@ function ensurePropLayer() {
     minzoom: PROP_MIN_ZOOM,
     layout: {
       'icon-image': ['get', 'icon'],
-      'icon-size': ['interpolate', ['linear'], ['zoom'],
+      'icon-size': ['interpolate', ['exponential', 1.4], ['zoom'],
         PROP_MIN_ZOOM, PROP_MIN_PX / PROP_IMAGE_PX,
-        PROP_MAX_ZOOM_REF, PROP_MAX_PX / PROP_IMAGE_PX],
+        PROP_MAX_ZOOM_REF, PROP_MAX_PX / PROP_IMAGE_PX,
+        10, (PROP_MAX_PX * 1.4) / PROP_IMAGE_PX],
       'icon-offset': ['get', 'offset'],
+      'icon-rotate': ['get', 'rotate'],
+      'icon-anchor': 'center',
+      'icon-pitch-alignment': 'map',
+      'icon-rotation-alignment': 'map',
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
       'symbol-sort-key': ['get', 'order'],
@@ -7143,8 +7205,27 @@ function ensurePropLayer() {
     paint: {
       'icon-opacity': ['interpolate', ['linear'], ['zoom'],
         PROP_MIN_ZOOM, 0,
-        PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, 1]],
+        PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA]],
     },
+  });
+  map.on('click', PROP_SOURCE, e => {
+    if (orderMode !== 'idle' || missileMode || spyMode) return;
+    const f = e.features?.[0];
+    if (!f?.properties) return;
+    const pid = Number(f.properties.province);
+    const kind = String(f.properties.kind || '');
+    if (!Number.isFinite(pid) || !kind) return;
+    if (e.originalEvent) e.originalEvent.__propHandled = true;
+    selArmy = null;
+    selProv = pid;
+    selBldgKind = kind;
+    render();
+  });
+  map.on('mouseenter', PROP_SOURCE, () => {
+    if (orderMode === 'idle' && !missileMode && !spyMode) map.getCanvas().style.cursor = 'pointer';
+  });
+  map.on('mouseleave', PROP_SOURCE, () => {
+    if (orderMode === 'idle' && !missileMode && !spyMode) map.getCanvas().style.cursor = '';
   });
 }
 
@@ -7164,6 +7245,12 @@ function portCoastPoint(pid) {
   return Array.isArray(land) && land.length === 2 ? land : null;
 }
 
+function propHash(pid, kind, salt = 0) {
+  let h = (Number(pid) * 2654435761 + salt * 2246822519) >>> 0;
+  for (let i = 0; i < kind.length; i++) h = Math.imul(h ^ kind.charCodeAt(i), 1597334677) >>> 0;
+  return (h % 10000) / 10000; // [0, 1)
+}
+
 function propFeatures() {
   const features = [];
   for (const pid in state.provinces) {
@@ -7179,10 +7266,11 @@ function propFeatures() {
       const destroyed = !(port.hp > 0);
       const icon = ensurePropImage(BUILDING_PROP.Port, color, destroyed);
       if (icon) {
+        const portRot = Math.round((propHash(pid, 'Port', 3) - 0.5) * 18);
         features.push({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: portLand },
-          properties: { icon, destroyed, offset: [0, -PROP_IMAGE_PX * PROP_PORT_LIFT], order: 0 },
+          properties: { icon, destroyed, province: Number(pid), kind: 'Port', offset: [0, -PROP_IMAGE_PX * PROP_PORT_LIFT], rotate: portRot, order: 0 },
         });
       }
     }
@@ -7190,12 +7278,16 @@ function propFeatures() {
       const destroyed = !(b.hp > 0);
       const icon = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed);
       if (!icon) return;
-      // Deslocamento em pixels da imagem (o MapLibre multiplica por icon-size).
-      const dx = (i - (row.length - 1) / 2) * PROP_IMAGE_PX * PROP_SPACING;
+      // Desalinhamento orgânico determinístico para não parecerem blocos colados em linha reta
+      const jx = (propHash(pid, b.kind, 1) - 0.5) * 0.28;
+      const jy = (propHash(pid, b.kind, 2) - 0.5) * 0.42 + (row.length > 1 ? (i % 2 === 0 ? -0.22 : 0.22) : 0);
+      const rot = Math.round((propHash(pid, b.kind, 3) - 0.5) * 28);
+      const dx = ((i - (row.length - 1) / 2) * PROP_SPACING + jx) * PROP_IMAGE_PX;
+      const dy = -(PROP_LIFT + jy) * PROP_IMAGE_PX;
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: c },
-        properties: { icon, destroyed, offset: [dx, -PROP_IMAGE_PX * PROP_LIFT], order: i },
+        properties: { icon, destroyed, province: Number(pid), kind: b.kind, offset: [dx, dy], rotate: rot, order: i },
       });
     });
   }
@@ -7815,12 +7907,24 @@ function updateArmyActionButtons() {
   $('btnAirRecon').classList.toggle('active-mode', orderMode === 'air_recon');
 }
 
+function armyGroupKey(a) {
+  if (!a) return '';
+  const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
+  if (!moving) return `S:${a.location}|O:${a.owner}`;
+  const to = a.movement.path[0];
+  const frac = 1 - (a.movement.ticks_left || 0) / Math.max(1, a.movement.ticks_total || 1);
+  const bucket = Math.round(frac * 6);
+  return `M:${a.location}->${to}:${bucket}|O:${a.owner}`;
+}
+
 function renderRoster() {
   const box = $('unitRoster');
   if (!state) { box.replaceChildren(); lastRosterSig = ''; return; }
+  const selA = selArmy != null ? state.armies?.[selArmy] : null;
+  const selKey = selA ? armyGroupKey(selA) : '';
   const armiesToShow = Object.values(state.armies || {})
-    .filter(a => a.location === selProv || a.id === selArmy)
-    .sort((a, b) => a.id - b.id);
+    .filter(a => a.location === selProv || a.id === selArmy || (selKey && armyGroupKey(a) === selKey))
+    .sort((a, b) => (a.id === selArmy ? -1 : b.id === selArmy ? 1 : a.id - b.id));
   const sig = JSON.stringify([
     currentLang,
     selProv,
@@ -8699,6 +8803,7 @@ function syncPosture(army, isOwnArmy, isMoving) {
 
 // ---- Painel de unidade selecionada ----
 const NATO_GLYPH = { Infantry: '✕', Mechanized: '⊠', Tank: '⬭', Artillery: '●', AntiAir: '⌒', Aircraft: '✈', Navy: '⚓' };
+let upSpriteKey = '';
 function renderUnitPanel(army) {
   const panel = $('unitPanel');
   if (!panel) return;
@@ -8729,12 +8834,32 @@ function renderUnitPanel(army) {
   const moving = Boolean(army.movement?.path?.length);
   const owner = state.players?.[army.owner];
 
+  const definitionId = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
+  const troop = (definitionId && troopById[definitionId]) || (troopByCategory && troopByCategory[UNIT_KIND_CATEGORY[mainKind]]) || null;
+  const facColor = factionOf(army.owner)?.color || '#38bdf8';
+
   $('upCount').textContent = t('upUnits', { n: units.length });
-  $('upOwner').textContent = `${owner?.name || '?'} · ${own ? unitLabel(mainKind) : (hostile ? t('upHostile') : t('upAllied'))}`;
+  $('upOwner').textContent = `${owner?.name || '?'} · ${own ? (troop?.name || unitLabel(mainKind)) : (hostile ? t('upHostile') : t('upAllied'))}`;
   $('upName').textContent = `${t('upArmyName', { id: army.id })}`;
-  const armored = mainKind === 'Tank' || mainKind === 'Mechanized';
-  $('upTank').style.display = armored ? 'block' : 'none';
-  $('upSymbol').style.display = armored ? 'none' : 'grid';
+
+  const upCanvas = $('upSprite');
+  let spriteShown = false;
+  if (troop && upCanvas) {
+    const { key, entry } = requestTintedSprite(troop, 'leste', false, facColor);
+    if (entry.status === 'ready' && entry.canvas) {
+      if (upSpriteKey !== key) {
+        upCanvas.width = entry.canvas.width;
+        upCanvas.height = entry.canvas.height;
+        const ctx = upCanvas.getContext('2d');
+        ctx.clearRect(0, 0, upCanvas.width, upCanvas.height);
+        ctx.drawImage(entry.canvas, 0, 0);
+        upSpriteKey = key;
+      }
+      spriteShown = true;
+    }
+  }
+  if (upCanvas) upCanvas.style.display = spriteShown ? 'block' : 'none';
+  $('upSymbol').style.display = spriteShown ? 'none' : 'grid';
   $('upSymbolGlyph').textContent = NATO_GLYPH[mainKind] || '✕';
   $('upSymbol').classList.toggle('hostile', hostile);
   $('upBadge').classList.toggle('hostile', hostile);
@@ -8773,6 +8898,9 @@ function renderUnitPanel(army) {
 
 // ---- S2: Dossiê de província (província selecionada, nenhum exército) ----
 let pdActionsSig = '';
+let pdBldgsSig = '';
+let pdBldgSpriteKey = '';
+let selBldgKind = null;
 function pdQueueItem(label, kind, ticksLeft, total) {
   const pct = total > 0 ? Math.round(((total - ticksLeft) / total) * 100) : 0;
   return `<div class="pd-q"><div><span>${escHtml(label)} · ${escHtml(kind)}</span><b>${escHtml(formatEta(ticksLeft))}</b></div><i><u style="width:${Math.max(0, Math.min(100, pct))}%"></u></i></div>`;
@@ -8823,14 +8951,61 @@ function renderProvPanel() {
   $('pdOcc').textContent = t('pdOccTicks', { n: occ });
 
   const bldgs = Object.values(p.buildings || {});
-  $('pdBldgs').innerHTML = p.is_sea ? '' : p.buildings == null
-    ? `<span class="pd-chip none">${escHtml(t('pdFogged'))}</span>`
-    : bldgs.length
-    ? bldgs.map(b => {
-      const max = b.max_hp || state.config?.buildings?.[b.kind]?.max_hp || b.hp || 1;
-      return `<span class="pd-chip${b.hp < max ? ' damaged' : ''}">${escHtml(bldgLabel(b.kind))} ${b.hp}/${max}</span>`;
-    }).join('')
-    : `<span class="pd-chip none">${escHtml(t('pdNoBldg'))}</span>`;
+  const bldgSig = JSON.stringify([selProv, p.is_sea, p.buildings == null, selBldgKind, bldgs.map(b => [b.kind, b.hp, b.max_hp])]);
+  if (bldgSig !== pdBldgsSig) {
+    pdBldgsSig = bldgSig;
+    $('pdBldgs').innerHTML = p.is_sea ? '' : p.buildings == null
+      ? `<span class="pd-chip none">${escHtml(t('pdFogged'))}</span>`
+      : bldgs.length
+      ? bldgs.map(b => {
+        const max = b.max_hp || state.config?.buildings?.[b.kind]?.max_hp || b.hp || 1;
+        const propName = BUILDING_PROP[b.kind];
+        const ico = propName ? `<img src="/assets/props/${propName}?v=${PROP_ASSET_VERSION}" alt="">` : '';
+        const activeCls = selBldgKind === b.kind ? ' active' : '';
+        return `<button type="button" class="pd-chip${b.hp < max ? ' damaged' : ''}${activeCls}" data-pd-bldg="${escHtml(b.kind)}">${ico}<span>${escHtml(bldgLabel(b.kind))} ${b.hp}/${max}</span></button>`;
+      }).join('')
+      : `<span class="pd-chip none">${escHtml(t('pdNoBldg'))}</span>`;
+  }
+
+  const selBldg = selBldgKind && p.buildings ? p.buildings[selBldgKind] : null;
+  const bPreview = $('pdBldgPreview');
+  if (bPreview) {
+    if (selBldg && BUILDING_PROP[selBldg.kind]) {
+      bPreview.style.display = 'grid';
+      const maxHp = selBldg.max_hp || state.config?.buildings?.[selBldg.kind]?.max_hp || selBldg.hp || 1;
+      const curHp = Math.max(0, selBldg.hp || 0);
+      const hpPct = Math.round((curHp / Math.max(1, maxHp)) * 100);
+      const destroyed = curHp <= 0;
+      $('pdBldgName').textContent = bldgLabel(selBldg.kind);
+      const stEl = $('pdBldgStatus');
+      if (destroyed) { stEl.textContent = 'DESTRUÍDO'; stEl.className = 'pd-bldg-status bad'; }
+      else if (curHp < maxHp) { stEl.textContent = 'DANIFICADO'; stEl.className = 'pd-bldg-status warn'; }
+      else { stEl.textContent = 'OPERACIONAL'; stEl.className = 'pd-bldg-status'; }
+      $('pdBldgHpTxt').textContent = `${curHp}/${maxHp}`;
+      const bar = $('pdBldgHpBar');
+      bar.style.width = `${hpPct}%`;
+      bar.className = hpPct < 35 ? 'red' : hpPct < 70 ? 'amber' : '';
+
+      const bColor = p.owner != null ? factionOf(p.owner)?.color : null;
+      const propName = BUILDING_PROP[selBldg.kind];
+      const entry = requestPropSprite(propName, bColor);
+      const spKey = `${propName}|${bColor || 'none'}|${destroyed ? 1 : 0}`;
+      const bCanvas = $('pdBldgSprite');
+      if (entry.status === 'ready' && entry.canvas && bCanvas && pdBldgSpriteKey !== spKey) {
+        bCanvas.width = entry.canvas.width;
+        bCanvas.height = entry.canvas.height;
+        const ctx = bCanvas.getContext('2d');
+        ctx.clearRect(0, 0, bCanvas.width, bCanvas.height);
+        ctx.filter = destroyed ? 'grayscale(1) brightness(0.65)' : 'none';
+        ctx.drawImage(entry.canvas, 0, 0);
+        ctx.filter = 'none';
+        pdBldgSpriteKey = spKey;
+      }
+    } else {
+      bPreview.style.display = 'none';
+      if (selBldgKind && (!p.buildings || !p.buildings[selBldgKind])) selBldgKind = null;
+    }
+  }
 
   const q = [];
   (state.production || []).filter(o => o.province === selProv).forEach(o => {
@@ -10055,10 +10230,27 @@ function splitSelectedArmy() {
 }
 $('waSplit')?.addEventListener('click', splitSelectedArmy);
 $('waPosture')?.addEventListener('click', () => $('btnFortify')?.click());
+// Oculta o tooltip de ordem/rota quando o cursor entra no painel lateral
+$('sideDrawer')?.addEventListener('mouseenter', () => {
+  if (typeof clearOrderPreview === 'function') clearOrderPreview();
+  const tip = $('orderPreviewTip');
+  if (tip) tip.style.display = 'none';
+});
 // S2: ações do dossiê de província
 $('pdActions')?.addEventListener('click', ev => {
   const b = ev.target.closest('button[data-pd-act]');
   if (b && !b.disabled) onProvPanelAction(b.dataset.pdAct);
+});
+$('pdBldgs')?.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-pd-bldg]');
+  if (!b) return;
+  const kind = b.dataset.pdBldg;
+  selBldgKind = selBldgKind === kind ? null : kind;
+  renderProvPanel();
+});
+$('pdBldgClose')?.addEventListener('click', () => {
+  selBldgKind = null;
+  renderProvPanel();
 });
 // S1: sala de operações
 $('btnLobby')?.addEventListener('click', openLobby);

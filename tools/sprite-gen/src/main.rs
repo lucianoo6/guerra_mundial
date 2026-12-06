@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use clap::Parser;
-use sprite_gen::camera::{DIRS, PROP_SPAN, PROP_YAW_DEG};
+use sprite_gen::camera::{DIRS, PROP_ELEV_DEG, PROP_SPAN, PROP_YAW_DEG};
 use sprite_gen::materials::CamoPalette;
 use sprite_gen::models::artillery::{eval_artillery, ArtilleryParams};
 use sprite_gen::models::mechanized::{eval_mechanized, MechanizedParams};
@@ -63,6 +63,10 @@ struct Cli {
     /// Caminho do arquivo de registro de tropas
     #[arg(long, default_value = "troops/registry.json")]
     registry_path: PathBuf,
+
+    /// Mantém o visual antigo de maquete nas construções (padrão: visão de satélite 90°)
+    #[arg(long)]
+    classic_props: bool,
 
     /// Desativa recorte automático de margem (útil para comparação 1:1 com protótipo)
     #[arg(long)]
@@ -275,7 +279,9 @@ fn main() {
                 continue;
             }
         }
-        let cfg = RenderConfig::new(cli.size, cli.ss, PROP_SPAN, CamoPalette::Olive);
+        let cfg = RenderConfig::new(cli.size, cli.ss, PROP_SPAN, CamoPalette::Olive)
+            .with_elev(PROP_ELEV_DEG)
+            .with_satellite(!cli.classic_props);
         let raw = render_model(&func, PROP_YAW_DEG, cfg);
         let final_sp = if cli.no_crop {
             raw

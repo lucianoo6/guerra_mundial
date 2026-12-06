@@ -168,6 +168,22 @@
     }
   },
   {
+    "id": "mig-23mf-flogger",
+    "name": "MiG-23MF Flogger",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/mig-23mf-flogger/leste.png",
+      "nordeste": "custom/mig-23mf-flogger/nordeste.png",
+      "noroeste": "custom/mig-23mf-flogger/noroeste.png",
+      "norte": "custom/mig-23mf-flogger/norte.png",
+      "oeste": "custom/mig-23mf-flogger/oeste.png",
+      "sudeste": "custom/mig-23mf-flogger/sudeste.png",
+      "sudoeste": "custom/mig-23mf-flogger/sudoeste.png",
+      "sul": "custom/mig-23mf-flogger/sul.png"
+    }
+  },
+  {
     "id": "proc-blindado-8x8",
     "name": "Blindado 8x8",
     "category": "mechanized",
