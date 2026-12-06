@@ -201,6 +201,7 @@ async fn main() {
     let troops = Arc::new(TroopStore::load(troops_dir).expect("falha ao carregar tropas"));
     let mut config: GameConfig = load_config("data/config.json", "data/techs.json");
     config.unit_definitions = troops.definitions(&config);
+    let current_unit_definitions = config.unit_definitions.clone();
     let mut mgr_builder = MatchManager::new(
         world,
         scenario,
@@ -228,7 +229,7 @@ async fn main() {
     match storage.load_matches().await {
         Ok(saved) => {
             let mut restored = 0usize;
-            for rec in saved {
+            for mut rec in saved {
                 if rec.state.provinces.len() != expected_provinces {
                     tracing::warn!(
                         match_id = %rec.id,
@@ -238,6 +239,10 @@ async fn main() {
                     );
                     continue;
                 }
+                // Modelos do painel são dados de configuração, não progresso da
+                // campanha. Atualiza saves existentes para que ajustes de
+                // velocidade e balanceamento também alcancem partidas restauradas.
+                rec.state.config.unit_definitions = current_unit_definitions.clone();
                 manager.load_record(rec, true);
                 restored += 1;
             }
