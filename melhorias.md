@@ -187,3 +187,7 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Ordenar o retorno à província de origem durante um trecho agora faz a unidade inverter imediatamente na posição atual; ela não precisa mais concluir o destino antigo antes de voltar.
 - Quando a rota nova se sobrepõe à antiga, somente o comando da nova rota é processado; o clique antigo não pode mais sobrescrever a inversão. O cronômetro também passa a mostrar o tempo até o ponto intermediário, não até a província final.
 - Ao selecionar uma tropa em marcha, o trecho já percorrido também aparece tracejado em branco e fica clicável; escolher um ponto atrás faz a unidade inverter imediatamente e recuar somente até aquele ponto.
+# Rotas completas durante o movimento
+
+- Ao selecionar uma unidade que já está em deslocamento e clicar em **Mover**, toda a malha de rotas compatível fica destacada, como ocorre quando a unidade está parada em uma província.
+- O trecho atual continua destacado separadamente, mas não esconde as demais opções de caminho e retorno.

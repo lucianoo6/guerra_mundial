@@ -5999,6 +5999,35 @@ function setMapCursorClass(cls) {
   }
 }
 
+function syncMoveRouteNetwork() {
+  if (!map || !mapReady) return;
+  const army = selArmy != null ? state?.armies?.[selArmy] : null;
+  const active = Boolean(army && army.owner === me() && orderMode === 'move' && !armyHasOnlyAircraft(army));
+  const pureNavy = active && isNavyArmy(army);
+  const landOpacity = active && !pureNavy
+    ? ['interpolate', ['linear'], ['zoom'], 1.2, 0.42, 2.2, 0.82, 4.5, 1]
+    : ['interpolate', ['linear'], ['zoom'], 1.5, 0.0, 2.5, 0.65, 4.5, 0.95];
+  const landCasingOpacity = active && !pureNavy
+    ? ['interpolate', ['linear'], ['zoom'], 1.2, 0.55, 2.2, 0.9, 4.5, 1]
+    : ['interpolate', ['linear'], ['zoom'], 1.5, 0.0, 2.5, 0.55, 4.5, 0.85];
+  const seaOpacity = active && pureNavy
+    ? ['interpolate', ['linear'], ['zoom'], 1.0, 0.6, 2.2, 0.9, 4.5, 1]
+    : ['interpolate', ['linear'], ['zoom'], 1.2, 0.35, 2.8, 0.75, 5, 0.95];
+  const amphibOpacity = active
+    ? ['interpolate', ['linear'], ['zoom'], 1.0, 0.5, 2.2, 0.85, 4.5, 1]
+    : ['interpolate', ['linear'], ['zoom'], 1.4, 0.15, 2.6, 0.7, 4.5, 0.95];
+
+  map.setPaintProperty('net-land-line', 'line-color', active && !pureNavy ? 'rgba(125, 211, 252, 0.92)' : 'rgba(226, 232, 240, 0.26)');
+  map.setPaintProperty('net-land-line', 'line-width', active && !pureNavy ? ['interpolate', ['linear'], ['zoom'], 1.5, 1.15, 5, 2.2] : ['interpolate', ['linear'], ['zoom'], 1.8, 0.7, 5, 1.4]);
+  map.setPaintProperty('net-land-line', 'line-opacity', landOpacity);
+  map.setPaintProperty('net-land-casing', 'line-opacity', landCasingOpacity);
+  map.setPaintProperty('net-amphib-line', 'line-opacity', amphibOpacity);
+  map.setPaintProperty('net-sea-line', 'line-opacity', seaOpacity);
+  map.setPaintProperty('net-nodes', 'circle-opacity', active
+    ? ['interpolate', ['linear'], ['zoom'], 1.2, 0.45, 2.4, 0.85, 5, 1]
+    : ['interpolate', ['linear'], ['zoom'], 2.0, 0.0, 3.0, 0.7, 5, 0.95]);
+}
+
 function clearOrderPreview() {
   hoverProvId = null;
   hoverPoint = null;
@@ -7657,6 +7686,7 @@ function render() {
     } else if (selArmy == null && orderMode !== 'missile') {
       clearOrderPreview();
     }
+    syncMoveRouteNetwork();
     renderArmies();
     renderProps();
   }
