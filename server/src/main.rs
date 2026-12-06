@@ -416,6 +416,7 @@ async fn list_troops(State(s): State<AppState>) -> impl IntoResponse {
 struct TroopImageQuery {
     size: Option<u32>,
     mask: Option<u8>,
+    height: Option<u8>,
 }
 
 async fn troop_image(
@@ -545,14 +546,15 @@ async fn flags_css() -> impl IntoResponse {
     )
 }
 
-/// Sprite de construção embutido (`?size=128` para a versão reduzida, `?mask=1` para a máscara).
+/// Sprite de construção embutido (`?size=128` para a versão reduzida, `?mask=1` para a máscara, `?height=1` para o mapa de altura 3D).
 async fn prop_image_handler(
     Path(name): Path<String>,
     Query(q): Query<TroopImageQuery>,
 ) -> impl IntoResponse {
     let small = q.size.is_some_and(|px| px <= 128);
     let mask = q.mask == Some(1);
-    match props::prop_image(&name, small, mask) {
+    let height = q.height == Some(1);
+    match props::prop_image(&name, small, mask, height) {
         Some(bytes) => (
             StatusCode::OK,
             [

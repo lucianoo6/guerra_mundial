@@ -692,6 +692,9 @@ mod tests {
                     provinces: vec!["BRA".into()],
                     capital: None,
                     starting_units: vec![],
+                    research_speed_pct: 100,
+                    starting_techs: vec![],
+                    resource_multipliers: None,
                 },
                 ScenarioPlayer {
                     id: 2,
@@ -699,6 +702,9 @@ mod tests {
                     provinces: vec!["ARG".into()],
                     capital: None,
                     starting_units: vec![],
+                    research_speed_pct: 100,
+                    starting_techs: vec![],
+                    resource_multipliers: None,
                 },
             ],
         };
@@ -907,6 +913,9 @@ mod tests {
                     provinces: vec!["BRA".into()],
                     capital: None,
                     starting_units: vec![UnitKind::Infantry],
+                    research_speed_pct: 100,
+                    starting_techs: vec![],
+                    resource_multipliers: None,
                 },
                 ScenarioPlayer {
                     id: 2,
@@ -914,6 +923,9 @@ mod tests {
                     provinces: vec!["ARG".into()],
                     capital: None,
                     starting_units: vec![UnitKind::Infantry],
+                    research_speed_pct: 100,
+                    starting_techs: vec![],
+                    resource_multipliers: None,
                 },
             ],
         };

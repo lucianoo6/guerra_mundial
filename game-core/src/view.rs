@@ -64,6 +64,9 @@ pub struct PlayerPublicInfo {
         deserialize_with = "double_option::deserialize"
     )]
     pub active_research: Option<Option<ResearchOrder>>,
+    /// Velocidade de pesquisa da nação em percentual (100 = 1.00x; enviada apenas ao próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub research_speed_pct: Option<u16>,
     /// Estabilidade interna (média de moral, 0..=100; enviada apenas ao próprio jogador).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stability: Option<u8>,
@@ -440,6 +443,7 @@ impl GameState {
                         resources: is_me.then_some(pl.resources),
                         researched_techs: is_me.then(|| pl.researched_techs.clone()),
                         active_research: is_me.then(|| pl.active_research.clone()),
+                        research_speed_pct: is_me.then_some(pl.research_speed_pct),
                         stability: is_me.then(|| self.player_stability(pl.id)),
                         victory_points: self.player_victory_points(pl.id),
                         home_province: pl.core_provinces.iter().next().copied(),

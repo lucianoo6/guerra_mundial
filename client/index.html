@@ -2397,17 +2397,17 @@
   <div class="top-res-pill" id="resMoneyPill" title="Dinheiro">
     <span id="icoMoney" class="res-ico"></span>
     <span id="rMoney">-</span>
-    <span id="rMoneyRate" class="res-rate zero">0/t</span>
+    <span id="rMoneyRate" class="res-rate zero">0/h</span>
   </div>
   <div class="top-res-pill" id="resMetalPill" title="Metal">
     <span id="icoMetal" class="res-ico"></span>
     <span id="rMetal">-</span>
-    <span id="rMetalRate" class="res-rate zero">0/t</span>
+    <span id="rMetalRate" class="res-rate zero">0/h</span>
   </div>
   <div class="top-res-pill" id="resOilPill" title="Petróleo">
     <span id="icoOil" class="res-ico"></span>
     <span id="rOil">-</span>
-    <span id="rOilRate" class="res-rate zero">0/t</span>
+    <span id="rOilRate" class="res-rate zero">0/h</span>
   </div>
   <span id="myVpBadge" class="pill speed" title="Pontos de Vitória / Meta">VP 0/0</span>
   <span id="myStability" class="pill ally" title="Estabilidade interna">Estab 100%</span>
@@ -3377,7 +3377,7 @@ const I18N = {
     oobPaused: 'Pausado', oobAir: 'Missão aérea', oobBombard: 'Bombardeio', oobAttack: 'Ataque → {p}', oobIdleSt: 'Em posição',
     oobEta: '{e} → {p}',
     pdTitle: 'Dossiê de província', pdMorale: 'Moral', pdTerrain: 'Terreno', pdIncome: 'Renda / ciclo', pdOccupation: 'Ocupação',
-    pdOccTicks: '{n} ticks sob ocupação', pdNoBldg: 'Sem construções', pdBuild: 'Construir', pdMobilize: 'Mobilizar',
+    pdOccTicks: '{eta} sob ocupação', pdNoBldg: 'Sem construções', pdBuild: 'Construir', pdMobilize: 'Mobilizar',
     pdCenter: 'Centralizar', pdSpy: 'Espionar', pdSabotage: 'Sabotar', pdMissile: 'Míssil', pdKeyProv: 'Província-chave',
     pdOwnerOf: 'Território de {n}', pdQueueUnit: 'Produção', pdQueueBldg: 'Obra',
     pdFogged: 'Sem inteligência — espione para revelar',
@@ -3413,7 +3413,7 @@ const I18N = {
     btnResearch: 'Pesquisar',
     prereq: 'Pré-req',
     noPrereq: 'Sem pré-requisito',
-    researchInProgress: 'Em andamento: {name} — {t}t ({eta}) restantes',
+    researchInProgress: 'Em andamento: {name} — {eta} restantes',
     researchSummary: 'Concluídas: {done} / {total}. Selecione uma tecnologia disponível.',
     installed: 'Instalado',
     buildingInProgress: 'Em construção...',
@@ -3438,7 +3438,7 @@ const I18N = {
     evAlertsEnabled: 'Notificações locais de ataque ativadas.',
     evAlertsDenied: 'Permissão de notificação recusada pelo navegador.',
     evAlertsUnsupported: 'Este navegador não suporta notificações locais.',
-    rateTip: '{name}: +{prod} produção / -{upkeep} manutenção a cada {iv}t (líquido {net}/tick)',
+    rateTip: '{name}: +{prod} produção / -{upkeep} manutenção a cada {iv} (líquido {net}/h)',
     airStrikeLbl: 'Ataque Aéreo',
     airReconLbl: 'Recon Aéreo',
     returningBase: 'Retornando à base',
@@ -3642,7 +3642,7 @@ const I18N = {
     oobPaused: 'Paused', oobAir: 'Air mission', oobBombard: 'Bombardment', oobAttack: 'Attack → {p}', oobIdleSt: 'Holding',
     oobEta: '{e} → {p}',
     pdTitle: 'Province dossier', pdMorale: 'Morale', pdTerrain: 'Terrain', pdIncome: 'Income / cycle', pdOccupation: 'Occupation',
-    pdOccTicks: '{n} ticks under occupation', pdNoBldg: 'No buildings', pdBuild: 'Build', pdMobilize: 'Mobilize',
+    pdOccTicks: '{eta} under occupation', pdNoBldg: 'No buildings', pdBuild: 'Build', pdMobilize: 'Mobilize',
     pdCenter: 'Center', pdSpy: 'Spy', pdSabotage: 'Sabotage', pdMissile: 'Missile', pdKeyProv: 'Key province',
     pdOwnerOf: 'Territory of {n}', pdQueueUnit: 'Production', pdQueueBldg: 'Construction',
     pdFogged: 'No intel — spy to reveal',
@@ -3678,7 +3678,7 @@ const I18N = {
     btnResearch: 'Research',
     prereq: 'Prereq',
     noPrereq: 'No prerequisite',
-    researchInProgress: 'In progress: {name} — {t}t ({eta}) left',
+    researchInProgress: 'In progress: {name} — {eta} left',
     researchSummary: 'Completed: {done} / {total}. Select an available technology.',
     installed: 'Installed',
     buildingInProgress: 'Under construction...',
@@ -3703,7 +3703,7 @@ const I18N = {
     evAlertsEnabled: 'Browser attack notifications enabled.',
     evAlertsDenied: 'Notification permission denied by browser.',
     evAlertsUnsupported: 'This browser does not support desktop notifications.',
-    rateTip: '{name}: +{prod} income / -{upkeep} upkeep every {iv}t (net {net}/tick)',
+    rateTip: '{name}: +{prod} income / -{upkeep} upkeep every {iv} (net {net}/h)',
     airStrikeLbl: 'Air Strike',
     airReconLbl: 'Air Recon',
     returningBase: 'Returning to base',
@@ -4318,12 +4318,11 @@ function computeEconomyRates() {
   return { prod, upkeep, netPerCycle, netPerTick, interval };
 }
 
-function formatRate(val) {
-  const rounded = Math.round(val * 10) / 10;
-  const txt = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-  if (rounded > 0) return { text: `+${txt}/t`, cls: 'res-rate pos' };
-  if (rounded < 0) return { text: `${txt}/t`, cls: 'res-rate neg' };
-  return { text: '0/t', cls: 'res-rate zero' };
+function formatRate(valPerTick) {
+  const perHour = Math.round(valPerTick * 3600);
+  if (perHour > 0) return { text: `+${fmtNum(perHour)}/h`, cls: 'res-rate pos' };
+  if (perHour < 0) return { text: `-${fmtNum(Math.abs(perHour))}/h`, cls: 'res-rate neg' };
+  return { text: '0/h', cls: 'res-rate zero' };
 }
 
 function fmtNum(v) {
@@ -4362,8 +4361,8 @@ function renderTopResourceBar() {
         name: t(field),
         prod: fmtNum(econ.prod[field]),
         upkeep: fmtNum(econ.upkeep[field]),
-        iv: econ.interval,
-        net: f.text.replace('/t', ''),
+        iv: formatEta(econ.interval),
+        net: f.text.replace('/h', ''),
       });
     }
   });
@@ -7112,35 +7111,42 @@ function applyArmySprite(m, sprite) {
 // com escala contínua por zoom e cada construção tingida pela cor do dono da província.
 const PROP_MIN_ZOOM = 4.6;
 const PROP_FADE_ZOOM = 4.9;
-const PROP_MAX_ZOOM_REF = 8;
-const PROP_MIN_PX = 20;
-const PROP_MAX_PX = 42;
-const PROP_IMAGE_PX = 128; // tamanho lógico das imagens (256 px com pixelRatio 2)
-const PROP_SPACING = 1.32; // espaçamento generoso entre complexos no plano do chão
+const PROP_3D_MIN_ZOOM = 5.2; // a partir daqui a CustomLayer WebGL2 extruda o volume 3D pelo heightmap
+const PROP_HIRES_ZOOM = 6.5; // troca 128 px -> 256 px sem cintilação (sem mipmap no MapLibre)
+const PROP_REF_ZOOM = 8;
+const PROP_REF_PX = 128; // tamanho lógico fixo em zoom 8 (2^z mantém área geográfica constante)
+const PROP_IMAGE_PX = 128; // tamanho lógico das imagens (128 px = 1x, 256 px = 2x)
+const PROP_MERC_SIZE = PROP_REF_PX / (512 * Math.pow(2, PROP_REF_ZOOM)); // tamanho geográfico fixo em Mercator
+const PROP_3D_HEIGHT_MERC = PROP_MERC_SIZE * 0.44; // altura 3D real (volume proporcional ao protótipo 1.5x)
+const PROP_SPACING = 1.15; // espaçamento entre complexos no plano do chão
 const PROP_PORT_LIFT = 0; // porto ancorado diretamente sobre a linha da costa
-const PROP_LIFT = 1.08; // posiciona os complexos ao redor do centro da província
-const PROP_ACTIVE_ALPHA = 0.88; // leve transparência para integrar à textura do satélite
+const PROP_LIFT = 0.96; // posiciona os complexos ao redor do centro da província
+const PROP_ACTIVE_ALPHA = 0.92; // leve transparência para integrar à textura do satélite
 const PROP_DESTROYED_ALPHA = 0.45;
 const PROP_SOURCE = 'province-props';
-const PROP_ASSET_VERSION = 'sat90d';
+const PROP_3D_LAYER = 'province-props-3d';
+const PROP_ASSET_VERSION = 'sat90h';
 const BUILDING_PROP = {
   Barracks: 'barracks', Factory: 'factory', Airbase: 'airbase', Port: 'port',
   SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar',
 };
 const BUILDING_PROP_ORDER = ['Fortification', 'Barracks', 'Factory', 'SupplyDepot', 'Airbase', 'Port', 'RadarStation'];
 
-function requestPropSprite(name, color) {
-  const key = `prop:${name}|${PROP_ASSET_VERSION}|256|${color || 'none'}`;
-  const baseUrl = `/assets/props/${name}?v=${PROP_ASSET_VERSION}`;
-  const maskUrl = `/assets/props/${name}?mask=1&v=${PROP_ASSET_VERSION}`;
-  return requestTintedImage(key, baseUrl, maskUrl, color, `prop/${name}`);
+function requestPropSprite(name, color, small = false) {
+  const sz = small ? 128 : 256;
+  const sizeQ = small ? '&size=128' : '';
+  const key = `prop:${name}|${PROP_ASSET_VERSION}|${sz}|${color || 'none'}`;
+  const baseUrl = `/assets/props/${name}?v=${PROP_ASSET_VERSION}${sizeQ}`;
+  const maskUrl = `/assets/props/${name}?mask=1&v=${PROP_ASSET_VERSION}${sizeQ}`;
+  return requestTintedImage(key, baseUrl, maskUrl, color, `prop/${name}@${sz}`);
 }
 
-// Registra no mapa a imagem tingida com gradação de satélite e borda suavizada no terreno.
-function ensurePropImage(name, color, destroyed) {
-  const entry = requestPropSprite(name, color);
+// Registra no mapa a imagem tingida (128 px para zoom baixo ou 256 px para zoom alto) com gradação de satélite.
+function ensurePropImage(name, color, destroyed, small = false) {
+  const entry = requestPropSprite(name, color, small);
   if (entry.status !== 'ready') return null;
-  const id = `prop-${PROP_ASSET_VERSION}-${name}-${(color || 'none').replace('#', '')}${destroyed ? '-x' : ''}`;
+  const sz = small ? 128 : 256;
+  const id = `prop-${PROP_ASSET_VERSION}-${sz}-${name}-${(color || 'none').replace('#', '')}${destroyed ? '-x' : ''}`;
   if (map.hasImage(id)) return id;
   const src = entry.canvas;
   const w = src.width, h = src.height;
@@ -7148,33 +7154,42 @@ function ensurePropImage(name, color, destroyed) {
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
+  // Detecta se o sprite é um bloco quadrado opaco (procedural) ou silhueta transparente recortada
+  const probe = src.getContext('2d', { willReadFrequently: true }).getImageData(4, 4, 1, 1).data[3];
+  const isOpaqueSquare = probe > 180;
   // Gradação realista de satélite (menos brilho artificial, tons terrosos compatíveis com Esri Imagery)
   ctx.filter = destroyed
     ? 'grayscale(1) brightness(0.54) contrast(1.14)'
     : 'brightness(0.75) contrast(1.12) saturate(0.76) sepia(0.10)';
-  // Recorta 2.5% da borda dura externa e expande levemente para eliminar a moldura preta quadrada
-  const pad = Math.round(w * 0.025);
-  ctx.drawImage(src, pad, pad, w - pad * 2, h - pad * 2, 0, 0, w, h);
+  if (isOpaqueSquare) {
+    // Recorta 2.5% da borda dura externa e expande levemente para eliminar a moldura preta quadrada
+    const pad = Math.round(w * 0.025);
+    ctx.drawImage(src, pad, pad, w - pad * 2, h - pad * 2, 0, 0, w, h);
+  } else {
+    ctx.drawImage(src, 0, 0, w, h);
+  }
   ctx.filter = 'none';
-  // Vinheta suave nas bordas para o pátio de concreto se fundir organicamente ao terreno
   const imgData = ctx.getImageData(0, 0, w, h);
-  const d = imgData.data;
-  const edge = w * 0.13;
-  for (let y = 0; y < h; y++) {
-    const dy = Math.min(y, h - 1 - y);
-    const fy = dy >= edge ? 1 : dy / edge;
-    for (let x = 0; x < w; x++) {
-      const dx = Math.min(x, w - 1 - x);
-      const fx = dx >= edge ? 1 : dx / edge;
-      const f = fx * fy;
-      if (f < 1) {
-        const smooth = f * f * (3 - 2 * f);
-        const idx = (y * w + x) * 4 + 3;
-        d[idx] = Math.round(d[idx] * smooth);
+  if (isOpaqueSquare) {
+    // Vinheta suave nas bordas para o pátio de concreto se fundir organicamente ao terreno
+    const d = imgData.data;
+    const edge = w * 0.13;
+    for (let y = 0; y < h; y++) {
+      const dy = Math.min(y, h - 1 - y);
+      const fy = dy >= edge ? 1 : dy / edge;
+      for (let x = 0; x < w; x++) {
+        const dx = Math.min(x, w - 1 - x);
+        const fx = dx >= edge ? 1 : dx / edge;
+        const f = fx * fy;
+        if (f < 1) {
+          const smooth = f * f * (3 - 2 * f);
+          const idx = (y * w + x) * 4 + 3;
+          d[idx] = Math.round(d[idx] * smooth);
+        }
       }
     }
+    ctx.putImageData(imgData, 0, 0);
   }
-  ctx.putImageData(imgData, 0, 0);
   map.addImage(id, imgData, { pixelRatio: w / PROP_IMAGE_PX });
   return id;
 }
@@ -7188,11 +7203,10 @@ function ensurePropLayer() {
     source: PROP_SOURCE,
     minzoom: PROP_MIN_ZOOM,
     layout: {
-      'icon-image': ['get', 'icon'],
-      'icon-size': ['interpolate', ['exponential', 1.4], ['zoom'],
-        PROP_MIN_ZOOM, PROP_MIN_PX / PROP_IMAGE_PX,
-        PROP_MAX_ZOOM_REF, PROP_MAX_PX / PROP_IMAGE_PX,
-        10, (PROP_MAX_PX * 1.4) / PROP_IMAGE_PX],
+      'icon-image': ['step', ['zoom'], ['get', 'iconLo'], PROP_HIRES_ZOOM, ['get', 'iconHi']],
+      'icon-size': ['interpolate', ['exponential', 2], ['zoom'],
+        4, (PROP_REF_PX / PROP_IMAGE_PX) / Math.pow(2, PROP_REF_ZOOM - 4),
+        PROP_REF_ZOOM, PROP_REF_PX / PROP_IMAGE_PX],
       'icon-offset': ['get', 'offset'],
       'icon-rotate': ['get', 'rotate'],
       'icon-anchor': 'center',
@@ -7200,14 +7214,17 @@ function ensurePropLayer() {
       'icon-rotation-alignment': 'map',
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
-      'symbol-sort-key': ['get', 'order'],
+      'symbol-sort-key': ['get', 'sortKey'],
     },
     paint: {
       'icon-opacity': ['interpolate', ['linear'], ['zoom'],
         PROP_MIN_ZOOM, 0,
-        PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA]],
+        PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA],
+        PROP_3D_MIN_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA],
+        PROP_3D_MIN_ZOOM + 0.15, 0.001],
     },
   });
+  ensureProp3DLayer();
   map.on('click', PROP_SOURCE, e => {
     if (orderMode !== 'idle' || missileMode || spyMode) return;
     const f = e.features?.[0];
@@ -7264,20 +7281,32 @@ function propFeatures() {
     if (portLand) {
       const port = p.buildings.Port;
       const destroyed = !(port.hp > 0);
-      const icon = ensurePropImage(BUILDING_PROP.Port, color, destroyed);
-      if (icon) {
+      const iconLo = ensurePropImage(BUILDING_PROP.Port, color, destroyed, true);
+      const iconHi = ensurePropImage(BUILDING_PROP.Port, color, destroyed, false);
+      if (iconLo || iconHi) {
         const portRot = Math.round((propHash(pid, 'Port', 3) - 0.5) * 18);
+        const dy = -PROP_IMAGE_PX * PROP_PORT_LIFT;
         features.push({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: portLand },
-          properties: { icon, destroyed, province: Number(pid), kind: 'Port', offset: [0, -PROP_IMAGE_PX * PROP_PORT_LIFT], rotate: portRot, order: 0 },
+          properties: {
+            iconLo: iconLo || iconHi,
+            iconHi: iconHi || iconLo,
+            destroyed,
+            province: Number(pid),
+            kind: 'Port',
+            offset: [0, dy],
+            rotate: portRot,
+            sortKey: -portLand[1] + dy / 100000,
+          },
         });
       }
     }
     row.forEach((b, i) => {
       const destroyed = !(b.hp > 0);
-      const icon = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed);
-      if (!icon) return;
+      const iconLo = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed, true);
+      const iconHi = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed, false);
+      if (!iconLo && !iconHi) return;
       // Desalinhamento orgânico determinístico para não parecerem blocos colados em linha reta
       const jx = (propHash(pid, b.kind, 1) - 0.5) * 0.28;
       const jy = (propHash(pid, b.kind, 2) - 0.5) * 0.42 + (row.length > 1 ? (i % 2 === 0 ? -0.22 : 0.22) : 0);
@@ -7287,7 +7316,16 @@ function propFeatures() {
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: c },
-        properties: { icon, destroyed, province: Number(pid), kind: b.kind, offset: [dx, dy], rotate: rot, order: i },
+        properties: {
+          iconLo: iconLo || iconHi,
+          iconHi: iconHi || iconLo,
+          destroyed,
+          province: Number(pid),
+          kind: b.kind,
+          offset: [dx, dy],
+          rotate: rot,
+          sortKey: -c[1] + dy / 100000,
+        },
       });
     });
   }
@@ -7295,14 +7333,277 @@ function propFeatures() {
 }
 
 let lastPropSig = '';
+let prop3DInstances = [];
+let prop3DLayerReady = false;
+
+function createProp3DLayer() {
+  const GRID = 44; // 44x44 grade subdividida leve (3.872 triângulos por base visível)
+  const VS = `#version 300 es
+precision highp float;
+in vec2 aUV;
+uniform mat4 uMatrix;
+uniform vec2 uCenter;
+uniform vec2 uRot;
+uniform float uSize;
+uniform float uHs;
+uniform sampler2D uH;
+out vec2 vUV;
+void main() {
+  float h = textureLod(uH, aUV, 0.0).r * uHs;
+  vec2 local = (aUV - 0.5) * uSize;
+  vec2 rot = vec2(local.x * uRot.x - local.y * uRot.y, local.x * uRot.y + local.y * uRot.x);
+  vUV = aUV;
+  gl_Position = uMatrix * vec4(uCenter + rot, h, 1.0);
+}`;
+  const FS = `#version 300 es
+precision highp float;
+in vec2 vUV;
+out vec4 o;
+uniform sampler2D uCor;
+uniform sampler2D uH;
+uniform float uAlpha;
+uniform float uDestroyed;
+void main() {
+  vec4 c = texture(uCor, vUV);
+  if (c.a < 0.22) discard;
+  float aa = smoothstep(0.22, 0.72, c.a);
+  float t = 1.0 / 256.0;
+  float hl = texture(uH, vUV - vec2(t, 0.0)).r;
+  float hr = texture(uH, vUV + vec2(t, 0.0)).r;
+  float hu = texture(uH, vUV - vec2(0.0, t)).r;
+  float hd = texture(uH, vUV + vec2(0.0, t)).r;
+  vec2 grad = vec2(hr - hl, hd - hu) * 48.0;
+  float sl = length(grad);
+  // Escurece sutilmente paredes verticais para reforçar leitura de volume 3D + gradação satélite
+  vec3 col = c.rgb * (1.0 - 0.34 * smoothstep(0.45, 2.4, sl));
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(lum), col, uDestroyed > 0.5 ? 0.0 : 0.80);
+  col = (col - 0.5) * 1.08 + 0.5;
+  col *= (uDestroyed > 0.5 ? 0.56 : 0.82);
+  o = vec4(clamp(col, 0.0, 1.0), aa * uAlpha);
+}`;
+
+  const corTexCache = new Map(); // `${name}|${color}` -> WebGLTexture
+  const hTexCache = new Map(); // name -> { tex, ready }
+  let prog = null, vao = null, idxCount = 0, uLoc = {};
+
+  function compile(gl, type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.warn('prop3D shader err:', gl.getShaderInfoLog(sh));
+      gl.deleteShader(sh);
+      return null;
+    }
+    return sh;
+  }
+
+  function makeTex(gl, img, mips) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    if (mips) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  }
+
+  function getHeightTex(gl, name) {
+    let rec = hTexCache.get(name);
+    if (rec) return rec;
+    rec = { tex: null, ready: false };
+    hTexCache.set(name, rec);
+    const hUrl = `/assets/props/${name}?height=1&v=${PROP_ASSET_VERSION}`;
+    loadSpriteImage(hUrl)
+      .then(hImg => {
+        rec.tex = makeTex(gl, hImg, false);
+        rec.ready = true;
+        map?.triggerRepaint();
+      })
+      .catch(err => console.warn('prop3D height err:', name, err));
+    return rec;
+  }
+
+  function getTintedCorTex(gl, name, color) {
+    const key = `${name}|${color || 'none'}`;
+    const hit = corTexCache.get(key);
+    if (hit) return hit;
+    const entry = requestPropSprite(name, color, false);
+    if (entry.status !== 'ready' || !entry.canvas) return null;
+    const tex = makeTex(gl, entry.canvas, true);
+    corTexCache.set(key, tex);
+    return tex;
+  }
+
+  return {
+    id: PROP_3D_LAYER,
+    type: 'custom',
+    renderingMode: '3d',
+    onAdd(mapInst, gl) {
+      if (!(gl instanceof WebGL2RenderingContext)) {
+        console.warn('prop3D requer WebGL2; mantendo camada 2D.');
+        return;
+      }
+      const vs = compile(gl, gl.VERTEX_SHADER, VS);
+      const fs = compile(gl, gl.FRAGMENT_SHADER, FS);
+      if (!vs || !fs) return;
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.warn('prop3D link err:', gl.getProgramInfoLog(prog));
+        prog = null;
+        return;
+      }
+      uLoc = {
+        uMatrix: gl.getUniformLocation(prog, 'uMatrix'),
+        uCenter: gl.getUniformLocation(prog, 'uCenter'),
+        uRot: gl.getUniformLocation(prog, 'uRot'),
+        uSize: gl.getUniformLocation(prog, 'uSize'),
+        uHs: gl.getUniformLocation(prog, 'uHs'),
+        uCor: gl.getUniformLocation(prog, 'uCor'),
+        uH: gl.getUniformLocation(prog, 'uH'),
+        uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
+        uDestroyed: gl.getUniformLocation(prog, 'uDestroyed'),
+      };
+      const verts = new Float32Array((GRID + 1) * (GRID + 1) * 2);
+      let p = 0;
+      for (let y = 0; y <= GRID; y++) {
+        for (let x = 0; x <= GRID; x++) {
+          verts[p++] = x / GRID;
+          verts[p++] = y / GRID;
+        }
+      }
+      const indices = new Uint16Array(GRID * GRID * 6);
+      let k = 0;
+      for (let y = 0; y < GRID; y++) {
+        for (let x = 0; x < GRID; x++) {
+          const i = y * (GRID + 1) + x;
+          indices[k++] = i; indices[k++] = i + 1; indices[k++] = i + GRID + 1;
+          indices[k++] = i + 1; indices[k++] = i + GRID + 2; indices[k++] = i + GRID + 1;
+        }
+      }
+      idxCount = indices.length;
+      vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vb = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+      gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+      const aUV = gl.getAttribLocation(prog, 'aUV');
+      gl.enableVertexAttribArray(aUV);
+      gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 0, 0);
+      const ib = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      prop3DLayerReady = true;
+    },
+    render(gl, args) {
+      if (!prog || !vao || !prop3DInstances.length || !map) return;
+      const z = map.getZoom();
+      if (z < PROP_3D_MIN_ZOOM) return;
+      const matrix = args?.defaultProjectionData?.mainMatrix || args;
+      if (!matrix) return;
+      const bounds = map.getBounds();
+      const padLng = 4.0, padLat = 3.0;
+      const minLng = bounds.getWest() - padLng, maxLng = bounds.getEast() + padLng;
+      const minLat = bounds.getSouth() - padLat, maxLat = bounds.getNorth() + padLat;
+
+      const fade = Math.min(1, (z - PROP_3D_MIN_ZOOM) / 0.25);
+      gl.useProgram(prog);
+      gl.bindVertexArray(vao);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniformMatrix4fv(uLoc.uMatrix, false, matrix);
+      gl.uniform1f(uLoc.uSize, PROP_MERC_SIZE);
+      gl.uniform1f(uLoc.uHs, PROP_3D_HEIGHT_MERC);
+      gl.uniform1i(uLoc.uCor, 0);
+      gl.uniform1i(uLoc.uH, 1);
+
+      let lastCorKey = '', lastHName = '';
+      for (let i = 0; i < prop3DInstances.length; i++) {
+        const it = prop3DInstances[i];
+        if (it.lng < minLng || it.lng > maxLng || it.lat < minLat || it.lat > maxLat) continue;
+        const hRec = getHeightTex(gl, it.propName);
+        const corTex = getTintedCorTex(gl, it.propName, it.color);
+        if (!hRec.ready || !corTex) continue;
+        const corKey = `${it.propName}|${it.color || 'none'}`;
+        if (corKey !== lastCorKey) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, corTex);
+          lastCorKey = corKey;
+        }
+        if (it.propName !== lastHName) {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, hRec.tex);
+          lastHName = it.propName;
+        }
+        gl.uniform2f(uLoc.uCenter, it.mx, it.my);
+        gl.uniform2f(uLoc.uRot, it.cosR, it.sinR);
+        gl.uniform1f(uLoc.uAlpha, (it.destroyed ? PROP_DESTROYED_ALPHA : PROP_ACTIVE_ALPHA) * fade);
+        gl.uniform1f(uLoc.uDestroyed, it.destroyed ? 1.0 : 0.0);
+        gl.drawElements(gl.TRIANGLES, idxCount, gl.UNSIGNED_SHORT, 0);
+      }
+      gl.bindVertexArray(null);
+    },
+  };
+}
+
+function ensureProp3DLayer() {
+  if (!map || map.getLayer(PROP_3D_LAYER)) return;
+  try {
+    map.addLayer(createProp3DLayer());
+  } catch (err) {
+    console.warn('Falha ao adicionar camada 3D de construções:', err);
+  }
+}
+
 function renderProps() {
   if (!map || !mapReady || !state || !state.provinces) return;
   ensurePropLayer();
   const features = propFeatures();
-  const sig = features.map(f => f.properties.icon + f.geometry.coordinates.join(',')).join('|');
+  const sig = features.map(f => `${f.properties.iconLo}|${f.properties.iconHi}|${f.geometry.coordinates.join(',')}`).join(';');
   if (sig === lastPropSig) return;
   lastPropSig = sig;
   map.getSource(PROP_SOURCE).setData({ type: 'FeatureCollection', features });
+  // Sincroniza instâncias 3D em coordenadas Mercator (ordenadas por latitude: norte atrás)
+  prop3DInstances = features
+    .map(f => {
+      const [lng, lat] = f.geometry.coordinates;
+      const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
+      const [dx, dy] = f.properties.offset || [0, 0];
+      const rad = ((f.properties.rotate || 0) * Math.PI) / 180;
+      const cosR = Math.cos(rad), sinR = Math.sin(rad);
+      const ox = (dx / PROP_IMAGE_PX) * PROP_MERC_SIZE;
+      const oy = (dy / PROP_IMAGE_PX) * PROP_MERC_SIZE;
+      const pObj = state.provinces?.[f.properties.province];
+      const facColor = pObj?.owner != null ? factionOf(pObj.owner)?.color : null;
+      return {
+        propName: BUILDING_PROP[f.properties.kind] || 'barracks',
+        color: facColor,
+        lng, lat,
+        mx: mc.x + (ox * cosR - oy * sinR),
+        my: mc.y + (ox * sinR + oy * cosR),
+        cosR, sinR,
+        destroyed: Boolean(f.properties.destroyed),
+        sortKey: f.properties.sortKey || -lat,
+      };
+    })
+    .sort((a, b) => a.sortKey - b.sortKey);
+  if (prop3DLayerReady) map.triggerRepaint();
 }
 
 const VISION_KM_PER_LEVEL = 112;
@@ -8182,7 +8483,7 @@ function render() {
       const own = p.owner && state.players[p.owner] ? state.players[p.owner].name : t('neutral');
       const ti = TERRAIN_INFO[p.terrain || 'Plains'] || TERRAIN_INFO.Plains;
       const mStr = p.morale != null ? ` · ${t('morale')} ${p.morale}%` : '';
-      const occStr = p.occupation_ticks > 0 ? ` · ${t('occupation')} ${p.occupation_ticks}t` : '';
+      const occStr = p.occupation_ticks > 0 ? ` · ${t('occupation')} ${formatEta(p.occupation_ticks)}` : '';
       const vpStr = p.victory_points ? (p.is_key_province ? ` · ★ ${t('keyProv')} (${p.victory_points} VP)` : ` · ${p.victory_points} VP`) : '';
       const incStr = p.income ? ` · +$${fmtNum(p.income.money)} M${fmtNum(p.income.metal)} ${t('oilShort')}${fmtNum(p.income.oil)}` : '';
       provSummary = `${p.name} (${own}) · ${terrainLabel(p.terrain || 'Plains')} (${t('defShort')} ${ti.def}, ${t('movShort')} ${ti.mov})${mStr}${occStr}${vpStr}${incStr}`;
@@ -8236,13 +8537,13 @@ function render() {
   if (activeTab === 'province') {
     const qLines = [];
     (state.production || []).forEach(o => {
-    qLines.push(`[${t('qUnit')}] ${productionModelLabel(o)} · ${state.provinces[o.province]?.name || o.province} (${o.ticks_left}t · ${formatEta(o.ticks_left)})`);
+      qLines.push(`[${t('qUnit')}] ${productionModelLabel(o)} · ${state.provinces[o.province]?.name || o.province} (${formatEta(o.ticks_left)})`);
     });
     (state.constructions || []).forEach(c => {
-      qLines.push(`[${t('qBuilding')}] ${bldgLabel(c.kind)} · ${state.provinces[c.province]?.name || c.province} (${c.ticks_left}t · ${formatEta(c.ticks_left)})`);
+      qLines.push(`[${t('qBuilding')}] ${bldgLabel(c.kind)} · ${state.provinces[c.province]?.name || c.province} (${formatEta(c.ticks_left)})`);
     });
     (state.missiles || []).forEach(ms => {
-      qLines.push(`[${t('qMissile')} #${ms.id}] → ${state.provinces[ms.target]?.name || ms.target} (${ms.ticks_left}t)`);
+      qLines.push(`[${t('qMissile')} #${ms.id}] → ${state.provinces[ms.target]?.name || ms.target} (${formatEta(ms.ticks_left)})`);
     });
     $('queue').textContent = qLines.length ? qLines.join('\n') : t('queueEmpty');
   }
@@ -8948,7 +9249,7 @@ function renderProvPanel() {
     : '—';
   const occ = p.occupation_ticks || 0;
   $('pdOccRow').style.display = occ > 0 ? 'flex' : 'none';
-  $('pdOcc').textContent = t('pdOccTicks', { n: occ });
+  $('pdOcc').textContent = t('pdOccTicks', { eta: formatEta(occ) });
 
   const bldgs = Object.values(p.buildings || {});
   const bldgSig = JSON.stringify([selProv, p.is_sea, p.buildings == null, selBldgKind, bldgs.map(b => [b.kind, b.hp, b.max_hp])]);
@@ -9872,6 +10173,8 @@ function renderWarResearchModal() {
   const researched = new Set(mePl?.researched_techs || []);
   const active = mePl?.active_research || null;
   const res = mePl?.resources || null;
+  const resSpeedPct = mePl?.research_speed_pct || 100;
+  const effResearchTicks = (base) => Math.max(1, Math.round((base * 100) / Math.max(50, resSpeedPct)));
   const allTechs = state.config?.techs || {};
   const totalCount = Object.keys(allTechs).length;
 
@@ -9883,14 +10186,14 @@ function renderWarResearchModal() {
   } else {
     $('warResStatusLine').textContent = t('researchSummary', { done: researched.size, total: totalCount });
   }
-  $('warResFooterRight').textContent = `T:${state.tick}`;
+  $('warResFooterRight').textContent = `P&D ${(resSpeedPct / 100).toFixed(2)}x · T:${state.tick}`;
 
   if (!allTechs[selectedWarTechId]) {
     selectedWarTechId = Object.keys(allTechs)[0] || '';
   }
 
   const affordMask = Object.keys(allTechs).sort().map(id => canAffordCost(res, allTechs[id]?.cost) ? '1' : '0').join('');
-  const warSig = JSON.stringify([currentLang, Array.from(researched).sort(), active?.tech_id || null, selectedWarTechId, matchTickMs, affordMask]);
+  const warSig = JSON.stringify([currentLang, Array.from(researched).sort(), active?.tech_id || null, selectedWarTechId, matchTickMs, affordMask, resSpeedPct]);
   if (warSig === lastWarResSig) {
     // Atualiza progresso e ETA in-place sem destruir os botões a cada tick (corrige falha de clique em 5x/10x)
     if (active) {
@@ -9955,7 +10258,7 @@ function renderWarResearchModal() {
       btn.className = `war-tech-node ${status}${selectedWarTechId === tid ? ' selected' : ''}`;
       const ico = isDone ? '✓' : status === 'locked' ? '🔒' : tier;
       const pct = isActive ? Math.max(4, Math.min(100, Math.round(((active.ticks_total - active.ticks_left) / Math.max(1, active.ticks_total)) * 100))) : 0;
-      btn.innerHTML = `<span class="war-node-ico">${ico}</span><span><small>${escHtml(br.code)}-${tier}</small><b>${escHtml(techName(tech))}</b><em>${escHtml(formatEta(tech.research_ticks))} · $${fmtNum(tech.cost.money)}</em></span>${isActive ? `<span class="war-node-prog"><i style="width:${pct}%"></i></span>` : ''}`;
+      btn.innerHTML = `<span class="war-node-ico">${ico}</span><span><small>${escHtml(br.code)}-${tier}</small><b>${escHtml(techName(tech))}</b><em>${escHtml(formatEta(effResearchTicks(tech.research_ticks)))} · $${fmtNum(tech.cost.money)}</em></span>${isActive ? `<span class="war-node-prog"><i style="width:${pct}%"></i></span>` : ''}`;
       btn.onclick = () => { selectedWarTechId = tid; renderWarResearchModal(); };
       row.appendChild(btn);
     });
@@ -9981,7 +10284,7 @@ function renderWarResearchModal() {
   const ringCirc = 2 * Math.PI * 38;
   const ringOffset = ringCirc * (1 - ringPct / 100);
   const ringMain = isDone ? '✓' : isActive ? formatEta(active.ticks_left) : 'R&D';
-  const ringSub = isDone ? '100%' : isActive ? `${ringPct}%` : formatEta(tech.research_ticks);
+  const ringSub = isDone ? '100%' : isActive ? `${ringPct}%` : formatEta(effResearchTicks(tech.research_ticks));
   const gradStart = isDone ? '#22c55e' : '#0284c7';
   const gradEnd = isDone ? '#6ee7b7' : '#7dd3fc';
 
@@ -10003,7 +10306,7 @@ function renderWarResearchModal() {
     `<h3>${escHtml(techName(tech))}</h3>` +
     `<p>${escHtml(techDesc(tech))}</p>` +
     `<div class="war-tech-kv"><span>${escHtml(t('money'))}/${escHtml(t('metal'))}/${escHtml(t('oil'))}</span><b>$${fmtNum(tech.cost.money)} / ${fmtNum(tech.cost.metal)} / ${fmtNum(tech.cost.oil)}</b></div>` +
-    `<div class="war-tech-kv"><span>ETA</span><b>${escHtml(formatEta(tech.research_ticks))}</b></div>` +
+    `<div class="war-tech-kv"><span>ETA</span><b>${escHtml(formatEta(effResearchTicks(tech.research_ticks)))}</b></div>` +
     `<div class="war-tech-kv"><span>${escHtml(t('prereq'))}</span><b>${escHtml(preTxt)}</b></div>`;
 
   const actWrap = document.createElement('div');
