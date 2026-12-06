@@ -2,6 +2,13 @@
 
 Este arquivo registra as correções aplicadas ao projeto, com uma descrição simples do comportamento alterado.
 
+## 06/12/2026 — Ataque iniciado no meio da estrada
+
+- Emitir uma ordem de ataque para uma unidade parada ou em movimento no meio de um trecho preserva sua posição visual e lógica.
+- O progresso já percorrido no trecho é mantido; a contagem de chegada não recomeça a partir da província de origem.
+- A pausa e o ponto de parada anterior são removidos quando o ataque começa, permitindo que a unidade continue daquele ponto.
+- Foi adicionado um teste automatizado específico para impedir o retorno desse teleporte.
+
 ## 06/12/2026 — Combustível consumido durante o deslocamento
 
 ### Petróleo

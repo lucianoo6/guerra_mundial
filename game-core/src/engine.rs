@@ -4194,6 +4194,35 @@ mod tests {
     }
 
     #[test]
+    fn atacar_no_meio_da_estrada_preserva_posicao_e_progresso() {
+        let mut s = GameState::demo();
+        let army = s.spawn_army_for_unit(Unit {
+            id: 906,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        apply(&mut s, 1, Command::MoveArmy { army, to: 2 }).unwrap();
+        tick(&mut s);
+        apply(&mut s, 1, Command::CancelArmyMove { army }).unwrap();
+        let before = s.armies[&army].movement.as_ref().unwrap().clone();
+
+        apply(&mut s, 1, Command::AttackProvince { army, target: 2 }).unwrap();
+        let after = s.armies[&army].movement.as_ref().unwrap();
+
+        assert_eq!(s.armies[&army].location, 1);
+        assert_eq!(after.ticks_left, before.ticks_left);
+        assert_eq!(after.ticks_total, before.ticks_total);
+        assert_eq!(after.path.iter().copied().collect::<Vec<_>>(), vec![2]);
+        assert!(after.stop.is_none());
+        assert!(!s.armies[&army].paused);
+        assert_eq!(s.armies[&army].attack_target, Some(2));
+    }
+
+    #[test]
     fn redirecionar_para_origem_inverte_no_ponto_atual() {
         let mut s = GameState::demo();
         let army = s.spawn_army_for_unit(Unit {

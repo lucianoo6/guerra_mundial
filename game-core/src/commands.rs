@@ -986,7 +986,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !state.provinces.contains_key(&target) {
                 return Err(CommandError::UnknownProvince);
             }
-            let (from, kinds) = {
+            let (from, kinds, current_movement) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -1007,13 +1007,25 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if ks.contains(&UnitKind::Aircraft) {
                     return Err(CommandError::InvalidTarget);
                 }
-                (a.location, ks)
+                (a.location, ks, a.movement.clone())
             };
             if player_resource_is_empty(state, player, "metal") {
                 return Err(CommandError::NotEnoughResources);
             }
-            let path = find_army_path_for_player(state, player, from, target, &kinds)
-                .ok_or(CommandError::NoPath)?;
+            let current_next = current_movement
+                .as_ref()
+                .filter(|movement| !movement.retreating)
+                .and_then(|movement| movement.path.front().copied());
+            let routing_from = current_next.unwrap_or(from);
+            let mut path = if routing_from == target {
+                VecDeque::new()
+            } else {
+                find_army_path_for_player(state, player, routing_from, target, &kinds)
+                    .ok_or(CommandError::NoPath)?
+            };
+            if let Some(next) = current_next {
+                path.push_front(next);
+            }
             let first = *path.front().ok_or(CommandError::NoPath)?;
             let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
@@ -1024,7 +1036,19 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 a.air_mission = None;
                 a.bombard_target = None;
             }
-            set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
+            let movement =
+                if let Some(current) = current_movement.filter(|_| current_next.is_some()) {
+                    Movement {
+                        path,
+                        ticks_left: current.ticks_left,
+                        ticks_total: current.ticks_total,
+                        retreating: false,
+                        stop: None,
+                    }
+                } else {
+                    Movement::new(path, ticks, false)
+                };
+            set_army_movement(state, army, Some(movement));
             Ok(())
         }
         Command::FortifyArmy { army } => {
