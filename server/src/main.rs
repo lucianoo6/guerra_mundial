@@ -298,9 +298,7 @@ async fn main() {
         .filter(|s| s.len() >= 16)
         .map(Arc::new);
     if admin_token.is_none() {
-        tracing::warn!(
-            "ADMIN_TOKEN ausente ou curto (< 16 chars); rotas /api/admin/* desabilitadas (fail-closed)"
-        );
+        tracing::warn!("ADMIN_TOKEN ausente; painel administrativo local sem autenticação");
     }
     let countries_geojson = std::fs::read_to_string("data/countries.geojson")
         .unwrap_or_else(|_| r#"{"type":"FeatureCollection","features":[]}"#.to_string());
@@ -724,7 +722,7 @@ async fn get_profile(Path(username): Path<String>, State(s): State<AppState>) ->
 
 fn check_admin(headers: &HeaderMap, expected: Option<&Arc<String>>) -> bool {
     let Some(exp) = expected else {
-        return false;
+        return true;
     };
     if exp.is_empty() {
         return false;
