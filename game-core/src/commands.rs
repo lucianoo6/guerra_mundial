@@ -483,6 +483,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     embark_canceling: false,
                     refuel_ticks_left: 0,
                     aa_cooldown: 0,
+                    keep_separate: false,
                 },
             );
             Ok(())
@@ -515,6 +516,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
 
             if let Some(a) = state.armies.get_mut(&army) {
                 a.units = remaining;
+                a.keep_separate = true;
             }
             let new_members: Vec<UnitId> = split_set.into_iter().collect();
             for &uid in &new_members {
@@ -554,6 +556,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     embark_canceling: false,
                     refuel_ticks_left: 0,
                     aa_cooldown: 0,
+                    keep_separate: true,
                 },
             );
             Ok(())

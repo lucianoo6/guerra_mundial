@@ -221,3 +221,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Ordens aéreas coletivas agora ignoram aeronaves que já estejam em missão, reabastecendo ou sem base operacional, evitando sequências de `InvalidTarget`; erros restantes aparecem em linguagem compreensível no painel de eventos.
 - Esquadrões aéreos do mesmo jogador que pousam juntos na mesma base agora são fundidos em um exército aéreo real, com várias aeronaves dentro dele; elas podem ser marcadas e separadas novamente pelo botão **Dividir**.
 - Partidas já existentes também consolidam automaticamente os esquadrões individuais que ainda estejam reabastecendo juntos, preservando o maior tempo restante antes de liberar o grupo.
+- Exércitos ociosos do mesmo dono, domínio e ponto agora adotam um único agrupamento real. Quando o jogador usa **Dividir**, os grupos resultantes ficam marcados como uma separação intencional e não são unidos novamente automaticamente.

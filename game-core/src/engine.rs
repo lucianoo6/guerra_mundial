@@ -608,6 +608,16 @@ fn movement(state: &mut GameState) {
             && army.refuel_ticks_left > 0)
             .then_some(army.id)
     }));
+    // Consolida exércitos ociosos que ainda não foram separados manualmente.
+    // Isso migra saves antigos e faz unidades recém-produzidas no mesmo ponto
+    // adotarem o mesmo modelo de exército real usado pelos grupos tradicionais.
+    arrived_armies.extend(state.armies.values().filter_map(|army| {
+        (!army.keep_separate
+            && army.movement.is_none()
+            && army.air_mission.is_none()
+            && army.bombard_target.is_none())
+        .then_some(army.id)
+    }));
 
     // Forças terrestres hostis em sentidos opostos da mesma estrada entram em
     // combate assim que suas posições se encontram. Aeronaves podem sobrevoar.
@@ -993,6 +1003,7 @@ fn movement(state: &mut GameState) {
                     && a.movement.is_none()
                     && a.air_mission.is_none()
                     && a.bombard_target.is_none()
+                    && !a.keep_separate
                     && army_domain(state, &a.units) == dom
             })
             .map(|a| a.id);
@@ -1010,6 +1021,7 @@ fn movement(state: &mut GameState) {
                     kept.supplied = kept.supplied && dropped.supplied;
                     kept.refuel_ticks_left = kept.refuel_ticks_left.max(dropped.refuel_ticks_left);
                     kept.aa_cooldown = kept.aa_cooldown.max(dropped.aa_cooldown);
+                    kept.keep_separate = kept.keep_separate || dropped.keep_separate;
                     kept.paused = false;
                 }
             }
@@ -2643,10 +2655,7 @@ mod tests {
         .unwrap();
         run(&mut s, 10);
         assert_eq!(s.units.len(), 2);
-        assert_eq!(s.armies.len(), 2);
-
-        // Forma um único exército com ambas as unidades.
-        apply(&mut s, 1, Command::FormArmy { units: vec![1, 2] }).unwrap();
+        // Unidades ociosas produzidas no mesmo ponto formam um exército real.
         assert_eq!(s.armies.len(), 1);
         let army_id = *s.armies.keys().next().unwrap();
         assert_eq!(s.armies[&army_id].units, vec![1, 2]);
@@ -2697,6 +2706,12 @@ mod tests {
         let new_id = *s.armies.keys().find(|&&id| id != army_id).unwrap();
         assert_eq!(s.armies[&new_id].units, vec![2]);
         assert_eq!(s.armies[&new_id].location, 3);
+        tick(&mut s);
+        assert_eq!(
+            s.armies.len(),
+            2,
+            "a divisão manual deve permanecer separada"
+        );
     }
 
     #[test]

@@ -427,6 +427,9 @@ pub struct Army {
     /// Cooldown restante (ticks) para disparo passivo de defesa antiaérea (AA).
     #[serde(default)]
     pub aa_cooldown: u32,
+    /// Impede que uma divisão manual seja automaticamente fundida novamente.
+    #[serde(default)]
+    pub keep_separate: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -575,6 +578,7 @@ impl GameState {
                 embark_canceling: false,
                 refuel_ticks_left: 0,
                 aa_cooldown: 0,
+                keep_separate: false,
             },
         );
         aid
@@ -1062,6 +1066,7 @@ impl GameState {
                             embark_canceling: false,
                             refuel_ticks_left: 0,
                             aa_cooldown: 0,
+                            keep_separate: false,
                         },
                     );
                 }
