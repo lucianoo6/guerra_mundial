@@ -407,6 +407,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Err(CommandError::EmptySelection);
             }
             let mut common_loc: Option<ProvinceId> = None;
+            let mut common_domain: Option<UnitDomain> = None;
             let mut all_supplied = true;
             for &uid in &unique {
                 let u = state.units.get(&uid).ok_or(CommandError::UnknownUnit)?;
@@ -417,6 +418,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     None => common_loc = Some(u.location),
                     Some(loc) if loc != u.location => {
                         return Err(CommandError::UnitsNotInSameProvince);
+                    }
+                    _ => {}
+                }
+                match common_domain {
+                    None => common_domain = Some(u.kind.domain()),
+                    Some(domain) if domain != u.kind.domain() => {
+                        return Err(CommandError::InvalidTarget);
                     }
                     _ => {}
                 }

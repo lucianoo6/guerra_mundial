@@ -2034,6 +2034,42 @@ mod tests {
     }
 
     #[test]
+    fn formar_exercito_nao_aceita_dominios_diferentes() {
+        let mut s = GameState::demo();
+        let land = Unit {
+            id: 100,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        };
+        let air = Unit {
+            id: 101,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        };
+        s.units.insert(land.id, land);
+        s.units.insert(air.id, air);
+
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::FormArmy {
+                    units: vec![100, 101]
+                }
+            ),
+            Err(CommandError::InvalidTarget)
+        );
+    }
+
+    #[test]
     fn renda_e_paga_a_cada_intervalo() {
         let mut s = GameState::demo();
         run(&mut s, INCOME_INTERVAL as u32);
