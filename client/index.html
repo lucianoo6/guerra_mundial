@@ -4132,6 +4132,12 @@ function formatRate(val) {
   return { text: '0/t', cls: 'res-rate zero' };
 }
 
+function fmtNum(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '0';
+  return Math.round(n).toLocaleString('en-US');
+}
+
 function renderTopResourceBar() {
   if (!state) return;
   const myId = me();
@@ -4144,9 +4150,9 @@ function renderTopResourceBar() {
     facEl.textContent = '---';
   }
   if (myPlayer && myPlayer.resources) {
-    $('rMoney').textContent = myPlayer.resources.money;
-    $('rMetal').textContent = myPlayer.resources.metal;
-    $('rOil').textContent = myPlayer.resources.oil;
+    $('rMoney').textContent = fmtNum(myPlayer.resources.money);
+    $('rMetal').textContent = fmtNum(myPlayer.resources.metal);
+    $('rOil').textContent = fmtNum(myPlayer.resources.oil);
   }
   const econ = computeEconomyRates();
   const pairs = [
@@ -4160,8 +4166,8 @@ function renderTopResourceBar() {
     if (pillEl) {
       pillEl.title = t('rateTip', {
         name: t(field),
-        prod: econ.prod[field],
-        upkeep: econ.upkeep[field],
+        prod: fmtNum(econ.prod[field]),
+        upkeep: fmtNum(econ.upkeep[field]),
         iv: econ.interval,
         net: f.text.replace('/t', ''),
       });
@@ -5229,7 +5235,7 @@ function renderProductionButtons() {
     const { kind, definitionId } = choice;
     const st = choice.stats;
     if (!st) return;
-    const costTxt = `$${st.cost.money} M${st.cost.metal} ${t('oilShort')}${st.cost.oil}`;
+    const costTxt = `$${fmtNum(st.cost.money)} M${fmtNum(st.cost.metal)} ${t('oilShort')}${fmtNum(st.cost.oil)}`;
     const missingTech = st.required_tech && !techs.has(st.required_tech);
     const missingBldg = st.required_building && !(provBldgs[st.required_building]?.hp > 0);
     let reqNote = '';
@@ -5308,7 +5314,7 @@ function renderBuildings() {
     const btn = document.createElement('button');
     btn.className = 'bldg-btn';
     btn.disabled = Boolean(atFull || inQueue || missingTech || missingCoast);
-    let sub = `$${st.cost.money} M${st.cost.metal} ${t('oilShort')}${st.cost.oil} · ${st.build_ticks}t`;
+    let sub = `$${fmtNum(st.cost.money)} M${fmtNum(st.cost.metal)} ${t('oilShort')}${fmtNum(st.cost.oil)} · ${formatEta(st.build_ticks)}`;
     let req = '';
     if (missingTech) req = `${t('reqLabel')}: ${techName(state?.config?.techs?.[st.required_tech] || { id: st.required_tech, name: st.required_tech })}`;
     else if (missingCoast) req = t('reqCoast');
@@ -5331,7 +5337,7 @@ function renderIntel() {
   const prov = selProv != null ? state?.provinces?.[selProv] : null;
   const foreignLand = Boolean(prov && !prov.is_sea && prov.owner !== me());
   const spyCost = state?.config?.spy_cost;
-  const spyTip = spyCost ? ` ($${spyCost.money} ${t('oilShort')}${spyCost.oil})` : '';
+  const spyTip = spyCost ? ` ($${fmtNum(spyCost.money)} ${t('oilShort')}${fmtNum(spyCost.oil)})` : '';
   $('btnSpyIntel').disabled = !foreignLand;
   $('btnSpyIntel').title = `${t('btnSpyIntel')}${spyTip}`;
   $('btnSpySabotage').disabled = !foreignLand;
@@ -5476,7 +5482,7 @@ function renderResearch() {
 
     card.innerHTML = `<div class="t-title"><span>${escHtml(techName(tech))}</span>${badge}</div>` +
       `<div class="t-desc">${escHtml(techDesc(tech))}</div>` +
-      `<div class="t-meta">$${tech.cost.money} M${tech.cost.metal} ${escHtml(t('oilShort'))}${tech.cost.oil} · ${tech.research_ticks}t (${escHtml(formatEta(tech.research_ticks))})</div>` +
+      `<div class="t-meta">$${fmtNum(tech.cost.money)} M${fmtNum(tech.cost.metal)} ${escHtml(t('oilShort'))}${fmtNum(tech.cost.oil)} · ${escHtml(formatEta(tech.research_ticks))}</div>` +
       `<div class="t-desc">${escHtml(preTxt)}</div>`;
 
     if (isActive) {
@@ -7420,7 +7426,7 @@ function render() {
       const mStr = p.morale != null ? ` · ${t('morale')} ${p.morale}%` : '';
       const occStr = p.occupation_ticks > 0 ? ` · ${t('occupation')} ${p.occupation_ticks}t` : '';
       const vpStr = p.victory_points ? (p.is_key_province ? ` · ★ ${t('keyProv')} (${p.victory_points} VP)` : ` · ${p.victory_points} VP`) : '';
-      const incStr = p.income ? ` · +$${p.income.money} M${p.income.metal} ${t('oilShort')}${p.income.oil}` : '';
+      const incStr = p.income ? ` · +$${fmtNum(p.income.money)} M${fmtNum(p.income.metal)} ${t('oilShort')}${fmtNum(p.income.oil)}` : '';
       provSummary = `${p.name} (${own}) · ${terrainLabel(p.terrain || 'Plains')} (${t('defShort')} ${ti.def}, ${t('movShort')} ${ti.mov})${mStr}${occStr}${vpStr}${incStr}`;
     }
     parts.push(provSummary);
@@ -7980,7 +7986,7 @@ function syncWarHud() {
   if (resBtnLbl) {
     if (activeRes) {
       const td = state.config?.techs?.[activeRes.tech_id];
-      resBtnLbl.textContent = `${techName(td || { id: activeRes.tech_id, name: activeRes.tech_id })} (${activeRes.ticks_left}t)`;
+      resBtnLbl.textContent = `${techName(td || { id: activeRes.tech_id, name: activeRes.tech_id })} (${formatEta(activeRes.ticks_left)})`;
     } else {
       resBtnLbl.textContent = t('hdrResearch');
     }
@@ -8114,7 +8120,7 @@ function renderUnitPanel(army) {
 let pdActionsSig = '';
 function pdQueueItem(label, kind, ticksLeft, total) {
   const pct = total > 0 ? Math.round(((total - ticksLeft) / total) * 100) : 0;
-  return `<div class="pd-q"><div><span>${escHtml(label)} · ${escHtml(kind)}</span><b>${ticksLeft}t · ${escHtml(formatEta(ticksLeft))}</b></div><i><u style="width:${Math.max(0, Math.min(100, pct))}%"></u></i></div>`;
+  return `<div class="pd-q"><div><span>${escHtml(label)} · ${escHtml(kind)}</span><b>${escHtml(formatEta(ticksLeft))}</b></div><i><u style="width:${Math.max(0, Math.min(100, pct))}%"></u></i></div>`;
 }
 function pdActionsHtml(p, own) {
   const btn = (act, label, cls = '', disabled = false) =>
@@ -8155,7 +8161,7 @@ function renderProvPanel() {
   $('pdVp').textContent = String(p.victory_points || 0);
   $('pdTerrain').textContent = terrainLabel(p.terrain || 'Plains');
   $('pdIncome').textContent = p.income && !p.is_sea
-    ? `$${p.income.money || 0} · M${p.income.metal || 0} · ${t('oilShort')}${p.income.oil || 0}`
+    ? `$${fmtNum(p.income.money || 0)} · M${fmtNum(p.income.metal || 0)} · ${t('oilShort')}${fmtNum(p.income.oil || 0)}`
     : '—';
   const occ = p.occupation_ticks || 0;
   $('pdOccRow').style.display = occ > 0 ? 'flex' : 'none';
@@ -8489,7 +8495,7 @@ function renderQueue() {
       <span class="q-item">${escHtml(q.item)}</span>
       <span class="oob-loc">${escHtml(q.where)}</span>
       <span class="q-prog"><i><u style="width:${Math.max(0, Math.min(100, pct))}%"></u></i><b>${pct}%</b></span>
-      <span class="q-eta">${q.left}t<small>${escHtml(formatEta(q.left))}</small></span>
+      <span class="q-eta">${escHtml(formatEta(q.left))}</span>
     </button>`;
   }).join('') : `<div class="lobby-empty">${escHtml(t('qEmpty'))}</div>`;
   if (html !== queueSig) {
@@ -9062,7 +9068,7 @@ function renderWarResearchModal() {
       btn.className = `war-tech-node ${status}${selectedWarTechId === tid ? ' selected' : ''}`;
       const ico = isDone ? '✓' : status === 'locked' ? '🔒' : tier;
       const pct = isActive ? Math.max(4, Math.min(100, Math.round(((active.ticks_total - active.ticks_left) / Math.max(1, active.ticks_total)) * 100))) : 0;
-      btn.innerHTML = `<span class="war-node-ico">${ico}</span><span><small>${escHtml(br.code)}-${tier}</small><b>${escHtml(techName(tech))}</b><em>${tech.research_ticks}t · $${tech.cost.money}</em></span>${isActive ? `<span class="war-node-prog"><i style="width:${pct}%"></i></span>` : ''}`;
+      btn.innerHTML = `<span class="war-node-ico">${ico}</span><span><small>${escHtml(br.code)}-${tier}</small><b>${escHtml(techName(tech))}</b><em>${escHtml(formatEta(tech.research_ticks))} · $${fmtNum(tech.cost.money)}</em></span>${isActive ? `<span class="war-node-prog"><i style="width:${pct}%"></i></span>` : ''}`;
       btn.onclick = () => { selectedWarTechId = tid; renderWarResearchModal(); };
       row.appendChild(btn);
     });
@@ -9089,8 +9095,8 @@ function renderWarResearchModal() {
   copy.innerHTML = `<small class="mono muted">${escHtml(tech.id.toUpperCase())}</small>` +
     `<h3>${escHtml(techName(tech))}</h3>` +
     `<p>${escHtml(techDesc(tech))}</p>` +
-    `<div class="war-tech-kv"><span>${escHtml(t('money'))}/${escHtml(t('metal'))}/${escHtml(t('oil'))}</span><b>$${tech.cost.money} / ${tech.cost.metal} / ${tech.cost.oil}</b></div>` +
-    `<div class="war-tech-kv"><span>ETA</span><b>${tech.research_ticks}t (${escHtml(formatEta(tech.research_ticks))})</b></div>` +
+    `<div class="war-tech-kv"><span>${escHtml(t('money'))}/${escHtml(t('metal'))}/${escHtml(t('oil'))}</span><b>$${fmtNum(tech.cost.money)} / ${fmtNum(tech.cost.metal)} / ${fmtNum(tech.cost.oil)}</b></div>` +
+    `<div class="war-tech-kv"><span>ETA</span><b>${escHtml(formatEta(tech.research_ticks))}</b></div>` +
     `<div class="war-tech-kv"><span>${escHtml(t('prereq'))}</span><b>${escHtml(preTxt)}</b></div>`;
 
   const actWrap = document.createElement('div');

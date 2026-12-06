@@ -867,7 +867,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::SetArmyPaused { army, paused } => {
-            let patrol_ticks = state.config.air_patrol_fuel_ticks.clamp(1, 30);
+            let patrol_ticks = state.config.air_patrol_fuel_ticks.max(1);
             let a = state
                 .armies
                 .get_mut(&army)
@@ -1044,7 +1044,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     target,
                     returning: false,
                     patrol_fuel_ticks: if mission == AirMissionKind::Patrol {
-                        state.config.air_patrol_fuel_ticks.clamp(1, 30)
+                        state.config.air_patrol_fuel_ticks.max(1)
                     } else {
                         0
                     },
