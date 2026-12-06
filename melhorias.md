@@ -208,3 +208,4 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - O tracejado volta a ser criado diretamente ao passar o mouse sobre uma província, preservando o comportamento visual do `main`: azul para movimento e vermelho para ataque.
 - As camadas de parada intermediária não bloqueiam mais a prévia colorida da província; a linha continua aceitando cliques em qualquer ponto.
+- Corrigido o erro de escopo `reverseCurrent is not defined`, que interrompia a criação da camada visual antes de o tracejado aparecer.

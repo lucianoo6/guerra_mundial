@@ -6195,6 +6195,8 @@ function updateOrderPreview(targetId, pt) {
   let coords = [];
   let metaText = '';
   let blockedReason = '';
+  let currentNext = null;
+  let reverseCurrent = false;
 
   if (isMissile) {
     modeKey = 'missile';
@@ -6213,8 +6215,8 @@ function updateOrderPreview(targetId, pt) {
       metaText = `Alcance ${d}/${maxR} · Impacto imediato`;
     }
   } else {
-    const currentNext = army.movement?.path?.length && orderMode !== 'route' ? army.movement.path[0] : null;
-    const reverseCurrent = currentNext != null && targetId === army.location;
+    currentNext = army.movement?.path?.length && orderMode !== 'route' ? army.movement.path[0] : null;
+    reverseCurrent = currentNext != null && targetId === army.location;
     const startId = (orderMode === 'route' && routeWaypoints.length > 0)
       ? routeWaypoints[routeWaypoints.length - 1]
       : (reverseCurrent ? army.location : (currentNext ?? army.location));
