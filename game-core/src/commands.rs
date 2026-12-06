@@ -50,6 +50,13 @@ pub enum Command {
         army: ArmyId,
         waypoints: Vec<ProvinceId>,
     },
+    /// Move e para em um ponto intermediário de um trecho da rota calculada.
+    MoveArmyToRoutePoint {
+        army: ArmyId,
+        to: ProvinceId,
+        leg_index: usize,
+        progress_per_mille: u16,
+    },
     /// J4: Cancela a marcha em andamento de um exército.
     CancelArmyMove {
         army: ArmyId,
@@ -765,6 +772,23 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             }
             set_army_movement(state, army, Some(Movement::new(full_path, ticks, false)));
             Ok(())
+        }
+        Command::MoveArmyToRoutePoint {
+            army,
+            to,
+            leg_index,
+            progress_per_mille,
+        } => {
+            apply(state, player, Command::MoveArmy { army, to })?;
+            apply(
+                state,
+                player,
+                Command::SetArmyRouteStop {
+                    army,
+                    leg_index,
+                    progress_per_mille,
+                },
+            )
         }
         Command::CancelArmyMove { army } => {
             let (is_embarking, is_air_mission) = {

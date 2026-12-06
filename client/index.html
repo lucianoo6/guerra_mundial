@@ -4752,6 +4752,13 @@ async function init() {
       },
     });
     map.addLayer({
+      id: 'preview-free-hit',
+      type: 'line',
+      source: 'preview-route',
+      filter: ['all', ['==', ['get', 'role'], 'path'], ['==', ['get', 'freeStop'], true]],
+      paint: { 'line-color': 'rgba(0,0,0,0.01)', 'line-width': 22 },
+    });
+    map.addLayer({
       id: 'preview-reticle-casing',
       type: 'line',
       source: 'preview-route',
@@ -4805,6 +4812,26 @@ async function init() {
       if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
       scheduleRouteStop(army, e.lngLat);
     });
+    map.on('mousemove', 'preview-free-hit', e => {
+      const feature = e.features?.[0];
+      const target = previewRoutePoint(feature, e.lngLat);
+      if (!target) return;
+      map.getCanvas().style.cursor = 'crosshair';
+      showCoordinateStopPreview(target.coordinate);
+      $('mapHud').textContent = 'Clique na linha para mandar a tropa parar neste ponto.';
+    });
+    map.on('mouseleave', 'preview-free-hit', () => { clearRouteStopPreview(); });
+    map.on('click', 'preview-free-hit', e => {
+      const feature = e.features?.[0];
+      const target = previewRoutePoint(feature, e.lngLat);
+      const armyId = Number(feature?.properties?.armyId);
+      const targetProvince = Number(feature?.properties?.targetId);
+      if (!target || !Number.isFinite(armyId) || !Number.isFinite(targetProvince)) return;
+      if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+      send({ type: 'MoveArmyToRoutePoint', army: armyId, to: targetProvince, leg_index: target.legIndex, progress_per_mille: Math.round(target.progress * 1000) });
+      clearOrderPreview();
+      clearRouteStopPreview();
+    });
     map.on('mousemove', 'route-hit', e => {
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];
@@ -4815,11 +4842,11 @@ async function init() {
     });
     map.on('mouseleave', 'route-hit', () => { map.getCanvas().style.cursor = ''; clearRouteStopPreview(); });
     map.on('click', 'prov-fill', e => {
-      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit'] }).length) return;
+      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
       onProvince(Number(e.features[0].properties.id));
     });
     map.on('click', 'sea-fill', e => {
-      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit'] }).length) return;
+      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
       onProvince(Number(e.features[0].properties.id));
     });
@@ -5875,6 +5902,31 @@ function showRouteStopPreview(army, lngLat) {
   return target;
 }
 
+function showCoordinateStopPreview(coordinate) {
+  const src = map?.getSource('route-stop-preview');
+  if (!src || !coordinate) return;
+  src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinate } }] });
+}
+
+function previewRoutePoint(feature, lngLat) {
+  const coords = feature?.geometry?.coordinates;
+  if (!Array.isArray(coords) || coords.length < 2 || !map) return null;
+  const click = map.project([lngLat.lng, lngLat.lat]);
+  let best = null;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const a = map.project(coords[i]);
+    const b = map.project(coords[i + 1]);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const local = len2 > 0 ? Math.max(0, Math.min(1, ((click.x - a.x) * dx + (click.y - a.y) * dy) / len2)) : 0;
+    const distance2 = (click.x - (a.x + dx * local)) ** 2 + (click.y - (a.y + dy * local)) ** 2;
+    if (!best || distance2 < best.distance2) best = { legIndex: i, local, distance2 };
+  }
+  if (!best) return null;
+  const from = coords[best.legIndex], to = coords[best.legIndex + 1];
+  return { legIndex: best.legIndex, progress: best.local, coordinate: [from[0] + (to[0] - from[0]) * best.local, from[1] + (to[1] - from[1]) * best.local] };
+}
+
 function scheduleRouteStop(army, lngLat) {
   const target = routeStopAtPoint(army, lngLat);
   if (!target) return;
@@ -6049,7 +6101,8 @@ function updateOrderPreview(targetId, pt) {
 
   const isMissile = orderMode === 'missile' && missileFromProv != null;
   const army = !isMissile && selArmy != null ? state.armies?.[selArmy] : null;
-  const activeFriendly = army && army.owner === me() && orderMode !== 'idle';
+  const freeMovePreview = army && army.owner === me() && orderMode === 'idle' && !armyHasOnlyAircraft(army) && !isNavyArmy(army);
+  const activeFriendly = army && army.owner === me() && (orderMode !== 'idle' || freeMovePreview);
   if (!isMissile && !activeFriendly) {
     if (tip) tip.style.display = 'none';
     src.setData({ type: 'FeatureCollection', features: [] });
@@ -6064,7 +6117,7 @@ function updateOrderPreview(targetId, pt) {
   const hasEnemyUnit = Object.values(state.armies || {}).some(a => a.location === targetId && !isAlliedOrSelf(a.owner));
   const isEnemyProv = Boolean((pv?.owner != null && !isAlliedOrSelf(pv.owner)) || hasEnemyUnit);
 
-  let modeKey = orderMode;
+  let modeKey = freeMovePreview ? 'free_move' : orderMode;
   let actionLabel = '➔ MOVER';
   let tipCls = 'is-move';
   let cursorCls = 'cursor-move';
@@ -6154,10 +6207,10 @@ function updateOrderPreview(targetId, pt) {
         cursorCls = 'cursor-attack';
         color = '#ef4444';
       } else {
-        actionLabel = '➔ MOVER';
+        actionLabel = freeMovePreview ? '◇ PARAR NESTE PONTO' : '➔ MOVER';
         tipCls = 'is-move';
         cursorCls = 'cursor-move';
-        color = '#38bdf8';
+        color = freeMovePreview ? '#f8fafc' : '#38bdf8';
       }
 
       if (targetId === startId) {
@@ -6200,7 +6253,7 @@ function updateOrderPreview(targetId, pt) {
   if (coords.length >= 2) {
     features.push({
       type: 'Feature',
-      properties: { role: 'path', color },
+      properties: { role: 'path', color, freeStop: freeMovePreview, armyId: army?.id ?? -1, targetId },
       geometry: { type: 'LineString', coordinates: coords },
     });
   }
