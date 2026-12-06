@@ -2,6 +2,35 @@
 
 Este arquivo registra as correções aplicadas ao projeto, com uma descrição simples do comportamento alterado.
 
+## 06/12/2026 — Combustível consumido durante o deslocamento
+
+### Petróleo
+
+- Unidades paradas não consomem petróleo, mesmo quando há muitas tropas ativas no país.
+- Tropas terrestres e navios consomem combustível somente enquanto estão se deslocando.
+- Se o petróleo acabar durante o trajeto, a força permanece no ponto atual e retoma automaticamente quando houver combustível novamente.
+- Navios podem ficar imobilizados no oceano enquanto aguardam a recuperação do estoque.
+- O petróleo deixou de fazer parte da manutenção automática cobrada de todas as unidades.
+
+### Aeronaves
+
+- Antes da decolagem, o servidor calcula e reserva o combustível necessário para a missão.
+- Ataques e reconhecimentos exigem combustível suficiente para a ida e o retorno à base.
+- Patrulhas também incluem no cálculo o tempo previsto sobre o alvo.
+- Reposicionamentos entre bases aéreas reservam o combustível necessário antes da partida.
+- Depois que a aeronave decola, o retorno permanece garantido pela reserva já descontada.
+
+### Metal
+
+- A falta de metal não impede deslocamentos, mudanças de rota ou recuos.
+- O metal continua sendo consumido normalmente e ainda é necessário para iniciar ataques, ataques aéreos e bombardeios navais.
+- Tropas sem metal continuam podendo se defender quando atacadas.
+
+### Partidas existentes
+
+- A mudança foi tratada como uma regra nova, sem adaptações especiais para partidas antigas.
+- As partidas em andamento podem ser encerradas para que os testes sejam feitos em salas novas.
+
 ## 05/12/2026 — Regras de petróleo, metal e suprimentos
 
 ### Petróleo em zero

@@ -4320,13 +4320,24 @@ function computeEconomyRates() {
     prod.oil += Math.trunc((o * moralePct) / div);
   });
 
+  const armyUnitIds = new Set();
+  const movingFuelUnitIds = new Set();
+  Object.values(state.armies || {}).forEach(army => {
+    (army.units || []).forEach(uid => {
+      armyUnitIds.add(uid);
+      if (army.movement && !army.air_mission) movingFuelUnitIds.add(uid);
+    });
+  });
+
   Object.values(state.units || {}).forEach(u => {
     if (u.owner !== myId) return;
     const up = cfg.units?.[u.kind]?.upkeep;
     if (!up) return;
     upkeep.money += up.money || 0;
     upkeep.metal += up.metal || 0;
-    upkeep.oil += up.oil || 0;
+    if (movingFuelUnitIds.has(u.id) || (!armyUnitIds.has(u.id) && u.movement)) {
+      upkeep.oil += up.oil || 0;
+    }
   });
 
   const netPerCycle = {

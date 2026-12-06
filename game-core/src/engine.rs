@@ -311,7 +311,9 @@ fn economy_and_supply(state: &mut GameState) {
 
     let mut upkeeps: BTreeMap<PlayerId, Resources> = BTreeMap::new();
     for u in state.units.values() {
-        let up = state.stats_for_unit(u).upkeep;
+        let mut up = state.stats_for_unit(u).upkeep;
+        // Combustível é gasto durante deslocamentos, não como manutenção passiva.
+        up.oil = 0;
         upkeeps.entry(u.owner).or_default().add(up);
     }
 
@@ -700,6 +702,10 @@ fn movement(state: &mut GameState) {
         for &uid in &members {
             in_army.insert(uid);
         }
+        let is_moving = state
+            .armies
+            .get(&aid)
+            .is_some_and(|army| army.movement.is_some());
         if (paused && !crossing_intercepts.contains_key(&aid)) || embark_canceling {
             continue;
         }
@@ -715,33 +721,25 @@ fn movement(state: &mut GameState) {
         if kinds.is_empty() {
             continue;
         }
-        let fuel_dependent = kinds
-            .iter()
-            .any(|&kind| state.config.unit(kind).upkeep.oil > 0);
-        let out_of_fuel = state
-            .players
-            .get(&owner)
-            .is_none_or(|player| player.resources.oil <= 0);
-        if fuel_dependent && out_of_fuel {
-            continue;
-        }
-        let next_hop = state
-            .armies
-            .get(&aid)
-            .and_then(|army| army.movement.as_ref()?.path.front().copied());
-        let out_of_ammunition = state
-            .players
-            .get(&owner)
-            .is_none_or(|player| player.resources.metal <= 0);
-        let entering_hostile = next_hop.is_some_and(|province_id| {
-            state
-                .provinces
-                .get(&province_id)
-                .and_then(|province| province.owner)
-                .is_some_and(|province_owner| !state.are_allied(province_owner, owner))
-        });
-        if out_of_ammunition && entering_hostile {
-            continue;
+        // Missões aéreas já reservam todo o combustível antes da decolagem.
+        // Forças terrestres, navais e rebases aéreos comuns pagam enquanto avançam.
+        if is_moving && !on_air_mission {
+            let oil_per_interval: i64 = members
+                .iter()
+                .filter_map(|uid| state.units.get(uid))
+                .map(|unit| state.stats_for_unit(unit).upkeep.oil.max(0))
+                .sum();
+            let interval = state.config.income_interval.max(1) as i64;
+            let oil_this_tick = (oil_per_interval + interval - 1) / interval;
+            if oil_this_tick > 0 {
+                let Some(player) = state.players.get_mut(&owner) else {
+                    continue;
+                };
+                if player.resources.oil < oil_this_tick {
+                    continue;
+                }
+                player.resources.oil -= oil_this_tick;
+            }
         }
         let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
 
@@ -1031,30 +1029,37 @@ fn movement(state: &mut GameState) {
     // 3) Unidades soltas legadas (fora de exército).
     let provinces = &state.provinces;
     let config = &state.config;
-    let fuel_empty_players: BTreeSet<PlayerId> = state
-        .players
-        .iter()
-        .filter_map(|(&player_id, player)| (player.resources.oil <= 0).then_some(player_id))
+    let loose_ids: Vec<UnitId> = state
+        .units
+        .values()
+        .filter(|unit| !in_army.contains(&unit.id) && unit.movement.is_some())
+        .map(|unit| unit.id)
         .collect();
-    for unit in state.units.values_mut() {
-        if in_army.contains(&unit.id) {
+    for unit_id in loose_ids {
+        let Some((owner, oil_per_interval)) = state
+            .units
+            .get(&unit_id)
+            .map(|unit| (unit.owner, state.stats_for_unit(unit).upkeep.oil.max(0)))
+        else {
             continue;
+        };
+        let interval = state.config.income_interval.max(1) as i64;
+        let oil_this_tick = (oil_per_interval + interval - 1) / interval;
+        if oil_this_tick > 0 {
+            let Some(player) = state.players.get_mut(&owner) else {
+                continue;
+            };
+            if player.resources.oil < oil_this_tick {
+                continue;
+            }
+            player.resources.oil -= oil_this_tick;
         }
+        let Some(unit) = state.units.get_mut(&unit_id) else {
+            continue;
+        };
         let Some(mv) = unit.movement.as_mut() else {
             continue;
         };
-        if fuel_empty_players.contains(&unit.owner)
-            && config
-                .definition_stats(
-                    state.unit_definitions.get(&unit.id).map(String::as_str),
-                    unit.kind,
-                )
-                .upkeep
-                .oil
-                > 0
-        {
-            continue;
-        }
         if contested.contains(&unit.location) && !mv.retreating {
             continue;
         }
@@ -2484,7 +2489,7 @@ mod tests {
     }
 
     #[test]
-    fn falta_de_petroleo_imobiliza_mas_nao_causa_dano_global() {
+    fn petroleo_so_e_consumido_em_movimento_e_retomada_e_automatica() {
         let mut s = GameState::demo();
         for province in s.provinces.values_mut() {
             province.income.oil = 0;
@@ -2500,13 +2505,89 @@ mod tests {
             supplied: true,
         });
 
+        apply(&mut s, 1, Command::MoveArmy { army, to: 2 }).unwrap();
+        let before = s.armies[&army].movement.as_ref().unwrap().ticks_left;
+        tick(&mut s);
         assert_eq!(
-            apply(&mut s, 1, Command::MoveArmy { army, to: 2 }),
-            Err(CommandError::NotEnoughResources)
+            s.armies[&army].movement.as_ref().unwrap().ticks_left,
+            before
         );
+
+        s.players.get_mut(&1).unwrap().resources.oil = 5;
+        tick(&mut s);
+        assert!(s.armies[&army].movement.as_ref().unwrap().ticks_left < before);
+        assert!(s.players[&1].resources.oil < 5);
+
+        if let Some(a) = s.armies.get_mut(&army) {
+            a.movement = None;
+        }
+        s.units.get_mut(&701).unwrap().movement = None;
+        let stopped_oil = s.players[&1].resources.oil;
         run(&mut s, INCOME_INTERVAL as u32);
+        assert_eq!(s.players[&1].resources.oil, stopped_oil);
         assert_eq!(s.units[&701].hp, 100);
         assert!(s.units[&701].supplied);
+    }
+
+    #[test]
+    fn aeronave_reserva_combustivel_de_ida_e_volta_antes_de_decolar() {
+        let mut s = GameState::demo();
+        s.config.air_mission_max_km = 10_000;
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Airbase,
+            BuildingInstance {
+                kind: BuildingKind::Airbase,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+        let army = s.spawn_army_for_unit(Unit {
+            id: 702,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 120,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.players.get_mut(&1).unwrap().resources.oil = 0;
+        assert_eq!(
+            apply(
+                &mut s,
+                1,
+                Command::LaunchAirMission {
+                    army,
+                    target: 2,
+                    mission: AirMissionKind::Recon,
+                },
+            ),
+            Err(CommandError::NotEnoughResources)
+        );
+
+        s.players.get_mut(&1).unwrap().resources.oil = 100_000;
+        let before = s.players[&1].resources.oil;
+        apply(
+            &mut s,
+            1,
+            Command::LaunchAirMission {
+                army,
+                target: 2,
+                mission: AirMissionKind::Recon,
+            },
+        )
+        .unwrap();
+        assert!(s.players[&1].resources.oil < before);
+
+        // Mesmo zerando o estoque depois da decolagem, a reserva já paga garante o retorno.
+        s.players.get_mut(&1).unwrap().resources.oil = 0;
+        for _ in 0..2_000 {
+            tick(&mut s);
+            if s.armies[&army].air_mission.is_none() {
+                break;
+            }
+        }
+        assert!(s.armies[&army].air_mission.is_none());
+        assert_eq!(s.armies[&army].location, 1);
     }
 
     #[test]
@@ -2514,6 +2595,23 @@ mod tests {
         let mut s = GameState::demo();
         s.players.get_mut(&1).unwrap().resources.metal = 0;
         s.players.get_mut(&1).unwrap().resources.oil = 100;
+        let mover = s.spawn_army_for_unit(Unit {
+            id: 710,
+            owner: 1,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        assert_eq!(
+            apply(&mut s, 1, Command::MoveArmy { army: mover, to: 2 }),
+            Ok(())
+        );
+        if let Some(army) = s.armies.get_mut(&mover) {
+            army.movement = None;
+        }
+        s.units.get_mut(&710).unwrap().movement = None;
         let attacker = s.spawn_army_for_unit(Unit {
             id: 711,
             owner: 1,
@@ -4600,7 +4698,7 @@ mod tests {
 
         // Avança pelo mar até chegar à costa 3 e concluir Disembarking -> OnLand.
         let mut saw_disembark = false;
-        for _ in 0..40 {
+        for _ in 0..80 {
             tick(&mut s);
             if matches!(
                 s.armies[&land_army].amphibious,
