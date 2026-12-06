@@ -189,5 +189,5 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Ao selecionar uma tropa em marcha, o trecho já percorrido também aparece tracejado em branco e fica clicável; escolher um ponto atrás faz a unidade inverter imediatamente e recuar somente até aquele ponto.
 # Rotas completas durante o movimento
 
-- Ao selecionar uma unidade que já está em deslocamento e clicar em **Mover**, toda a malha de rotas compatível fica destacada, como ocorre quando a unidade está parada em uma província.
-- O trecho atual continua destacado separadamente, mas não esconde as demais opções de caminho e retorno.
+- Ao selecionar uma unidade que já está em deslocamento e clicar em **Mover**, passar o mouse sobre outro destino mostra a prévia tracejada exata do novo trajeto, partindo da posição atual da tropa.
+- A malha inteira não é acesa: somente o caminho que a unidade realmente seguirá fica destacado, igual ao funcionamento de uma tropa parada na província.
