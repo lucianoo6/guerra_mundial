@@ -7497,13 +7497,15 @@ function updateArmyActionButtons() {
 function renderRoster() {
   const box = $('unitRoster');
   if (!state) { box.replaceChildren(); lastRosterSig = ''; return; }
+  const selectedGroupIds = new Set(selectedArmyIds());
   const armiesToShow = Object.values(state.armies || {})
-    .filter(a => a.location === selProv || a.id === selArmy)
+    .filter(a => a.location === selProv || selectedGroupIds.has(a.id))
     .sort((a, b) => a.id - b.id);
   const sig = JSON.stringify([
     currentLang,
     selProv,
     selArmy,
+    Array.from(selectedGroupIds).sort((a, b) => a - b),
     Array.from(checkedUnits).sort((a, b) => a - b),
     armiesToShow.map(a => [
       a.id,
@@ -8364,7 +8366,12 @@ const NATO_GLYPH = { Infantry: '✕', Mechanized: '⊠', Tank: '⬭', Artillery:
 function renderUnitPanel(army) {
   const panel = $('unitPanel');
   if (!panel) return;
-  const units = army ? (army.units || []).map(uid => state.units?.[uid]).filter(Boolean) : [];
+  const groupArmies = army
+    ? selectedArmyIds().map(id => state.armies?.[id]).filter(Boolean)
+    : [];
+  const units = groupArmies.flatMap(group =>
+    (group.units || []).map(uid => state.units?.[uid]).filter(Boolean)
+  );
   const show = Boolean(army && units.length) && !isMobileViewport();
   panel.style.display = show ? 'grid' : 'none';
   document.body.classList.toggle('has-unit-panel', show);
@@ -8393,7 +8400,8 @@ function renderUnitPanel(army) {
 
   $('upCount').textContent = t('upUnits', { n: units.length });
   $('upOwner').textContent = `${owner?.name || '?'} · ${own ? unitLabel(mainKind) : (hostile ? t('upHostile') : t('upAllied'))}`;
-  $('upName').textContent = `${t('upArmyName', { id: army.id })}`;
+  const extraArmies = groupArmies.length - 1;
+  $('upName').textContent = `${t('upArmyName', { id: army.id })}${extraArmies > 0 ? ` +${extraArmies}` : ''}`;
   const armored = mainKind === 'Tank' || mainKind === 'Mechanized';
   $('upTank').style.display = armored ? 'block' : 'none';
   $('upSymbol').style.display = armored ? 'none' : 'grid';
