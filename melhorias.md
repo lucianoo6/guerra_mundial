@@ -177,3 +177,6 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - As decisões dos bots agora são distribuídas entre os ticks, evitando que dezenas de inteligências artificiais recalculando rotas simultaneamente travem partidas mundiais em 10x.
 - Todas as construções passaram a levar 36.000 ticks, equivalentes a 1 hora real quando a partida está em 10x; partidas restauradas também recebem esse balanceamento.
 - Partidas restauradas agora recarregam a árvore de pesquisas atual de `data/techs.json`, evitando que salas antigas continuem usando durações obsoletas como 20 segundos.
+- Invadir uma província inimiga não revela mais automaticamente todas as forças nela; o defensor só aparece ao entrar no raio real da unidade, ao começar o combate ou ao invadir território do jogador.
+- O botão Parar agora congela tropas terrestres no ponto exato do deslocamento, sem teleportá-las de volta à província de origem.
+- Uma tropa terrestre selecionada pode receber uma parada programada clicando em qualquer ponto de seu trajeto tracejado, permitindo preparar emboscadas entre províncias.

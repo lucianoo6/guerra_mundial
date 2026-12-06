@@ -68,6 +68,12 @@ pub enum Command {
         army: ArmyId,
         paused: bool,
     },
+    /// Agenda uma parada em um ponto exato de um dos trechos da rota atual.
+    SetArmyRouteStop {
+        army: ArmyId,
+        leg_index: usize,
+        progress_per_mille: u16,
+    },
     /// J5: Constrói ou repara uma estrutura em uma província controlada.
     Construct {
         province: ProvinceId,
@@ -609,6 +615,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                         ticks_left: current.ticks_left,
                         ticks_total: current.ticks_total,
                         retreating: false,
+                        stop: None,
                     }
                 } else {
                     Movement::new(path, ticks, false)
@@ -783,7 +790,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Ok(());
             }
             if let Some(a) = state.armies.get_mut(&army) {
-                a.paused = false;
+                // Em terra, parar preserva a marcha e o progresso interpolado.
+                // Apagar `movement` faria o cliente reposicionar a tropa na origem.
+                a.paused = !is_embarking && a.movement.is_some();
                 a.attack_target = None;
                 a.air_mission = None;
                 a.bombard_target = None;
@@ -792,7 +801,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     a.embark_canceling = true;
                 }
             }
-            set_army_movement(state, army, None);
+            if is_embarking {
+                set_army_movement(state, army, None);
+            }
             Ok(())
         }
         Command::AttackProvince { army, target } => {
@@ -884,6 +895,46 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Ok(());
             }
             a.paused = paused;
+            Ok(())
+        }
+        Command::SetArmyRouteStop {
+            army,
+            leg_index,
+            progress_per_mille,
+        } => {
+            let a = state
+                .armies
+                .get_mut(&army)
+                .ok_or(CommandError::UnknownArmy)?;
+            if a.owner != player {
+                return Err(CommandError::NotYourArmy);
+            }
+            if a.air_mission.is_some() {
+                return Err(CommandError::InvalidTarget);
+            }
+            let movement = a.movement.as_mut().ok_or(CommandError::InvalidTarget)?;
+            if leg_index >= movement.path.len() {
+                return Err(CommandError::InvalidTarget);
+            }
+            let from = if leg_index == 0 {
+                a.location
+            } else {
+                movement.path[leg_index - 1]
+            };
+            let to = movement.path[leg_index];
+            let mut progress = progress_per_mille.min(1000);
+            if leg_index == 0 {
+                let current = (((movement.ticks_total.saturating_sub(movement.ticks_left)) as u64
+                    * 1000)
+                    / u64::from(movement.ticks_total.max(1))) as u16;
+                progress = progress.max(current);
+            }
+            movement.stop = Some(MovementStop {
+                from,
+                to,
+                progress_per_mille: progress,
+            });
+            a.paused = false;
             Ok(())
         }
         Command::Construct { province, kind } => {

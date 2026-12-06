@@ -352,6 +352,13 @@ impl Province {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MovementStop {
+    pub from: ProvinceId,
+    pub to: ProvinceId,
+    pub progress_per_mille: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Movement {
     pub path: VecDeque<ProvinceId>,
     pub ticks_left: u32,
@@ -360,6 +367,9 @@ pub struct Movement {
     pub ticks_total: u32,
     #[serde(default)]
     pub retreating: bool,
+    /// Ponto intermediário no qual a marcha deve pausar (0..=1000 do trecho).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop: Option<MovementStop>,
 }
 
 impl Movement {
@@ -370,6 +380,7 @@ impl Movement {
             ticks_left: t,
             ticks_total: t,
             retreating,
+            stop: None,
         }
     }
 }

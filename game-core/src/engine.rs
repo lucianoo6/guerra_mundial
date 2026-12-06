@@ -734,6 +734,16 @@ fn movement(state: &mut GameState) {
                 mv.ticks_left = 1;
             }
             mv.ticks_left = mv.ticks_left.saturating_sub(1);
+            let reached_scheduled_stop = mv.stop.as_ref().is_some_and(|stop| {
+                stop.from == loc
+                    && mv.path.front().copied() == Some(stop.to)
+                    && (u64::from(mv.ticks_total.saturating_sub(mv.ticks_left)) * 1000)
+                        >= u64::from(stop.progress_per_mille) * u64::from(mv.ticks_total.max(1))
+            });
+            if reached_scheduled_stop && mv.ticks_left > 0 {
+                mv.stop = None;
+                army.paused = true;
+            }
             if mv.ticks_left == 0 {
                 if let Some(&battle_province) = crossing_intercepts.get(&aid) {
                     mv.path.pop_front();
@@ -2516,8 +2526,33 @@ mod tests {
             .collect();
         assert_eq!(path_vec, vec![2, 3, 2]);
 
-        // Avança 2 ticks (Tanque 200 km/tick em 400km): chega em 2.
-        run(&mut s, 2);
+        // Agenda uma emboscada na metade do primeiro trecho e para exatamente ali.
+        apply(
+            &mut s,
+            1,
+            Command::SetArmyRouteStop {
+                army: a1,
+                leg_index: 0,
+                progress_per_mille: 500,
+            },
+        )
+        .unwrap();
+        run(&mut s, 1);
+        assert!(s.armies[&a1].paused);
+        assert_eq!(s.armies[&a1].location, 1);
+        assert_eq!(s.armies[&a1].movement.as_ref().unwrap().ticks_left, 1);
+
+        // Retoma e completa o restante do trecho até a província 2.
+        apply(
+            &mut s,
+            1,
+            Command::SetArmyPaused {
+                army: a1,
+                paused: false,
+            },
+        )
+        .unwrap();
+        run(&mut s, 1);
         assert_eq!(s.armies[&a1].location, 2);
         assert!(s.armies[&a1].movement.is_some());
 
@@ -2553,12 +2588,17 @@ mod tests {
         assert_eq!(s.armies[&a1].location, 3);
         assert!(s.armies[&a1].movement.is_some()); // ainda voltaria para 2
 
-        // Cancela a rota no meio do caminho: permanece parado na província 3.
+        // Parar no meio do caminho preserva a rota e o progresso exato.
+        let ticks_before_stop = s.armies[&a1].movement.as_ref().unwrap().ticks_left;
         apply(&mut s, 1, Command::CancelArmyMove { army: a1 }).unwrap();
-        assert!(s.armies[&a1].movement.is_none());
-        assert!(s.units[&1].movement.is_none());
+        assert!(s.armies[&a1].paused);
+        assert!(s.armies[&a1].movement.is_some());
         run(&mut s, 4);
         assert_eq!(s.armies[&a1].location, 3);
+        assert_eq!(
+            s.armies[&a1].movement.as_ref().unwrap().ticks_left,
+            ticks_before_stop
+        );
     }
 
     #[test]
