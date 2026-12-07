@@ -248,6 +248,53 @@
     }
   },
   {
+    "id": "grumman-f-14-tomcat",
+    "name": "Grumman F-14 Tomcat",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/grumman-f-14-tomcat/leste.png",
+      "nordeste": "custom/grumman-f-14-tomcat/nordeste.png",
+      "noroeste": "custom/grumman-f-14-tomcat/noroeste.png",
+      "norte": "custom/grumman-f-14-tomcat/norte.png",
+      "oeste": "custom/grumman-f-14-tomcat/oeste.png",
+      "sudeste": "custom/grumman-f-14-tomcat/sudeste.png",
+      "sudoeste": "custom/grumman-f-14-tomcat/sudoeste.png",
+      "sul": "custom/grumman-f-14-tomcat/sul.png"
+    },
+    "transforms": {},
+    "stats": {
+      "cost": {
+        "money": 62000,
+        "metal": 800,
+        "oil": 95
+      },
+      "upkeep": {
+        "money": 32,
+        "metal": 28,
+        "oil": 10
+      },
+      "max_hp": 150,
+      "attack": 42,
+      "defense": 7,
+      "build_ticks": 780,
+      "speed_km_per_hour": 1540,
+      "fuel_liters_per_km": 8,
+      "attack_range_km": 1150,
+      "radar_range_km": 1250,
+      "sea_speed_percent": 100,
+      "vision_range": 3,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": {
+        "Aircraft": 155,
+        "Navy": 135,
+        "Tank": 130,
+        "Artillery": 150
+      }
+    }
+  },
+  {
     "id": "infantaria-motorizada-brasileira",
     "name": "Infantaria Motorizada Brasileira",
     "category": "infantry",
@@ -360,6 +407,57 @@
       "sudeste": "custom/mig-23mf-flogger/sudeste.png",
       "sudoeste": "custom/mig-23mf-flogger/sudoeste.png",
       "sul": "custom/mig-23mf-flogger/sul.png"
+    }
+  },
+  {
+    "id": "northrop-grumman-b-2-spirit",
+    "name": "Northrop Grumman B-2 Spirit",
+    "category": "aircraft",
+    "scale_level": 4,
+    "images": {
+      "leste": "custom/northrop-grumman-b-2-spirit/leste.png",
+      "nordeste": "custom/northrop-grumman-b-2-spirit/nordeste.png",
+      "noroeste": "custom/northrop-grumman-b-2-spirit/noroeste.png",
+      "norte": "custom/northrop-grumman-b-2-spirit/norte.png",
+      "oeste": "custom/northrop-grumman-b-2-spirit/oeste.png",
+      "sudeste": "custom/northrop-grumman-b-2-spirit/sudeste.png",
+      "sudoeste": "custom/northrop-grumman-b-2-spirit/sudoeste.png",
+      "sul": "custom/northrop-grumman-b-2-spirit/sul.png"
+    },
+    "transforms": {},
+    "stats": {
+      "cost": {
+        "money": 185000,
+        "metal": 1200,
+        "oil": 180
+      },
+      "upkeep": {
+        "money": 65,
+        "metal": 40,
+        "oil": 18
+      },
+      "max_hp": 180,
+      "attack": 72,
+      "defense": 5,
+      "build_ticks": 1200,
+      "speed_km_per_hour": 900,
+      "fuel_liters_per_km": 12,
+      "attack_range_km": 3200,
+      "radar_range_km": 1100,
+      "sea_speed_percent": 100,
+      "vision_range": 3,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "stealth": true,
+      "bonus_vs": {
+        "Infantry": 140,
+        "Mechanized": 155,
+        "Tank": 160,
+        "Artillery": 185,
+        "AntiAir": 150,
+        "Navy": 145,
+        "Aircraft": 25
+      }
     }
   },
   {

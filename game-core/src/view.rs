@@ -238,6 +238,20 @@ fn sanitize_movement(
 }
 
 impl GameState {
+    /// Retorna verdadeiro se a unidade possui assinatura furtiva (`stealth`).
+    pub fn unit_is_stealth(&self, unit: &Unit) -> bool {
+        self.stats_for_unit(unit).stealth
+    }
+
+    /// Retorna verdadeiro se todas as unidades vivas do exército são furtivas (`stealth`).
+    pub fn army_is_stealth(&self, army: &Army) -> bool {
+        !army.units.is_empty()
+            && army
+                .units
+                .iter()
+                .all(|uid| self.units.get(uid).is_some_and(|u| self.unit_is_stealth(u)))
+    }
+
     /// Calcula o conjunto de províncias visíveis para `viewer` (próprias + aliadas + alcance das unidades).
     pub fn visible_provinces_for(&self, viewer: PlayerId) -> BTreeSet<ProvinceId> {
         let mut friendly = self.allies_of(viewer);
@@ -377,69 +391,86 @@ impl GameState {
                 }
             }
         }
-        let force_is_visible =
-            |owner: PlayerId, location: ProvinceId, movement: Option<&Movement>| {
-                if self.are_allied(owner, viewer)
-                    || self
-                        .provinces
-                        .get(&location)
-                        .and_then(|province| province.owner)
-                        .is_some_and(|province_owner| friendly_owners.contains(&province_owner))
-                {
-                    return true;
-                }
+        let friendly_aa_provinces: BTreeSet<ProvinceId> = self
+            .units
+            .values()
+            .filter(|u| {
+                u.hp > 0 && u.kind == UnitKind::AntiAir && friendly_owners.contains(&u.owner)
+            })
+            .map(|u| u.location)
+            .collect();
+        let force_is_visible = |owner: PlayerId,
+                                location: ProvinceId,
+                                movement: Option<&Movement>,
+                                is_stealth: bool| {
+            if self.are_allied(owner, viewer) {
+                return true;
+            }
+            // O combate tem prioridade sobre a névoa. Apenas forças realmente
+            // paradas juntas contam; atravessar a mesma província não revela tudo.
+            let engaged_with_friendly = movement.is_none()
+                && self.units.values().any(|unit| {
+                    unit.location == location
+                        && unit.movement.is_none()
+                        && friendly_owners.contains(&unit.owner)
+                });
+            if engaged_with_friendly {
+                return true;
+            }
+            // Unidades furtivas (ex.: B-2 Spirit) permanecem invisíveis a radares,
+            // fronteiras e visão normal; só são detectadas em combate direto ou por
+            // defesa antiaérea na mesma província (curtíssima distância).
+            if is_stealth {
+                return friendly_aa_provinces.contains(&location);
+            }
+            if self
+                .provinces
+                .get(&location)
+                .and_then(|province| province.owner)
+                .is_some_and(|province_owner| friendly_owners.contains(&province_owner))
+            {
+                return true;
+            }
 
-                // O combate tem prioridade sobre a névoa. Apenas forças realmente
-                // paradas juntas contam; atravessar a mesma província não revela tudo.
-                let engaged_with_friendly = movement.is_none()
-                    && self.units.values().any(|unit| {
-                        unit.location == location
-                            && unit.movement.is_none()
-                            && friendly_owners.contains(&unit.owner)
-                    });
-                if engaged_with_friendly {
-                    return true;
-                }
+            // Em território hostil ou desconhecido, a força é identificada
+            // quando entra no alcance visual real de alguma unidade amiga.
+            let force_anchors = force_position_anchors(&self.provinces, location, movement);
+            if force_anchors.iter().any(|(anchor, distance)| {
+                unit_vision_best
+                    .get(anchor)
+                    .is_some_and(|remaining| *remaining >= *distance)
+            }) {
+                return true;
+            }
+            let detected_location = movement
+                .and_then(|movement| {
+                    let crossed_border =
+                        movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
+                    crossed_border
+                        .then(|| movement.path.front().copied())
+                        .flatten()
+                })
+                .unwrap_or(location);
+            if radar_set.contains(&detected_location) {
+                return true;
+            }
 
-                // Em território hostil ou desconhecido, a força é identificada
-                // quando entra no alcance visual real de alguma unidade amiga.
-                let force_anchors = force_position_anchors(&self.provinces, location, movement);
-                if force_anchors.iter().any(|(anchor, distance)| {
-                    unit_vision_best
-                        .get(anchor)
-                        .is_some_and(|remaining| *remaining >= *distance)
-                }) {
-                    return true;
-                }
-                let detected_location = movement
-                    .and_then(|movement| {
-                        let crossed_border =
-                            movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
-                        crossed_border
-                            .then(|| movement.path.front().copied())
-                            .flatten()
-                    })
-                    .unwrap_or(location);
-                if radar_set.contains(&detected_location) {
-                    return true;
-                }
-
-                // Durante uma invasão, revela a força assim que a animação cruza
-                // a metade da aresta (a fronteira), antes de chegar ao ponto de conquista.
-                let Some(movement) = movement else {
-                    return false;
-                };
-                let Some(next) = movement.path.front() else {
-                    return false;
-                };
-                let entering_friendly_territory = self
-                    .provinces
-                    .get(next)
-                    .and_then(|province| province.owner)
-                    .is_some_and(|province_owner| friendly_owners.contains(&province_owner));
-                let crossed_border = movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
-                entering_friendly_territory && crossed_border
+            // Durante uma invasão, revela a força assim que a animação cruza
+            // a metade da aresta (a fronteira), antes de chegar ao ponto de conquista.
+            let Some(movement) = movement else {
+                return false;
             };
+            let Some(next) = movement.path.front() else {
+                return false;
+            };
+            let entering_friendly_territory = self
+                .provinces
+                .get(next)
+                .and_then(|province| province.owner)
+                .is_some_and(|province_owner| friendly_owners.contains(&province_owner));
+            let crossed_border = movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
+            entering_friendly_territory && crossed_border
+        };
 
         let players = self
             .players
@@ -497,7 +528,14 @@ impl GameState {
         let units: BTreeMap<UnitId, Unit> = self
             .units
             .iter()
-            .filter(|(_, u)| force_is_visible(u.owner, u.location, u.movement.as_ref()))
+            .filter(|(_, u)| {
+                force_is_visible(
+                    u.owner,
+                    u.location,
+                    u.movement.as_ref(),
+                    self.unit_is_stealth(u),
+                )
+            })
             .map(|(&id, u)| {
                 let mut cloned = u.clone();
                 cloned.movement =
@@ -518,7 +556,14 @@ impl GameState {
         let armies = self
             .armies
             .iter()
-            .filter(|(_, a)| force_is_visible(a.owner, a.location, a.movement.as_ref()))
+            .filter(|(_, a)| {
+                force_is_visible(
+                    a.owner,
+                    a.location,
+                    a.movement.as_ref(),
+                    self.army_is_stealth(a),
+                )
+            })
             .map(|(&id, a)| {
                 let mut cloned = a.clone();
                 cloned.movement =
@@ -578,6 +623,7 @@ impl GameState {
         let mut radar_contacts_set: BTreeSet<RadarContact> = BTreeSet::new();
         for u in self.units.values() {
             if !self.are_allied(u.owner, viewer)
+                && !self.unit_is_stealth(u)
                 && !visible_set.contains(&u.location)
                 && radar_set.contains(&u.location)
             {
@@ -1269,5 +1315,103 @@ mod tests {
             reconstructed.apply_delta(&delta);
             assert_eq!(reconstructed, actual);
         }
+    }
+
+    #[test]
+    fn unidade_furtiva_oculta_no_radar_e_visao_ate_aa_local() {
+        let mut s = GameState::demo();
+        let mut stealth_stats = s.config.unit(UnitKind::Aircraft).clone();
+        stealth_stats.stealth = true;
+        s.config.unit_definitions.insert(
+            "b2".into(),
+            crate::config::UnitDefinition {
+                id: "b2".into(),
+                name: "B-2 Spirit".into(),
+                kind: UnitKind::Aircraft,
+                stats: stealth_stats,
+            },
+        );
+        // RadarStation na província 1 do jogador 1.
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::RadarStation,
+            BuildingInstance {
+                kind: BuildingKind::RadarStation,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+        // B-2 do jogador 2 em voo sobre a província 1 do jogador 1.
+        let mv = Movement {
+            path: VecDeque::from([2]),
+            ticks_left: 5,
+            ticks_total: 10,
+            retreating: false,
+            stop: None,
+        };
+        s.units.insert(
+            99,
+            Unit {
+                id: 99,
+                owner: 2,
+                kind: UnitKind::Aircraft,
+                hp: 180,
+                location: 1,
+                movement: Some(mv.clone()),
+                supplied: true,
+            },
+        );
+        s.unit_definitions.insert(99, "b2".into());
+        s.armies.insert(
+            99,
+            Army {
+                id: 99,
+                owner: 2,
+                location: 1,
+                units: vec![99],
+                movement: Some(mv),
+                paused: false,
+                stance: ArmyStance::Normal,
+                attack_target: None,
+                air_mission: None,
+                home_base: Some(4),
+                repeat_air_strike_target: None,
+                refuel_ticks_left: 0,
+                aa_cooldown: 0,
+                bombard_target: None,
+                previous_location: None,
+                supplied: true,
+                amphibious: Default::default(),
+                embark_canceling: false,
+                keep_separate: false,
+            },
+        );
+
+        // Jogador 1 não vê o B-2 nem no mapa nem em radar_contacts.
+        let v1 = s.visible_for(1);
+        assert!(!v1.units.contains_key(&99));
+        assert!(!v1.armies.contains_key(&99));
+        assert!(v1.radar_contacts.is_empty());
+
+        // Jogador 2 (dono) sempre vê seu próprio B-2.
+        let v2 = s.visible_for(2);
+        assert!(v2.units.contains_key(&99));
+        assert!(v2.armies.contains_key(&99));
+
+        // AntiAir do jogador 1 na mesma província 1 detecta a curtíssima distância.
+        s.units.insert(
+            100,
+            Unit {
+                id: 100,
+                owner: 1,
+                kind: UnitKind::AntiAir,
+                hp: 110,
+                location: 1,
+                movement: None,
+                supplied: true,
+            },
+        );
+        let v1_aa = s.visible_for(1);
+        assert!(v1_aa.units.contains_key(&99));
+        assert!(v1_aa.armies.contains_key(&99));
     }
 }

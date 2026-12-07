@@ -27,6 +27,14 @@ pub struct TroopManifest {
     pub stats: Option<UnitStats>,
 }
 
+/// Item retornado por `GET /api/troops`, informando se há máscara de equipe disponível no disco.
+#[derive(Clone, Debug, Serialize)]
+pub struct TroopListItem {
+    #[serde(flatten)]
+    pub manifest: TroopManifest,
+    pub has_mask: bool,
+}
+
 #[derive(Deserialize)]
 pub struct CreateTroop {
     pub name: String,
@@ -113,8 +121,28 @@ impl TroopStore {
         })
     }
 
-    pub fn list(&self) -> Vec<TroopManifest> {
-        self.entries.read().expect("troop registry lock").clone()
+    fn troop_has_mask(&self, troop: &TroopManifest) -> bool {
+        let mask_variant = ImageVariant {
+            small: false,
+            mask: true,
+        };
+        troop.images.values().any(|relative| {
+            variant_paths(relative, mask_variant)
+                .into_iter()
+                .any(|cand| safe_join(&self.root, &cand).is_ok_and(|p| p.exists()))
+        })
+    }
+
+    pub fn list(&self) -> Vec<TroopListItem> {
+        self.entries
+            .read()
+            .expect("troop registry lock")
+            .iter()
+            .map(|manifest| TroopListItem {
+                has_mask: self.troop_has_mask(manifest),
+                manifest: manifest.clone(),
+            })
+            .collect()
     }
 
     pub fn definitions(&self, config: &GameConfig) -> BTreeMap<String, UnitDefinition> {
@@ -450,5 +478,60 @@ mod tests {
         assert_eq!(validate_scale_level(5).unwrap(), 5);
         assert!(validate_scale_level(0).is_err());
         assert!(validate_scale_level(6).is_err());
+    }
+    #[test]
+    fn list_informa_has_mask_conforme_arquivos_no_disco() {
+        let dir = std::env::temp_dir().join(format!("gw_troops_mask_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("com")).unwrap();
+        fs::create_dir_all(dir.join("sem")).unwrap();
+        fs::write(dir.join("com/leste.png"), b"png").unwrap();
+        fs::write(dir.join("com/leste_mask.png"), b"png").unwrap();
+        fs::write(dir.join("sem/leste.png"), b"png").unwrap();
+
+        let manifests = vec![
+            TroopManifest {
+                id: "com-mask".into(),
+                name: "Com Mask".into(),
+                category: "tank".into(),
+                scale_level: 3,
+                images: BTreeMap::from([("leste".into(), "com/leste.png".into())]),
+                transforms: BTreeMap::new(),
+                stats: None,
+            },
+            TroopManifest {
+                id: "sem-mask".into(),
+                name: "Sem Mask".into(),
+                category: "infantry".into(),
+                scale_level: 3,
+                images: BTreeMap::from([("leste".into(), "sem/leste.png".into())]),
+                transforms: BTreeMap::new(),
+                stats: None,
+            },
+        ];
+        fs::write(
+            dir.join("registry.json"),
+            serde_json::to_string(&manifests).unwrap(),
+        )
+        .unwrap();
+
+        let store = TroopStore::load(&dir).unwrap();
+        let items = store.list();
+        assert_eq!(items.len(), 2);
+        assert!(
+            items
+                .iter()
+                .find(|i| i.manifest.id == "com-mask")
+                .unwrap()
+                .has_mask
+        );
+        assert!(
+            !items
+                .iter()
+                .find(|i| i.manifest.id == "sem-mask")
+                .unwrap()
+                .has_mask
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -506,6 +506,9 @@ pub struct UnitStats {
     /// Bônus de ataque contra cada tipo de unidade alvo (em %, padrão 100).
     #[serde(default)]
     pub bonus_vs: BTreeMap<UnitKind, u32>,
+    /// Unidade furtiva (baixa assinatura radar: oculta a sensores inimigos até combater ou AA local).
+    #[serde(default)]
+    pub stealth: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -830,6 +833,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 1,
                 attack_range_km: 0,
                 radar_range_km: 112,
+                stealth: false,
                 max_hp: 100,
                 attack: 10,
                 defense: 3,
@@ -859,6 +863,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 4,
                 attack_range_km: 0,
                 radar_range_km: 112,
+                stealth: false,
                 max_hp: 150,
                 attack: 20,
                 defense: 6,
@@ -892,6 +897,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 7,
                 attack_range_km: 0,
                 radar_range_km: 112,
+                stealth: false,
                 max_hp: 200,
                 attack: 28,
                 defense: 8,
@@ -925,6 +931,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 4,
                 attack_range_km: 250,
                 radar_range_km: 250,
+                stealth: false,
                 max_hp: 90,
                 attack: 32,
                 defense: 2,
@@ -958,6 +965,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 4,
                 attack_range_km: 0,
                 radar_range_km: 224,
+                stealth: false,
                 max_hp: 110,
                 attack: 22,
                 defense: 5,
@@ -987,6 +995,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 5,
                 attack_range_km: 900,
                 radar_range_km: 900,
+                stealth: false,
                 max_hp: 120,
                 attack: 34,
                 defense: 4,
@@ -1020,6 +1029,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 40,
                 attack_range_km: 450,
                 radar_range_km: 450,
+                stealth: false,
                 max_hp: 260,
                 attack: 30,
                 defense: 10,

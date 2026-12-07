@@ -2385,7 +2385,7 @@
     <button id="btnSettings" class="sm" type="button" data-i18n-title="setTitle" title="Configurações" aria-label="Configurações"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
     <span class="mono" style="font-size:12px"><i id="led" class="status-dot"></i><span id="status" class="muted">Offline</span></span>
     <span id="speedBadge" class="pill speed" title="Velocidade da partida">1x</span>
-    <span id="tick" class="mono" style="color:var(--accent);font-weight:600">T:0</span>
+    <span id="tick" class="mono" style="color:var(--accent);font-weight:600;cursor:pointer" data-i18n-title="hudOpenLog" title="Abrir registro de operações">T:0</span>
   </span>
 </header>
 
@@ -2417,10 +2417,6 @@
       <span class="trr-row"><small id="topResLabel" data-i18n="hudActiveResearch">Pesquisa ativa</small><b id="topResName">---</b><em id="topResPct"></em></span>
       <span class="trr-bar"><i id="topResBar"></i></span>
     </span>
-  </button>
-  <button id="turnBlock" class="top-turn" type="button" data-i18n-title="hudOpenLog" title="Abrir registro de operações">
-    <div class="top-turn-top"><small>TICK</small><span id="turnSub">1x</span></div>
-    <b id="turnTick">0</b>
   </button>
   <div class="top-speed" id="speedCtl" role="group" data-i18n-title="speedTitle" title="Velocidade da partida">
     <button type="button" data-speed="pause" aria-label="Pausar"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M8 5v14M16 5v14"/></svg></button>
@@ -7137,7 +7133,8 @@ function variantUrls(base, small) {
 function requestTintedSprite(troop, dir, small, color) {
   const key = `${troop.id}|${dir}|${small ? 128 : 256}|${color}`;
   const { baseUrl, maskUrl } = variantUrls(`/troops/${encodeURIComponent(troop.id)}/${dir}`, small);
-  return { key, entry: requestTintedImage(key, baseUrl, maskUrl, color, `${troop.id}/${dir}`) };
+  const effectiveMaskUrl = troop.has_mask ? maskUrl : null;
+  return { key, entry: requestTintedImage(key, baseUrl, effectiveMaskUrl, color, `${troop.id}/${dir}`) };
 }
 
 function spriteDisplayPx() {
@@ -8446,12 +8443,9 @@ function render() {
   if (!state) return;
   $('tick').textContent = 'T:' + state.tick;
   const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
-  $('speedBadge').textContent = `${spd}x`;
+  $('speedBadge').textContent = matchPaused ? t('paused').toUpperCase() : `${spd}x`;
   $('speedBadge').title = `${spd}x (${matchTickMs} ms/tick)`;
-  $('turnTick').textContent = String(state.tick);
-  $('turnSub').textContent = matchPaused ? t('paused').toUpperCase() : `${spd}x`;
-  $('turnBlock').title = `${t('hudOpenLog')} · ${t('tdSpeed', { s: spd, ms: matchTickMs })}`;
-  $('turnBlock').classList.toggle('paused', matchPaused);
+  $('tick').title = `${t('hudOpenLog')} · ${t('tdSpeed', { s: spd, ms: matchTickMs })}`;
   syncSpeedCtl();
 
   renderTopResourceBar();
@@ -9239,8 +9233,9 @@ function renderUnitPanel(army) {
   const troop = (definitionId && troopById[definitionId]) || (troopByCategory && troopByCategory[UNIT_KIND_CATEGORY[mainKind]]) || null;
   const facColor = factionOf(army.owner)?.color || '#38bdf8';
 
+  const isStealth = Boolean(troop?.stats?.stealth);
   $('upCount').textContent = t('upUnits', { n: units.length });
-  $('upOwner').textContent = `${owner?.name || '?'} · ${own ? (troop?.name || unitLabel(mainKind)) : (hostile ? t('upHostile') : t('upAllied'))}`;
+  $('upOwner').textContent = `${owner?.name || '?'} · ${own ? (troop?.name || unitLabel(mainKind)) : (hostile ? t('upHostile') : t('upAllied'))}${isStealth ? ' · FURTIVO' : ''}`;
   const extraArmies = groupArmies.length - 1;
   $('upName').textContent = `${t('upArmyName', { id: army.id })}${extraArmies > 0 ? ` +${extraArmies}` : ''}`;
 
@@ -10602,7 +10597,7 @@ document.querySelectorAll('#warLayerBtns button').forEach(btn => {
     render();
   };
 });
-$('turnBlock')?.addEventListener('click', openTurnDrawer);
+$('tick')?.addEventListener('click', openTurnDrawer);
 $('btnOpenVictory')?.addEventListener('click', () => { openModal('modalVictory'); renderVictoryModal(); });
 $('btnVicNewMatch')?.addEventListener('click', () => { closeModal('modalVictory'); openModal('modalNewMatch'); });
 document.querySelectorAll('#vicTabs button').forEach(btn => {
@@ -10623,6 +10618,9 @@ $('btnTdAck')?.addEventListener('click', () => {
   closeModal('modalTurnLog');
   render();
 });
+function focusArmyTab() {
+  if (selArmy != null && activeTab !== 'army') setActiveTab('army', false);
+}
 function splitSelectedArmy() {
   if (selArmy == null || !state?.armies?.[selArmy]) return;
   if (!checkedUnits.size) {
@@ -10630,10 +10628,11 @@ function splitSelectedArmy() {
     showShortcutFeedback(t('splitPick'));
     return;
   }
+  focusArmyTab();
   $('btnSplitArmy')?.click();
 }
 $('waSplit')?.addEventListener('click', splitSelectedArmy);
-$('waPosture')?.addEventListener('click', () => $('btnFortify')?.click());
+$('waPosture')?.addEventListener('click', () => { focusArmyTab(); $('btnFortify')?.click(); });
 // Oculta o tooltip de ordem/rota quando o cursor entra no painel lateral
 $('sideDrawer')?.addEventListener('mouseenter', () => {
   if (typeof clearOrderPreview === 'function') clearOrderPreview();
@@ -10746,18 +10745,19 @@ $('speedCtl')?.addEventListener('click', ev => {
 // Bindings da barra inferior de ações
 $('waMove')?.addEventListener('click', () => {
   if (selArmy == null) return;
+  focusArmyTab();
   orderMode = orderMode === 'move' ? 'idle' : 'move';
   routeWaypoints = [];
   if (orderMode === 'move') showShortcutFeedback(t('actMove'));
   else clearOrderPreview();
   render();
 });
-$('waAttack')?.addEventListener('click', () => $('btnAttackMode')?.click());
-$('waRoute')?.addEventListener('click', () => $('btnRouteMode')?.click());
-$('waFortify')?.addEventListener('click', () => $('btnFortify')?.click());
-$('waPause')?.addEventListener('click', () => $('btnPauseArmy')?.click());
-$('waStop')?.addEventListener('click', () => $('btnCancelMove')?.click());
-$('waRetreat')?.addEventListener('click', () => $('btnRetreat')?.click());
+$('waAttack')?.addEventListener('click', () => { focusArmyTab(); $('btnAttackMode')?.click(); });
+$('waRoute')?.addEventListener('click', () => { focusArmyTab(); $('btnRouteMode')?.click(); });
+$('waFortify')?.addEventListener('click', () => { focusArmyTab(); $('btnFortify')?.click(); });
+$('waPause')?.addEventListener('click', () => { focusArmyTab(); $('btnPauseArmy')?.click(); });
+$('waStop')?.addEventListener('click', () => { focusArmyTab(); $('btnCancelMove')?.click(); });
+$('waRetreat')?.addEventListener('click', () => { focusArmyTab(); $('btnRetreat')?.click(); });
 
 window.addEventListener('keydown', ev => {
   if (ev.key === 'Escape') {

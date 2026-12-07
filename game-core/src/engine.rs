@@ -1341,7 +1341,16 @@ fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mission: AirM
                             let bonus = ds.bonus_against(UnitKind::Aircraft) as i64;
                             total_flak += (ds.attack as i64 * bonus) / 100;
                         }
-                        let flak = ((total_flak + air_count / 2) / air_count) as i32;
+                        let raw_flak = ((total_flak + air_count / 2) / air_count) as i32;
+                        let is_stealth = state
+                            .units
+                            .get(&uid)
+                            .is_some_and(|unit| state.unit_is_stealth(unit));
+                        let flak = if is_stealth {
+                            ((raw_flak as i64 * 35 + 50) / 100).max(1) as i32
+                        } else {
+                            raw_flak
+                        };
                         let air_def = state
                             .units
                             .get(&uid)
@@ -1542,23 +1551,37 @@ fn passive_aa_defense(state: &mut GameState) {
             .sum();
 
         // 1) Dispara contra esquadrões aéreos hostis em voo dentro do envelope AA.
+        // Esquadrões furtivos (stealth) só podem ser engajados na mesma província (curta distância)
+        // e recebem dano reduzido a 35% pela baixa assinatura radar.
         let mut fired = false;
-        let hostile_air_units: Vec<UnitId> = state
+        let hostile_air_units: Vec<(UnitId, bool)> = state
             .armies
             .values()
             .filter(|a| {
                 a.air_mission.is_some()
                     && !state.are_allied(a.owner, owner)
-                    && envelope.contains(&a.location)
+                    && if state.army_is_stealth(a) {
+                        a.location == loc
+                    } else {
+                        envelope.contains(&a.location)
+                    }
             })
-            .flat_map(|a| a.units.iter().copied())
+            .flat_map(|a| {
+                let stealth = state.army_is_stealth(a);
+                a.units.iter().copied().map(move |uid| (uid, stealth))
+            })
             .collect();
         if !hostile_air_units.is_empty() {
             fired = true;
             let cnt = (hostile_air_units.len() as i64).max(1);
             let dmg_each = ((total_air_power + cnt / 2) / cnt).max(1) as i32;
-            for uid in hostile_air_units {
-                air_dmg.push((uid, dmg_each));
+            for (uid, stealth) in hostile_air_units {
+                let eff_dmg = if stealth {
+                    ((dmg_each as i64 * 35 + 50) / 100).max(1) as i32
+                } else {
+                    dmg_each
+                };
+                air_dmg.push((uid, eff_dmg));
             }
         }
 
