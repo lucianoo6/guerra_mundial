@@ -202,6 +202,74 @@ fn has_visible_hostile_at(state: &GameState, player: PlayerId, target: ProvinceI
             }))
 }
 
+/// Distância da província de origem até o marcador atual de uma força. Uma
+/// unidade em marcha continua tendo `location` na origem do trecho; por isso o
+/// centro dessa província não representa sua posição real no mapa.
+fn distance_from_province_to_army_km(
+    state: &GameState,
+    from: ProvinceId,
+    army: &Army,
+) -> Option<u32> {
+    let Some(movement) = army.movement.as_ref() else {
+        return shortest_distance_km(&state.provinces, from, army.location);
+    };
+    let Some(&next) = movement.path.front() else {
+        return shortest_distance_km(&state.provinces, from, army.location);
+    };
+    let edge_km = state.provinces.get(&army.location)?.neighbor(next)?.km;
+    let total = movement.ticks_total.max(1);
+    let elapsed = total.saturating_sub(movement.ticks_left.min(total));
+    let traveled = ((u64::from(edge_km) * u64::from(elapsed)) / u64::from(total)) as u32;
+    [
+        (army.location, traveled),
+        (next, edge_km.saturating_sub(traveled)),
+    ]
+    .into_iter()
+    .filter_map(|(anchor, offset)| {
+        shortest_distance_km(&state.provinces, from, anchor)
+            .map(|distance| distance.saturating_add(offset))
+    })
+    .min()
+}
+
+fn visible_hostile_distance_km(
+    state: &GameState,
+    player: PlayerId,
+    from: ProvinceId,
+    target: ProvinceId,
+) -> Option<u32> {
+    let visible_units: BTreeSet<UnitId> = state.visible_for(player).units.into_keys().collect();
+    state
+        .armies
+        .values()
+        .filter(|army| !state.are_allied(army.owner, player))
+        .filter(|army| army.location == target)
+        .filter(|army| army.units.iter().any(|uid| visible_units.contains(uid)))
+        .filter_map(|army| distance_from_province_to_army_km(state, from, army))
+        .min()
+}
+
+fn air_direct_ticks_for_km(
+    state: &GameState,
+    player: PlayerId,
+    distance_km: u32,
+    unit_ids: &[UnitId],
+) -> Option<u32> {
+    unit_ids
+        .iter()
+        .filter_map(|id| state.units.get(id))
+        .filter(|unit| unit.kind == UnitKind::Aircraft)
+        .map(|unit| {
+            state.stats_for_unit(unit).travel_ticks_scaled(
+                distance_km,
+                false,
+                state.tech_speed_bonus_percent(player, UnitKind::Aircraft),
+                state.config.travel_time_scale,
+            )
+        })
+        .max()
+}
+
 fn player_resource_is_empty(state: &GameState, player: PlayerId, resource: &str) -> bool {
     state.players.get(&player).is_none_or(|pl| match resource {
         "oil" => pl.resources.oil <= 0,
@@ -1366,8 +1434,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     return Err(CommandError::BuildingRequired);
                 }
             }
-            let dist_km =
+            let province_dist_km =
                 shortest_distance_km(&state.provinces, from, target).ok_or(CommandError::NoPath)?;
+            let dist_km = if mission == AirMissionKind::Strike {
+                visible_hostile_distance_km(state, player, from, target).unwrap_or(province_dist_km)
+            } else {
+                province_dist_km
+            };
             let unit_attack_range = army_max_attack_range_km(state, &members);
             let effective_base_km = unit_attack_range.max(state.config.air_mission_max_km);
             let max_km = if mission == AirMissionKind::Ferry {
@@ -1388,7 +1461,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             }
             // O voo é direto: a aeronave não percorre os nós da malha terrestre.
             let path = VecDeque::from([target]);
-            let ticks = air_direct_ticks(state, player, from, target, &members)
+            let ticks = air_direct_ticks_for_km(state, player, dist_km, &members)
                 .ok_or(CommandError::NoPath)?;
             let fuel_cost = air_mission_fuel_cost(state, &members, dist_km, mission);
             let resources = &mut state

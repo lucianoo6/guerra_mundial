@@ -288,6 +288,7 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - A aquisição de alvos agora consulta somente as províncias e os trechos dentro do raio do radar de cada artilharia ou navio, usando um índice local de unidades; as verificações também foram distribuídas entre os ticks para evitar travamentos periódicos.
 - O comando **Atacar** de todas as artilharias, incluindo o Archer, não é mais recusado quando o alvo está fora do alcance: a unidade avança pela rota e para no ponto atual para bombardear assim que o alvo entra simultaneamente no radar e no alcance.
 - O modo **Atacar** das aeronaves agora informa imediatamente o alcance disponível e mostra no mapa por que uma ordem foi recusada; a interface também só considera alvo aéreo uma tropa inimiga realmente visível, não apenas uma província de cor inimiga.
+- Ataques aéreos contra tropas em movimento agora calculam alcance, tempo de voo e combustível até a posição real do marcador na estrada, em vez de usar o centro da província de origem da tropa.
 - Quando um exército é destruído em combate, o jogador recebe um relatório informando o número do exército e o local da perda; o marcador não desaparece mais sem explicação.
 - Aeronaves só iniciam ataque contra contatos visíveis dentro do alcance configurado; elas voam diretamente ao alvo e retornam à base após a missão.
 - Depois do ataque, aeronaves retornam, reabastecem e repetem automaticamente a missão enquanto o contato continuar válido; o ciclo é cancelado quando o alvo desaparece ou deixa de ser atacável.

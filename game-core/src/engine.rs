@@ -4336,6 +4336,63 @@ mod tests {
     }
 
     #[test]
+    fn ataque_aereo_usa_posicao_real_do_alvo_em_movimento() {
+        let mut s = GameState::demo();
+        let aircraft_stats = s.config.units.get_mut(&UnitKind::Aircraft).unwrap();
+        aircraft_stats.attack_range_km = 150;
+        aircraft_stats.radar_range_km = 150;
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Airbase,
+            BuildingInstance {
+                kind: BuildingKind::Airbase,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+        let aircraft = s.spawn_army_for_unit(Unit {
+            id: 8_080,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 8_090,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let enemy_move = Movement {
+            path: VecDeque::from([1]),
+            ticks_left: 100,
+            ticks_total: 400,
+            retreating: false,
+            stop: None,
+        };
+        s.armies.get_mut(&enemy).unwrap().movement = Some(enemy_move.clone());
+        s.units.get_mut(&8_090).unwrap().movement = Some(enemy_move);
+
+        assert_eq!(shortest_distance_km(&s.provinces, 1, 2), Some(400));
+        apply(
+            &mut s,
+            1,
+            Command::LaunchAirMission {
+                army: aircraft,
+                target: 2,
+                mission: AirMissionKind::Strike,
+            },
+        )
+        .expect("alvo a 100 km no trecho deve estar dentro do alcance de 150 km");
+        assert!(s.armies[&aircraft].air_mission.is_some());
+        assert!(s.armies[&aircraft].movement.is_some());
+    }
+
+    #[test]
     fn ataque_aereo_reabastece_repete_e_parar_ordena_retorno() {
         let mut s = GameState::demo();
         s.config.victory_control_percent = 100;
