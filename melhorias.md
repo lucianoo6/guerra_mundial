@@ -278,6 +278,8 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O painel de tropas passou a configurar separadamente **alcance de ataque (km)** e **alcance de radar/visão (km)** para cada modelo de unidade.
 - Definir o alcance de ataque como `0` desativa o ataque à distância, mantendo infantaria, tanques e outros veículos comuns no combate por encontro.
 - Artilharias e navios podem atacar um contato inimigo visível sem entrar na província do alvo, desde que ele esteja dentro do alcance configurado.
+- Artilharias e navios parados agora adquirem automaticamente o contato inimigo visível mais próximo dentro do alcance e abrem fogo, sem depender da marcação manual do alvo.
+- Quando um exército é destruído em combate, o jogador recebe um relatório informando o número do exército e o local da perda; o marcador não desaparece mais sem explicação.
 - Aeronaves só iniciam ataque contra contatos visíveis dentro do alcance configurado; elas voam diretamente ao alvo e retornam à base após a missão.
 - Depois do ataque, aeronaves retornam, reabastecem e repetem automaticamente a missão enquanto o contato continuar válido; o ciclo é cancelado quando o alvo desaparece ou deixa de ser atacável.
 - O botão **Parar** cancela o ciclo automático e ordena que aeronaves em voo retornem imediatamente à base; elas nunca ficam paradas no ar.

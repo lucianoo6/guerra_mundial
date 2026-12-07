@@ -1911,6 +1911,76 @@ fn combat(state: &mut GameState) {
         }
     }
 
+    // Aquisição automática: artilharia e forças navais paradas escolhem o
+    // contato hostil visível mais próximo que esteja dentro do alcance.
+    let ranged_owners: BTreeSet<PlayerId> = state
+        .armies
+        .values()
+        .filter(|army| army.movement.is_none() || army.paused)
+        .filter(|army| {
+            army.units.iter().any(|uid| {
+                state.units.get(uid).is_some_and(|unit| {
+                    unit.hp > 0
+                        && unit.kind != UnitKind::Aircraft
+                        && state.stats_for_unit(unit).attack_range_km > 0
+                })
+            })
+        })
+        .map(|army| army.owner)
+        .collect();
+    let visible_hostiles: BTreeMap<PlayerId, BTreeSet<ProvinceId>> = ranged_owners
+        .into_iter()
+        .map(|owner| {
+            let provinces = state
+                .visible_for(owner)
+                .units
+                .values()
+                .filter(|unit| unit.hp > 0 && !state.are_allied(owner, unit.owner))
+                .map(|unit| unit.location)
+                .collect();
+            (owner, provinces)
+        })
+        .collect();
+    let auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = state
+        .armies
+        .values()
+        .filter(|army| army.movement.is_none() || army.paused)
+        .filter_map(|army| {
+            if state
+                .players
+                .get(&army.owner)
+                .is_none_or(|player| player.resources.metal <= 0)
+            {
+                return Some((army.id, None));
+            }
+            let max_range = army
+                .units
+                .iter()
+                .filter_map(|uid| state.units.get(uid))
+                .filter(|unit| unit.hp > 0 && unit.kind != UnitKind::Aircraft)
+                .map(|unit| state.stats_for_unit(unit).attack_range_km)
+                .max()
+                .unwrap_or(0);
+            if max_range == 0 {
+                return None;
+            }
+            let visible = visible_hostiles.get(&army.owner)?;
+            let target = visible
+                .iter()
+                .filter_map(|&province| {
+                    let distance = shortest_distance_km(&state.provinces, army.location, province)?;
+                    (distance <= max_range).then_some((distance, province))
+                })
+                .min();
+            Some((army.id, target.map(|(_, province)| province)))
+        })
+        .collect();
+    for (army_id, target) in auto_targets {
+        if let Some(army) = state.armies.get_mut(&army_id) {
+            army.bombard_target = target;
+        }
+    }
+
     // Ataques à distância de artilharia e forças navais contra contatos visíveis.
     let bombardments: Vec<(ArmyId, PlayerId, ProvinceId, ProvinceId, Vec<UnitId>)> = state
         .armies
@@ -2024,6 +2094,35 @@ fn combat(state: &mut GameState) {
         if let Some(u) = state.units.get_mut(&id) {
             u.hp -= d;
         }
+    }
+
+    // Informa explicitamente a perda do exército; sem isso o marcador apenas
+    // desaparecia e uma derrota na estrada parecia teleport ou falha visual.
+    let destroyed_armies: Vec<(ArmyId, PlayerId, ProvinceId)> = state
+        .armies
+        .values()
+        .filter(|army| {
+            !army.units.is_empty()
+                && army
+                    .units
+                    .iter()
+                    .all(|uid| state.units.get(uid).is_none_or(|unit| unit.hp <= 0))
+        })
+        .map(|army| (army.id, army.owner, army.location))
+        .collect();
+    for (army, owner, province) in destroyed_armies {
+        let place = state
+            .provinces
+            .get(&province)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| format!("#{province}"));
+        state.push_intel_report(
+            owner,
+            province,
+            "Relatório de Combate",
+            false,
+            format!("Exército #{army} foi destruído em {place}."),
+        );
     }
 
     prune_dead_units_and_empty_armies(state);
@@ -2175,7 +2274,7 @@ mod tests {
             id: 100,
             owner: 1,
             kind: UnitKind::Tank,
-            hp: 100,
+            hp: 200,
             location: 1,
             movement: None,
             supplied: true,
@@ -2794,6 +2893,45 @@ mod tests {
 
         tick(&mut s);
         assert!(s.units[&705].hp < 200);
+        assert_eq!(s.armies[&artillery].location, 1);
+    }
+
+    #[test]
+    fn artilharia_adquire_e_ataca_alvo_visivel_automaticamente() {
+        let mut s = GameState::demo();
+        s.config
+            .units
+            .get_mut(&UnitKind::Artillery)
+            .unwrap()
+            .attack_range_km = 500;
+        s.config
+            .units
+            .get_mut(&UnitKind::Artillery)
+            .unwrap()
+            .radar_range_km = 500;
+        let artillery = s.spawn_army_for_unit(Unit {
+            id: 706,
+            owner: 1,
+            kind: UnitKind::Artillery,
+            hp: 90,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.spawn_army_for_unit(Unit {
+            id: 707,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        tick(&mut s);
+
+        assert_eq!(s.armies[&artillery].bombard_target, Some(2));
+        assert!(s.units[&707].hp < 200);
         assert_eq!(s.armies[&artillery].location, 1);
     }
 
@@ -3659,7 +3797,7 @@ mod tests {
             id: 50,
             owner: 2,
             kind: UnitKind::Infantry,
-            hp: 100,
+            hp: 2_000,
             location: 2,
             movement: None,
             supplied: true,
