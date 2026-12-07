@@ -194,6 +194,7 @@ pub fn state_hash(state: &GameState) -> String {
         push_opt_u32(&mut buf, a.bombard_target);
         push_u32(&mut buf, a.refuel_ticks_left);
         push_u32(&mut buf, a.aa_cooldown);
+        push_u32(&mut buf, a.ranged_cooldown_ticks);
         buf.push(u8::from(a.embark_canceling));
         match &a.amphibious {
             AmphibiousState::OnLand => buf.push(0),
@@ -242,6 +243,18 @@ pub fn state_hash(state: &GameState) -> String {
                     push_u32(&mut buf, hop);
                 }
             }
+        }
+    }
+
+    push_u64(&mut buf, state.ranged_impacts.len() as u64);
+    for impact in &state.ranged_impacts {
+        push_u64(&mut buf, impact.impact_tick);
+        push_u32(&mut buf, impact.attacker);
+        push_u32(&mut buf, impact.target_province);
+        push_u64(&mut buf, impact.damage.len() as u64);
+        for &(unit, damage) in &impact.damage {
+            push_u64(&mut buf, unit);
+            push_i32(&mut buf, damage);
         }
     }
 

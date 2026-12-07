@@ -202,6 +202,7 @@ async fn main() {
     let mut config: GameConfig = load_config("data/config.json", "data/techs.json");
     config.unit_definitions = troops.definitions(&config);
     let current_unit_definitions = config.unit_definitions.clone();
+    let current_air_refuel_ticks = config.air_refuel_ticks;
     let mut mgr_builder = MatchManager::new(
         world,
         scenario,
@@ -243,6 +244,7 @@ async fn main() {
                 // campanha. Atualiza saves existentes para que ajustes de
                 // velocidade e balanceamento também alcancem partidas restauradas.
                 rec.state.config.unit_definitions = current_unit_definitions.clone();
+                rec.state.config.air_refuel_ticks = current_air_refuel_ticks;
                 manager.load_record(rec, true);
                 restored += 1;
             }

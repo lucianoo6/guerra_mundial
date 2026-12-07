@@ -1377,6 +1377,7 @@ mod tests {
                 repeat_air_strike_target: None,
                 refuel_ticks_left: 0,
                 aa_cooldown: 0,
+                ranged_cooldown_ticks: 0,
                 bombard_target: None,
                 previous_location: None,
                 supplied: true,
