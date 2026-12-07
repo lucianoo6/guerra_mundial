@@ -851,6 +851,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64",
+ "flate2",
  "game-core",
  "getrandom",
  "serde",

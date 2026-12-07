@@ -6066,11 +6066,7 @@ function connectWs() {
       const ownerChanged = applyDelta(m.delta);
       lastTickAt = performance.now();
       detectProgressEvents();
-      render();
-      if (ownerChanged) {
-        rebuildCountryOwners();
-        renderLabels();
-      }
+      scheduleRender(ownerChanged);
     } else if (m.type === 'Chat') {
       addChat(m.message);
     } else if (m.type === 'Speed' && m.speed) {
@@ -6084,6 +6080,23 @@ function connectWs() {
       logMsg(t('evOrderOk'));
     }
   };
+}
+
+let renderRafId = null;
+let renderPendingOwnerChanged = false;
+function scheduleRender(ownerChanged = false) {
+  if (ownerChanged) renderPendingOwnerChanged = true;
+  if (renderRafId != null) return;
+  renderRafId = requestAnimationFrame(() => {
+    renderRafId = null;
+    const changed = renderPendingOwnerChanged;
+    renderPendingOwnerChanged = false;
+    render();
+    if (changed) {
+      rebuildCountryOwners();
+      renderLabels();
+    }
+  });
 }
 
 function applyDelta(d) {
@@ -10505,12 +10518,20 @@ async function openCommander(tab) {
 // ---- Minimapa do teatro (projeção equiretangular dos centróides) ----
 const MINI_LAT_TOP = 80, MINI_LAT_BOTTOM = -60;
 let miniSig = '';
+let lastMiniDrawAt = 0;
 function miniProject(lon, lat, w, h) {
   return [((lon + 180) / 360) * w, ((MINI_LAT_TOP - lat) / (MINI_LAT_TOP - MINI_LAT_BOTTOM)) * h];
 }
 function drawMinimap() {
+  if (hudHidden || $('warLayersPanel')?.classList.contains('collapsed')) return;
   const cv = $('miniCanvas');
   if (!cv || !state?.provinces) return;
+  const now = performance.now();
+  if (now - lastMiniDrawAt < 450 && miniSig) {
+    updateMiniViewport();
+    return;
+  }
+  lastMiniDrawAt = now;
   const myId = me();
   const sig = JSON.stringify([myId, mapLayerMode, Object.values(state.provinces).map(p => p.owner ?? -1).join(','), (state.alliances || []).length]);
   if (sig !== miniSig) {

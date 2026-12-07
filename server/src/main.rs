@@ -398,8 +398,12 @@ fn build_router(state: AppState) -> Router {
         .with_state(state)
 }
 
-async fn index() -> Html<&'static str> {
-    Html(include_str!("../../client/index.html"))
+async fn index(headers: HeaderMap) -> impl IntoResponse {
+    static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static GZ: std::sync::OnceLock<Bytes> = std::sync::OnceLock::new();
+    let raw = Bytes::from_static(include_str!("../../client/index.html").as_bytes());
+    let etag = content_etag(&ETAG, &raw);
+    revalidated_asset_gz(&headers, etag, "text/html; charset=utf-8", raw, &GZ)
 }
 
 async fn troops_admin() -> Html<&'static str> {
@@ -484,20 +488,36 @@ fn content_etag(cell: &'static std::sync::OnceLock<String>, body: &[u8]) -> &'st
     })
 }
 
-/// Dados do mapa: o navegador sempre revalida (ETag) e recebe 304 quando nada mudou,
-/// para que um mapa regenerado chegue na hora sem baixar de novo o que não mudou.
-fn revalidated_asset(
+fn gzip_bytes(raw: &[u8]) -> Bytes {
+    use flate2::{write::GzEncoder, Compression};
+    use std::io::Write;
+    let mut enc = GzEncoder::new(Vec::with_capacity(raw.len() / 4), Compression::fast());
+    let _ = enc.write_all(raw);
+    Bytes::from(enc.finish().unwrap_or_else(|_| raw.to_vec()))
+}
+
+fn accepts_gzip(req: &HeaderMap) -> bool {
+    req.get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.split(',').any(|enc| {
+                enc.trim()
+                    .split(';')
+                    .next()
+                    .is_some_and(|k| k.eq_ignore_ascii_case("gzip"))
+            })
+        })
+}
+
+/// Dados do mapa/HTML: o navegador sempre revalida (ETag) e recebe 304 quando nada mudou;
+/// quando aceita gzip, entrega payload pré-comprimido uma única vez em memória (~80% menor).
+fn revalidated_asset_gz(
     req: &HeaderMap,
     etag: &'static str,
     content_type: &'static str,
     body: Bytes,
+    gz_cell: &'static std::sync::OnceLock<Bytes>,
 ) -> axum::response::Response {
-    let headers = [
-        (header::CONTENT_TYPE, content_type),
-        (header::CACHE_CONTROL, "no-cache"),
-        (header::ETAG, etag),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-    ];
     let matches = req
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
@@ -506,39 +526,99 @@ fn revalidated_asset(
                 .any(|tag| tag.trim() == etag || tag.trim() == "*")
         });
     if matches {
-        (StatusCode::NOT_MODIFIED, headers).into_response()
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CACHE_CONTROL, "no-cache"),
+                (header::ETAG, etag),
+                (header::VARY, "Accept-Encoding"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            ],
+        )
+            .into_response();
+    }
+    if accepts_gzip(req) {
+        let gz = gz_cell.get_or_init(|| gzip_bytes(&body)).clone();
+        (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CONTENT_ENCODING, "gzip"),
+                (header::CACHE_CONTROL, "no-cache"),
+                (header::ETAG, etag),
+                (header::VARY, "Accept-Encoding"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            ],
+            gz,
+        )
+            .into_response()
     } else {
-        (StatusCode::OK, headers, body).into_response()
+        (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CACHE_CONTROL, "no-cache"),
+                (header::ETAG, etag),
+                (header::VARY, "Accept-Encoding"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            ],
+            body,
+        )
+            .into_response()
     }
 }
 
 async fn geojson(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
     static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static GZ: std::sync::OnceLock<Bytes> = std::sync::OnceLock::new();
     let etag = content_etag(&ETAG, &s.geojson);
-    revalidated_asset(&headers, etag, "application/geo+json", s.geojson.clone())
+    revalidated_asset_gz(
+        &headers,
+        etag,
+        "application/geo+json",
+        s.geojson.clone(),
+        &GZ,
+    )
 }
 
 async fn world_graph(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
     static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static GZ: std::sync::OnceLock<Bytes> = std::sync::OnceLock::new();
     let etag = content_etag(&ETAG, &s.world_graph);
-    revalidated_asset(&headers, etag, "application/json", s.world_graph.clone())
+    revalidated_asset_gz(
+        &headers,
+        etag,
+        "application/json",
+        s.world_graph.clone(),
+        &GZ,
+    )
 }
 
 async fn countries_geojson(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
     static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static GZ: std::sync::OnceLock<Bytes> = std::sync::OnceLock::new();
     let etag = content_etag(&ETAG, &s.countries_geojson);
-    revalidated_asset(
+    revalidated_asset_gz(
         &headers,
         etag,
         "application/geo+json",
         s.countries_geojson.clone(),
+        &GZ,
     )
 }
 
 async fn sea_routes(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {
     static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static GZ: std::sync::OnceLock<Bytes> = std::sync::OnceLock::new();
     let etag = content_etag(&ETAG, &s.sea_routes);
-    revalidated_asset(&headers, etag, "application/json", s.sea_routes.clone())
+    revalidated_asset_gz(
+        &headers,
+        etag,
+        "application/json",
+        s.sea_routes.clone(),
+        &GZ,
+    )
 }
 
 async fn flags_css() -> impl IntoResponse {
@@ -1276,7 +1356,18 @@ async fn handle_socket(
         return;
     }
 
+    // Limite de taxa de deltas por cliente WS (~12,5 Hz máx.): em 1x–10x envia na hora;
+    // em 100x/1000x agrupa múltiplos ticks sem recalcular `visible_for` acima da taxa de tela.
+    const WS_MIN_DELTA_INTERVAL: Duration = Duration::from_millis(80);
+    let mut last_delta_sent = tokio::time::Instant::now() - WS_MIN_DELTA_INTERVAL;
+    let mut delta_pending = false;
+
     loop {
+        let flush_deadline = if delta_pending {
+            Some(last_delta_sent + WS_MIN_DELTA_INTERVAL)
+        } else {
+            None
+        };
         tokio::select! {
             _ = shutdown_rx.changed() => {
                 if *shutdown_rx.borrow() {
@@ -1284,20 +1375,49 @@ async fn handle_socket(
                     break;
                 }
             }
+            _ = async {
+                if let Some(deadline) = flush_deadline {
+                    tokio::time::sleep_until(deadline).await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            }, if delta_pending => {
+                delta_pending = false;
+                last_delta_sent = tokio::time::Instant::now();
+                let next_view = {
+                    let g = room.state.lock().unwrap();
+                    g.visible_for(session.player_id)
+                };
+                let delta = StateDelta::diff(&last_view, &next_view);
+                last_view = next_view;
+                let payload = serde_json::json!({
+                    "type": "Delta",
+                    "delta": delta,
+                }).to_string();
+                if socket.send(Message::Text(payload)).await.is_err() {
+                    break;
+                }
+            }
             ev = rx.recv() => match ev {
                 Ok(MatchEvent::Tick) => {
-                    let next_view = {
-                        let g = room.state.lock().unwrap();
-                        g.visible_for(session.player_id)
-                    };
-                    let delta = StateDelta::diff(&last_view, &next_view);
-                    last_view = next_view;
-                    let payload = serde_json::json!({
-                        "type": "Delta",
-                        "delta": delta,
-                    }).to_string();
-                    if socket.send(Message::Text(payload)).await.is_err() {
-                        break;
+                    if last_delta_sent.elapsed() >= WS_MIN_DELTA_INTERVAL {
+                        delta_pending = false;
+                        last_delta_sent = tokio::time::Instant::now();
+                        let next_view = {
+                            let g = room.state.lock().unwrap();
+                            g.visible_for(session.player_id)
+                        };
+                        let delta = StateDelta::diff(&last_view, &next_view);
+                        last_view = next_view;
+                        let payload = serde_json::json!({
+                            "type": "Delta",
+                            "delta": delta,
+                        }).to_string();
+                        if socket.send(Message::Text(payload)).await.is_err() {
+                            break;
+                        }
+                    } else {
+                        delta_pending = true;
                     }
                 }
                 Ok(MatchEvent::Chat(chat)) => {
