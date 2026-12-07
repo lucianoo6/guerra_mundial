@@ -289,6 +289,8 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O comando **Atacar** de todas as artilharias, incluindo o Archer, não é mais recusado quando o alvo está fora do alcance: a unidade avança pela rota e para no ponto atual para bombardear assim que o alvo entra simultaneamente no radar e no alcance.
 - O modo **Atacar** das aeronaves agora informa imediatamente o alcance disponível e mostra no mapa por que uma ordem foi recusada; a interface também só considera alvo aéreo uma tropa inimiga realmente visível, não apenas uma província de cor inimiga.
 - Ataques aéreos contra tropas em movimento agora calculam alcance, tempo de voo e combustível até a posição real do marcador na estrada, em vez de usar o centro da província de origem da tropa.
+- Criar uma nova rota para uma unidade que já está no meio de um trecho preserva o progresso da primeira perna, impedindo que Archer ou qualquer outra unidade teleporte de volta à província de origem.
+- Radares móveis de aeronaves, navios e antiaéreas agora acompanham continuamente a posição interpolada durante o deslocamento, revelando contatos encontrados ao longo do caminho antes da chegada ao destino.
 - Quando um exército é destruído em combate, o jogador recebe um relatório informando o número do exército e o local da perda; o marcador não desaparece mais sem explicação.
 - Aeronaves só iniciam ataque contra contatos visíveis dentro do alcance configurado; elas voam diretamente ao alvo e retornam à base após a missão.
 - Depois do ataque, aeronaves retornam, reabastecem e repetem automaticamente a missão enquanto o contato continuar válido; o ciclo é cancelado quando o alvo desaparece ou deixa de ser atacável.

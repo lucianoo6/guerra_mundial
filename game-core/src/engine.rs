@@ -3679,6 +3679,48 @@ mod tests {
     }
 
     #[test]
+    fn nova_rota_no_meio_do_trecho_preserva_posicao_e_progresso() {
+        let mut s = GameState::demo();
+        let army = s.spawn_army_for_unit(Unit {
+            id: 9_010,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        apply(&mut s, 1, Command::MoveArmy { army, to: 4 }).unwrap();
+        {
+            let movement = s.armies.get_mut(&army).unwrap().movement.as_mut().unwrap();
+            movement.ticks_total = 100;
+            movement.ticks_left = 60;
+        }
+        {
+            let movement = s.units.get_mut(&9_010).unwrap().movement.as_mut().unwrap();
+            movement.ticks_total = 100;
+            movement.ticks_left = 60;
+        }
+
+        apply(
+            &mut s,
+            1,
+            Command::MoveArmyRoute {
+                army,
+                waypoints: vec![3, 4],
+            },
+        )
+        .unwrap();
+
+        let army = &s.armies[&army];
+        let movement = army.movement.as_ref().unwrap();
+        assert_eq!(army.location, 1);
+        assert_eq!(movement.path.front(), Some(&2));
+        assert_eq!(movement.ticks_total, 100);
+        assert_eq!(movement.ticks_left, 60);
+    }
+
+    #[test]
     fn j4_fortificar_reduz_dano_e_assalto_aumenta_ataque() {
         let setup = |fortify_def: bool, use_assault: bool| -> (i32, i32) {
             let mut s = GameState::demo();

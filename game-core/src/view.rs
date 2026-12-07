@@ -622,13 +622,19 @@ impl GameState {
         // detectam assinaturas não identificadas fora da visão direta sem revelar quantidade nem composição exata.
         let mut radar_contacts_set: BTreeSet<RadarContact> = BTreeSet::new();
         for u in self.units.values() {
+            let radar_location =
+                force_position_anchors(&self.provinces, u.location, u.movement.as_ref())
+                    .into_iter()
+                    .filter(|(anchor, _)| radar_set.contains(anchor))
+                    .min_by_key(|(_, distance)| *distance)
+                    .map(|(anchor, _)| anchor);
             if !self.are_allied(u.owner, viewer)
                 && !self.unit_is_stealth(u)
                 && !visible_set.contains(&u.location)
-                && radar_set.contains(&u.location)
+                && radar_location.is_some()
             {
                 radar_contacts_set.insert(RadarContact {
-                    province: u.location,
+                    province: radar_location.unwrap_or(u.location),
                     signature: u.kind.detection_signature(),
                 });
             }
@@ -688,10 +694,18 @@ impl GameState {
                     }
                 }
                 let range_km = self.stats_for_unit(u).effective_radar_range_km();
-                seeds
-                    .entry(u.location)
-                    .and_modify(|range| *range = (*range).max(range_km))
-                    .or_insert(range_km);
+                for (anchor, distance_to_anchor) in
+                    force_position_anchors(&self.provinces, u.location, u.movement.as_ref())
+                {
+                    if distance_to_anchor > range_km {
+                        continue;
+                    }
+                    let remaining = range_km - distance_to_anchor;
+                    seeds
+                        .entry(anchor)
+                        .and_modify(|range| *range = (*range).max(remaining))
+                        .or_insert(remaining);
+                }
             }
         }
         let mut covered = BTreeSet::new();
@@ -1177,6 +1191,36 @@ mod tests {
 
         assert!(s.visible_for(1).armies.contains_key(&enemy));
         assert!(s.visible_for(1).units.contains_key(&20));
+    }
+
+    #[test]
+    fn radar_de_aeronave_em_voo_acompanha_posicao_no_trecho() {
+        let mut s = GameState::demo();
+        let stats = s.config.units.get_mut(&UnitKind::Aircraft).unwrap();
+        stats.radar_range_km = 150;
+        stats.vision_range = 0;
+        let aircraft = s.spawn_army_for_unit(Unit {
+            id: 10_010,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let movement = Movement {
+            path: VecDeque::from([2]),
+            ticks_left: 25,
+            ticks_total: 100,
+            retreating: false,
+            stop: None,
+        };
+        s.armies.get_mut(&aircraft).unwrap().movement = Some(movement.clone());
+        s.units.get_mut(&10_010).unwrap().movement = Some(movement);
+
+        let covered = s.radar_provinces_for(1);
+        assert!(covered.contains(&2));
+        assert!(!covered.contains(&3));
     }
 
     #[test]
