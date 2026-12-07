@@ -33,15 +33,17 @@ pub struct PlayerSession {
 
 pub const DEFAULT_TICK_MS: u64 = 1000;
 
-/// Converte um multiplicador de velocidade (1x, 2x, 5x, 10x) em duração de tick (ms).
+/// Converte um multiplicador de velocidade (1x, 2x, 5x, 10x, 100x, 1000x) em duração de tick (ms).
 pub fn tick_ms_for_speed(speed: u32) -> Result<u64, String> {
     match speed {
         1 => Ok(1000),
         2 => Ok(500),
         5 => Ok(200),
         10 => Ok(100),
+        100 => Ok(10),
+        1000 => Ok(1),
         other => Err(format!(
-            "Velocidade inválida: {other}x (valores suportados: 1, 2, 5 ou 10)"
+            "Velocidade inválida: {other}x (valores suportados: 1, 2, 5, 10, 100 ou 1000)"
         )),
     }
 }
@@ -185,7 +187,7 @@ impl MatchRoom {
             last_seen.insert(sess.player_id, current_tick);
         }
         let (tx, _) = broadcast::channel(64);
-        let tick_ms = record.tick_ms.max(10);
+        let tick_ms = record.tick_ms.max(1);
         let mut vp_history = record.vp_history;
         vp_history.ensure_started(&record.state);
         Arc::new(Self {
@@ -431,8 +433,15 @@ impl MatchRoom {
                 iv.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                 iv
             };
-            let mut cur_ms = room.tick_ms().max(10);
-            let mut tick_duration = Duration::from_millis(cur_ms);
+            let loop_params = |ms: u64| -> (Duration, u64) {
+                if ms < 50 {
+                    (Duration::from_millis(50), (50 / ms).max(1))
+                } else {
+                    (Duration::from_millis(ms), 1)
+                }
+            };
+            let mut cur_ms = room.tick_ms().max(1);
+            let (mut tick_duration, mut batch_ticks) = loop_params(cur_ms);
             let mut interval = make_interval(tick_duration);
             loop {
                 tokio::select! {
@@ -440,10 +449,12 @@ impl MatchRoom {
                     _ = room.speed_changed.notified() => {}
                 }
                 // Velocidade alterada em partida: recria o intervalo com a nova duração.
-                let ms = room.tick_ms().max(10);
+                let ms = room.tick_ms().max(1);
                 if ms != cur_ms {
                     cur_ms = ms;
-                    tick_duration = Duration::from_millis(ms);
+                    let (dur, batch) = loop_params(ms);
+                    tick_duration = dur;
+                    batch_ticks = batch;
                     interval = make_interval(tick_duration);
                     continue;
                 }
@@ -451,7 +462,19 @@ impl MatchRoom {
                     continue;
                 }
                 let t0 = Instant::now();
-                let (finished_winner, new_alerts) = room.step_tick();
+                let mut finished_winner = None;
+                let mut new_alerts = Vec::new();
+                for _ in 0..batch_ticks {
+                    if room.is_paused() {
+                        break;
+                    }
+                    let (winner, alerts) = room.step_tick();
+                    new_alerts.extend(alerts);
+                    if winner.is_some() {
+                        finished_winner = winner;
+                        break;
+                    }
+                }
                 if let Some(ref m) = metrics {
                     m.record_tick(&room.id, t0.elapsed(), tick_duration);
                 }
@@ -909,7 +932,7 @@ impl MatchManager {
             schema_version: CURRENT_SCHEMA_VERSION,
             id: match_id.clone(),
             name: match_name,
-            tick_ms: tick_ms.max(10),
+            tick_ms: tick_ms.max(1),
             scenario: sc_key.to_string(),
             bot_players,
             state,
@@ -1148,10 +1171,14 @@ mod tests {
         assert_eq!(tick_ms_for_speed(2), Ok(500));
         assert_eq!(tick_ms_for_speed(5), Ok(200));
         assert_eq!(tick_ms_for_speed(10), Ok(100));
+        assert_eq!(tick_ms_for_speed(100), Ok(10));
+        assert_eq!(tick_ms_for_speed(1000), Ok(1));
         assert!(tick_ms_for_speed(3).is_err());
         assert_eq!(speed_for_tick_ms(1000), 1);
         assert_eq!(speed_for_tick_ms(200), 5);
         assert_eq!(speed_for_tick_ms(100), 10);
+        assert_eq!(speed_for_tick_ms(10), 100);
+        assert_eq!(speed_for_tick_ms(1), 1000);
     }
 
     fn speed_test_room(id: &str, tick_ms: u64) -> Arc<MatchRoom> {

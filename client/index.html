@@ -5564,7 +5564,7 @@ function connectWs() {
       state.armies ||= {};
       state.constructions ||= [];
       state.missiles ||= [];
-      if (m.tick_ms) matchTickMs = Math.max(10, Number(m.tick_ms));
+      if (m.tick_ms) matchTickMs = Math.max(1, Number(m.tick_ms));
       matchPaused = Boolean(m.paused);
       lastTickAt = performance.now();
       appliedVisual.clear();
@@ -8542,7 +8542,7 @@ function renderRoster() {
 function render() {
   if (!state) return;
   $('tick').textContent = 'T:' + state.tick;
-  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
+  const spd = Math.max(1, Math.round(1000 / Math.max(1, matchTickMs)));
   $('speedBadge').textContent = matchPaused ? t('paused').toUpperCase() : `${spd}x`;
   $('speedBadge').title = `${spd}x (${matchTickMs} ms/tick)`;
   $('tick').title = `${t('hudOpenLog')} · ${t('tdSpeed', { s: spd, ms: matchTickMs })}`;
@@ -9775,7 +9775,7 @@ function speedLockReason() {
 function syncSpeedCtl() {
   const box = $('speedCtl');
   if (!box) return;
-  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
+  const spd = Math.max(1, Math.round(1000 / Math.max(1, matchTickMs)));
   const lock = speedLockReason();
   box.title = lock || t('speedTitle');
   box.querySelectorAll('button').forEach(b => {
@@ -9786,13 +9786,13 @@ function syncSpeedCtl() {
 }
 function requestSpeed(v) {
   if (speedLockReason()) { logMsg(speedLockReason(), true); return; }
-  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
-  if (v === 'pause') send({ type: 'SetSpeed', speed: [1, 2, 5, 10].includes(spd) ? spd : 1, paused: !matchPaused });
+  const spd = Math.max(1, Math.round(1000 / Math.max(1, matchTickMs)));
+  if (v === 'pause') send({ type: 'SetSpeed', speed: [1, 2, 5, 10, 100, 1000].includes(spd) ? spd : 1, paused: !matchPaused });
   else send({ type: 'SetSpeed', speed: Number(v), paused: false });
 }
 function onSpeedChanged(sp) {
   const wasPaused = matchPaused;
-  matchTickMs = Math.max(10, Number(sp.tick_ms) || matchTickMs);
+  matchTickMs = Math.max(1, Number(sp.tick_ms) || matchTickMs);
   matchPaused = Boolean(sp.paused);
   lastTickAt = performance.now();
   const m = currentMatchSummary();
@@ -10077,7 +10077,7 @@ function renderTurnDrawer() {
     else if (!isAlliedOrSelf(u.owner)) hostileProvs.add(u.location);
   });
   const fronts = Array.from(ownProvs).filter(pid => hostileProvs.has(pid)).length;
-  const spd = Math.max(1, Math.round(1000 / Math.max(10, matchTickMs)));
+  const spd = Math.max(1, Math.round(1000 / Math.max(1, matchTickMs)));
   $('tdTick').textContent = String(state.tick);
   $('tdSub').textContent = `${currentMatchId} // ${t('tdSpeed', { s: spd, ms: matchTickMs })}`;
   const total = unifiedEvents.length;
@@ -10895,6 +10895,19 @@ window.addEventListener('keydown', ev => {
   if (document.querySelector('.modal-bg.open')) return;
   const tag = ev.target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.target?.isContentEditable) return;
+  // Atalhos de desenvolvimento para velocidades de teste (100x / 1000x)
+  if (ev.key === 'F8' || (ev.shiftKey && ev.code === 'Digit8')) {
+    ev.preventDefault();
+    requestSpeed(100);
+    showShortcutFeedback('DEV 100x [F8]');
+    return;
+  }
+  if (ev.key === 'F9' || (ev.shiftKey && ev.code === 'Digit9')) {
+    ev.preventDefault();
+    requestSpeed(1000);
+    showShortcutFeedback('DEV 1000x [F9]');
+    return;
+  }
   if (ev.key.toLowerCase() === 'o') { openOob(); return; }
   if (selArmy == null || !state?.armies?.[selArmy] || state.armies[selArmy].owner !== me()) return;
 
