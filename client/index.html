@@ -2006,7 +2006,11 @@
   .lobby-slot:hover:not(:disabled) { border-color: #4f6676; color: var(--text); }
   .lobby-slot.selected { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 1px; background: #14232c; }
   .lobby-slot:disabled { opacity: .55; cursor: default; }
-  .lobby-slot .code { width: 34px; height: 25px; flex: 0 0 34px; display: grid; place-items: center; color: #dae4e9; background: #182029; border: 1px solid #44515d; font: 10px var(--font-mono); }
+  .lobby-slot .code { width: 34px; height: 25px; flex: 0 0 34px; display: grid; place-items: center; color: #dae4e9; background: #182029; border: 1px solid #44515d; font: 10px var(--font-mono); overflow: hidden; }
+  .lobby-slot .code.has-flag { background: #0c1218; padding: 0; }
+  .lobby-slot .code.has-flag .flag-box { margin: 0; border: 0; border-radius: 0; width: 32px; height: 22px; }
+  .lobby-slot .code.has-flag .flag-box .flag { transform: scale(1); }
+  .lobby-brief-nation { display: inline-flex; align-items: center; gap: 7px; }
   .lobby-slot.free .code { background: rgba(56,189,248,.14); border-color: #31566a; }
   .lobby-slot.bot .code { background: rgba(245,158,11,.12); border-color: #70582e; }
   .lobby-slot.taken .code { background: rgba(239,68,68,.12); border-color: #6b3d42; }
@@ -10056,6 +10060,11 @@ function lobbyInitials(name) {
   const code = words.length > 1 ? words.slice(0, 3).map(w => w[0]).join('') : (words[0] || '?').slice(0, 3);
   return code.toUpperCase();
 }
+function lobbySlotFlagHtml(p, size = 'md') {
+  if (!p) return '';
+  const iso3 = p.home_province != null ? provMeta[p.home_province]?.country : null;
+  return iso3 ? flagHtmlForIso3(iso3, size) : '';
+}
 function updateLobbyButton() {
   const lbl = $('lobbyBtnLabel');
   if (!lbl) return;
@@ -10104,8 +10113,12 @@ function renderLobbySlots(m) {
   const shown = players.filter(p => !q || String(p.name).toLowerCase().includes(q));
   grid.innerHTML = shown.length ? shown.map(p => {
     const st = lobbySlotState(m, p);
+    const flag = lobbySlotFlagHtml(p, 'md');
+    const badge = flag
+      ? `<span class="code has-flag">${flag}</span>`
+      : `<span class="code">${escHtml(lobbyInitials(p.name))}</span>`;
     return `<button type="button" class="lobby-slot ${st.cls}${p.id === lobbySlot ? ' selected' : ''}" data-slot="${p.id}"${st.pick ? '' : ' disabled'}>
-      <span class="code">${escHtml(lobbyInitials(p.name))}</span>
+      ${badge}
       <span><b>${escHtml(p.name)}</b><small>${escHtml(st.tag)}</small></span>
       <em>${p.victory_points ?? 0} VP</em>
     </button>`;
@@ -10127,7 +10140,10 @@ function renderLobbyBrief(m) {
     row(t('lobbyNations'), (m.players || []).length),
     row(t('lobbyBots'), m.bots_count || 0),
   ];
-  if (mineSlot) rows.push(row(t('lobbyYourSlot'), mineSlot.name));
+  if (mineSlot) {
+    const mf = lobbySlotFlagHtml(mineSlot, 'sm');
+    rows.push(`<div><dt>${escHtml(t('lobbyYourSlot'))}</dt><dd><span class="lobby-brief-nation">${mf}${escHtml(mineSlot.name)}</span></dd></div>`);
+  }
   if (m.finished) rows.push(row(t('lobbyWinner'), winner || '—'));
   const pickable = slot && lobbySlotState(m, slot).pick;
   const label = !slot ? t('lobbyPickSlot') : !pickable ? t('lobbySlotTaken')

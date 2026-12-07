@@ -351,6 +351,172 @@ impl GameState {
         visible
     }
 
+    /// Retorna os IDs de unidades hostis vivas em `target` visíveis para `viewer`,
+    /// aplicando exatamente as mesmas regras de Fog of War de `visible_for` sem
+    /// alocar nem construir o `PlayerView` completo de todas as províncias.
+    pub fn visible_hostile_units_at(
+        &self,
+        viewer: PlayerId,
+        target: ProvinceId,
+    ) -> BTreeSet<UnitId> {
+        let mut friendly_owners = self.allies_of(viewer);
+        friendly_owners.insert(viewer);
+
+        let candidates: Vec<&Unit> = self
+            .units
+            .values()
+            .filter(|u| u.location == target && u.hp > 0 && !friendly_owners.contains(&u.owner))
+            .collect();
+        if candidates.is_empty() {
+            return BTreeSet::new();
+        }
+
+        let target_owned_by_friendly = self
+            .provinces
+            .get(&target)
+            .and_then(|p| p.owner)
+            .is_some_and(|o| friendly_owners.contains(&o));
+        let has_friendly_stationary = self.units.values().any(|u| {
+            u.location == target && u.movement.is_none() && friendly_owners.contains(&u.owner)
+        });
+        let has_friendly_aa = self.units.values().any(|u| {
+            u.hp > 0
+                && u.location == target
+                && u.kind == UnitKind::AntiAir
+                && friendly_owners.contains(&u.owner)
+        });
+
+        let mut visible = BTreeSet::new();
+        let mut unresolved: Vec<&Unit> = Vec::new();
+        for unit in candidates {
+            let engaged = unit.movement.is_none() && has_friendly_stationary;
+            if engaged {
+                visible.insert(unit.id);
+                continue;
+            }
+            if self.stats_for_unit(unit).stealth {
+                if has_friendly_aa {
+                    visible.insert(unit.id);
+                }
+                continue;
+            }
+            if target_owned_by_friendly {
+                visible.insert(unit.id);
+                continue;
+            }
+            if let Some(mv) = unit.movement.as_ref() {
+                if let Some(next) = mv.path.front() {
+                    let entering_friendly = self
+                        .provinces
+                        .get(next)
+                        .and_then(|p| p.owner)
+                        .is_some_and(|o| friendly_owners.contains(&o));
+                    if entering_friendly && mv.ticks_left.saturating_mul(2) <= mv.ticks_total {
+                        visible.insert(unit.id);
+                        continue;
+                    }
+                }
+            }
+            unresolved.push(unit);
+        }
+
+        if unresolved.is_empty() {
+            return visible;
+        }
+
+        // Só calcula alcance de visão de unidades + radar se ainda houver alvos não resolvidos.
+        let radar_set = self.radar_provinces_for(viewer);
+        let max_pid = self.provinces.keys().next_back().copied().unwrap_or(0) as usize;
+        let mut unit_vision_best = vec![0u32; max_pid + 1];
+        let mut unit_vision_seen = vec![false; max_pid + 1];
+        let mut unit_vision_queue: VecDeque<(ProvinceId, u32)> = VecDeque::new();
+        let active_air_units: BTreeSet<UnitId> = self
+            .armies
+            .values()
+            .filter(|army| army.air_mission.is_some() || army.movement.is_some())
+            .flat_map(|army| army.units.iter().copied())
+            .collect();
+        for unit in self.units.values() {
+            if !friendly_owners.contains(&unit.owner) {
+                continue;
+            }
+            if unit.kind == UnitKind::Aircraft && !active_air_units.contains(&unit.id) {
+                continue;
+            }
+            let range = self
+                .stats_for_unit(unit)
+                .effective_radar_range_km()
+                .saturating_add(
+                    u32::from(self.tech_vision_bonus(unit.owner, unit.kind))
+                        .saturating_mul(VISION_KM_PER_LEVEL),
+                );
+            for (anchor, distance_to_anchor) in
+                force_position_anchors(&self.provinces, unit.location, unit.movement.as_ref())
+            {
+                let idx = anchor as usize;
+                if distance_to_anchor > range || idx >= unit_vision_best.len() {
+                    continue;
+                }
+                let remaining = range - distance_to_anchor;
+                if !unit_vision_seen[idx] || unit_vision_best[idx] <= remaining {
+                    unit_vision_seen[idx] = true;
+                    unit_vision_best[idx] = remaining;
+                    unit_vision_queue.push_back((anchor, remaining));
+                }
+            }
+        }
+        while let Some((current, remaining_km)) = unit_vision_queue.pop_front() {
+            let Some(province) = self.provinces.get(&current) else {
+                continue;
+            };
+            for neighbor in &province.neighbors {
+                if neighbor.km > remaining_km {
+                    continue;
+                }
+                let next_remaining = remaining_km - neighbor.km;
+                let idx = neighbor.id as usize;
+                if idx < unit_vision_best.len()
+                    && (!unit_vision_seen[idx] || unit_vision_best[idx] < next_remaining)
+                {
+                    unit_vision_seen[idx] = true;
+                    unit_vision_best[idx] = next_remaining;
+                    unit_vision_queue.push_back((neighbor.id, next_remaining));
+                }
+            }
+        }
+
+        for unit in unresolved {
+            let anchors =
+                force_position_anchors(&self.provinces, unit.location, unit.movement.as_ref());
+            let in_unit_vision = anchors.iter().any(|(anchor, distance)| {
+                let idx = *anchor as usize;
+                idx < unit_vision_best.len()
+                    && unit_vision_seen[idx]
+                    && unit_vision_best[idx] >= *distance
+            });
+            if in_unit_vision {
+                visible.insert(unit.id);
+                continue;
+            }
+            let detected_location = unit
+                .movement
+                .as_ref()
+                .and_then(|movement| {
+                    let crossed_border =
+                        movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
+                    crossed_border
+                        .then(|| movement.path.front().copied())
+                        .flatten()
+                })
+                .unwrap_or(unit.location);
+            if radar_set.contains(&detected_location) {
+                visible.insert(unit.id);
+            }
+        }
+
+        visible
+    }
+
     /// Gera a visão completa filtrada por Fog of War para o jogador `viewer`.
     pub fn visible_for(&self, viewer: PlayerId) -> PlayerView {
         let visible_set = self.visible_provinces_for(viewer);

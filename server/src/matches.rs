@@ -112,6 +112,7 @@ pub struct MatchSummary {
 pub struct PlayerSlotInfo {
     pub id: PlayerId,
     pub name: String,
+    pub home_province: Option<game_core::ProvinceId>,
     pub claimed: bool,
     pub account: Option<String>,
     pub is_bot: bool,
@@ -628,9 +629,16 @@ impl MatchRoom {
             .values()
             .map(|p| {
                 let sess = tokens.values().find(|s| s.player_id == p.id);
+                let home_province = p.core_provinces.iter().next().copied().or_else(|| {
+                    g.provinces
+                        .values()
+                        .find(|pr| pr.owner == Some(p.id))
+                        .map(|pr| pr.id)
+                });
                 PlayerSlotInfo {
                     id: p.id,
                     name: p.name.clone(),
+                    home_province,
                     claimed: sess.is_some(),
                     account: sess.and_then(|s| s.account.clone()),
                     is_bot: bots.contains(&p.id),

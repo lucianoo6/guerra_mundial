@@ -214,19 +214,18 @@ fn army_max_flight_range_km(state: &GameState, unit_ids: &[UnitId]) -> u32 {
 }
 
 fn has_visible_hostile_at(state: &GameState, player: PlayerId, target: ProvinceId) -> bool {
-    let visible_in_view = state.visible_for(player).units.values().any(|unit| {
-        unit.location == target && unit.hp > 0 && !state.are_allied(unit.owner, player)
-    });
+    if !state.visible_hostile_units_at(player, target).is_empty() {
+        return true;
+    }
     let recon_active = state
         .players
         .get(&player)
         .and_then(|p| p.recon_reveals.get(&target))
         .is_some_and(|until| *until > state.tick);
-    visible_in_view
-        || (recon_active
-            && state.units.values().any(|unit| {
-                unit.location == target && unit.hp > 0 && !state.are_allied(unit.owner, player)
-            }))
+    recon_active
+        && state.units.values().any(|unit| {
+            unit.location == target && unit.hp > 0 && !state.are_allied(unit.owner, player)
+        })
 }
 
 /// Distância da província de origem até o marcador atual de uma força. Uma
@@ -265,7 +264,10 @@ fn visible_hostile_distance_km(
     from: ProvinceId,
     target: ProvinceId,
 ) -> Option<u32> {
-    let visible_units: BTreeSet<UnitId> = state.visible_for(player).units.into_keys().collect();
+    let visible_units = state.visible_hostile_units_at(player, target);
+    if visible_units.is_empty() {
+        return None;
+    }
     state
         .armies
         .values()
@@ -1954,24 +1956,34 @@ pub fn shortest_distance_km(
     if from == to {
         return Some(0);
     }
-    let mut dist: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+    let max_id = provinces.keys().next_back().copied().unwrap_or(0) as usize;
+    let from_idx = from as usize;
+    let to_idx = to as usize;
+    if from_idx > max_id || to_idx > max_id {
+        return None;
+    }
+    let mut dist = vec![u32::MAX; max_id + 1];
     let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
-    dist.insert(from, 0);
+    dist[from_idx] = 0;
     heap.push(Reverse((0, from)));
     while let Some(Reverse((cost, cur))) = heap.pop() {
         if cur == to {
             return Some(cost);
         }
-        if cost > dist.get(&cur).copied().unwrap_or(u32::MAX) {
+        if cost > dist[cur as usize] {
             continue;
         }
         let Some(p) = provinces.get(&cur) else {
             continue;
         };
         for nb in &p.neighbors {
+            let nb_idx = nb.id as usize;
+            if nb_idx > max_id {
+                continue;
+            }
             let next = cost.saturating_add(nb.km);
-            if next < dist.get(&nb.id).copied().unwrap_or(u32::MAX) {
-                dist.insert(nb.id, next);
+            if next < dist[nb_idx] {
+                dist[nb_idx] = next;
                 heap.push(Reverse((next, nb.id)));
             }
         }
@@ -2097,10 +2109,16 @@ pub fn find_army_path_for_player(
     if from == to || kinds.is_empty() {
         return None;
     }
-    let mut dist: BTreeMap<ProvinceId, u32> = BTreeMap::new();
-    let mut prev: BTreeMap<ProvinceId, ProvinceId> = BTreeMap::new();
+    let max_id = state.provinces.keys().next_back().copied().unwrap_or(0) as usize;
+    let from_idx = from as usize;
+    let to_idx = to as usize;
+    if from_idx > max_id || to_idx > max_id {
+        return None;
+    }
+    let mut dist = vec![u32::MAX; max_id + 1];
+    let mut prev = vec![0 as ProvinceId; max_id + 1];
     let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
-    dist.insert(from, 0);
+    dist[from_idx] = 0;
     heap.push(Reverse((0, from)));
 
     while let Some(Reverse((cost, cur))) = heap.pop() {
@@ -2109,24 +2127,28 @@ pub fn find_army_path_for_player(
             let mut c = to;
             while c != from {
                 path.push_front(c);
-                c = prev[&c];
+                c = prev[c as usize];
             }
             return Some(path);
         }
-        if cost > dist.get(&cur).copied().unwrap_or(u32::MAX) {
+        if cost > dist[cur as usize] {
             continue;
         }
         let Some(p) = state.provinces.get(&cur) else {
             continue;
         };
         for nb in &p.neighbors {
+            let nb_idx = nb.id as usize;
+            if nb_idx > max_id {
+                continue;
+            }
             let Some(step) = army_edge_ticks_for_player(state, player, cur, nb.id, kinds) else {
                 continue;
             };
             let next_cost = cost.saturating_add(step);
-            if next_cost < dist.get(&nb.id).copied().unwrap_or(u32::MAX) {
-                dist.insert(nb.id, next_cost);
-                prev.insert(nb.id, cur);
+            if next_cost < dist[nb_idx] {
+                dist[nb_idx] = next_cost;
+                prev[nb_idx] = cur;
                 heap.push(Reverse((next_cost, nb.id)));
             }
         }
@@ -2145,10 +2167,16 @@ pub fn find_army_path(
     if from == to || kinds.is_empty() {
         return None;
     }
-    let mut dist: BTreeMap<ProvinceId, u32> = BTreeMap::new();
-    let mut prev: BTreeMap<ProvinceId, ProvinceId> = BTreeMap::new();
+    let max_id = provinces.keys().next_back().copied().unwrap_or(0) as usize;
+    let from_idx = from as usize;
+    let to_idx = to as usize;
+    if from_idx > max_id || to_idx > max_id {
+        return None;
+    }
+    let mut dist = vec![u32::MAX; max_id + 1];
+    let mut prev = vec![0 as ProvinceId; max_id + 1];
     let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
-    dist.insert(from, 0);
+    dist[from_idx] = 0;
     heap.push(Reverse((0, from)));
 
     while let Some(Reverse((cost, cur))) = heap.pop() {
@@ -2157,24 +2185,28 @@ pub fn find_army_path(
             let mut c = to;
             while c != from {
                 path.push_front(c);
-                c = prev[&c];
+                c = prev[c as usize];
             }
             return Some(path);
         }
-        if cost > dist.get(&cur).copied().unwrap_or(u32::MAX) {
+        if cost > dist[cur as usize] {
             continue;
         }
         let Some(p) = provinces.get(&cur) else {
             continue;
         };
         for nb in &p.neighbors {
+            let nb_idx = nb.id as usize;
+            if nb_idx > max_id {
+                continue;
+            }
             let Some(step) = army_edge_ticks(provinces, cur, nb.id, kinds, config) else {
                 continue;
             };
             let next_cost = cost.saturating_add(step);
-            if next_cost < dist.get(&nb.id).copied().unwrap_or(u32::MAX) {
-                dist.insert(nb.id, next_cost);
-                prev.insert(nb.id, cur);
+            if next_cost < dist[nb_idx] {
+                dist[nb_idx] = next_cost;
+                prev[nb_idx] = cur;
                 heap.push(Reverse((next_cost, nb.id)));
             }
         }

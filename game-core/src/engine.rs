@@ -87,32 +87,40 @@ fn army_distance_km(state: &GameState, first: &Army, second: &Army) -> Option<u3
 /// posição atual no trecho. A busca para assim que ultrapassa o alcance, em vez
 /// de percorrer o mapa inteiro.
 fn provinces_in_army_range(state: &GameState, army: &Army, range_km: u32) -> BTreeSet<ProvinceId> {
-    let mut distances: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+    let max_id = state.provinces.keys().next_back().copied().unwrap_or(0) as usize;
+    let mut distances = vec![u32::MAX; max_id + 1];
+    let mut reached = BTreeSet::new();
     let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
     for (anchor, offset) in force_position_anchors(state, army) {
-        if offset <= range_km && offset < distances.get(&anchor).copied().unwrap_or(u32::MAX) {
-            distances.insert(anchor, offset);
+        let idx = anchor as usize;
+        if idx <= max_id && offset <= range_km && offset < distances[idx] {
+            distances[idx] = offset;
+            reached.insert(anchor);
             heap.push(Reverse((offset, anchor)));
         }
     }
     while let Some(Reverse((distance, province_id))) = heap.pop() {
-        if distance > range_km
-            || distance > distances.get(&province_id).copied().unwrap_or(u32::MAX)
-        {
+        let idx = province_id as usize;
+        if distance > range_km || idx > max_id || distance > distances[idx] {
             continue;
         }
         let Some(province) = state.provinces.get(&province_id) else {
             continue;
         };
         for neighbor in &province.neighbors {
+            let nb_idx = neighbor.id as usize;
+            if nb_idx > max_id {
+                continue;
+            }
             let next = distance.saturating_add(neighbor.km);
-            if next <= range_km && next < distances.get(&neighbor.id).copied().unwrap_or(u32::MAX) {
-                distances.insert(neighbor.id, next);
+            if next <= range_km && next < distances[nb_idx] {
+                distances[nb_idx] = next;
+                reached.insert(neighbor.id);
                 heap.push(Reverse((next, neighbor.id)));
             }
         }
     }
-    distances.into_keys().collect()
+    reached
 }
 
 /// Repara partidas antigas nas quais unidades terrestres, navais e aéreas foram
@@ -337,10 +345,15 @@ fn supplied_provinces(
             .collect();
     }
 
+    let max_id = state.provinces.keys().next_back().copied().unwrap_or(0) as usize;
+    let mut visited = vec![false; max_id + 1];
     let mut reached = BTreeSet::new();
     let mut queue = VecDeque::new();
     for s in seeds {
-        if reached.insert(s) {
+        let idx = s as usize;
+        if idx <= max_id && !visited[idx] {
+            visited[idx] = true;
+            reached.insert(s);
             queue.push_back(s);
         }
     }
@@ -350,7 +363,8 @@ fn supplied_provinces(
         };
         let cur_has_port = !p.is_sea && p.has_operational_building(BuildingKind::Port);
         for nb in &p.neighbors {
-            if reached.contains(&nb.id) || contested.contains(&nb.id) {
+            let nb_idx = nb.id as usize;
+            if nb_idx > max_id || visited[nb_idx] || contested.contains(&nb.id) {
                 continue;
             }
             let Some(np) = state.provinces.get(&nb.id) else {
@@ -368,6 +382,7 @@ fn supplied_provinces(
                 np.owner.is_some_and(|o| state.are_allied(player, o))
             };
             if can_propagate {
+                visited[nb_idx] = true;
                 reached.insert(nb.id);
                 queue.push_back(nb.id);
             }
