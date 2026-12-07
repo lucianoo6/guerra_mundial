@@ -2,6 +2,53 @@
 
 Este arquivo registra as correções aplicadas ao projeto, com uma descrição simples do comportamento alterado.
 
+## 06/12/2026 — Combustível medido em litros por quilômetro
+
+- O consumo deixou de ser calculado pelo número de ticks e passou a usar a distância real das rotas.
+- Cada unidade possui o atributo `fuel_liters_per_km`, editável no painel como **Combustível (L/km)**.
+- O gasto terrestre e naval corresponde aos quilômetros efetivamente avançados multiplicados pelo consumo do grupo.
+- Velocidade altera somente o tempo da viagem; percorrer a mesma distância consome a mesma quantidade de combustível.
+- Aeronaves reservam antecipadamente os litros necessários para ida e volta; patrulhas incluem a distância estimada durante o período sobre o alvo.
+- A renda de petróleo e o estoque inicial foram convertidos para uma escala em litros.
+- Tropas antigas sem o novo atributo usam temporariamente o antigo valor de petróleo como compatibilidade de configuração.
+- Foram adicionados testes com consumo exato por distância para tanques e aeronaves.
+
+## 06/12/2026 — Ataque iniciado no meio da estrada
+
+- Emitir uma ordem de ataque para uma unidade parada ou em movimento no meio de um trecho preserva sua posição visual e lógica.
+- O progresso já percorrido no trecho é mantido; a contagem de chegada não recomeça a partir da província de origem.
+- A pausa e o ponto de parada anterior são removidos quando o ataque começa, permitindo que a unidade continue daquele ponto.
+- Foi adicionado um teste automatizado específico para impedir o retorno desse teleporte.
+
+## 06/12/2026 — Combustível consumido durante o deslocamento
+
+### Petróleo
+
+- Unidades paradas não consomem petróleo, mesmo quando há muitas tropas ativas no país.
+- Tropas terrestres e navios consomem combustível somente enquanto estão se deslocando.
+- Se o petróleo acabar durante o trajeto, a força permanece no ponto atual e retoma automaticamente quando houver combustível novamente.
+- Navios podem ficar imobilizados no oceano enquanto aguardam a recuperação do estoque.
+- O petróleo deixou de fazer parte da manutenção automática cobrada de todas as unidades.
+
+### Aeronaves
+
+- Antes da decolagem, o servidor calcula e reserva o combustível necessário para a missão.
+- Ataques e reconhecimentos exigem combustível suficiente para a ida e o retorno à base.
+- Patrulhas também incluem no cálculo o tempo previsto sobre o alvo.
+- Reposicionamentos entre bases aéreas reservam o combustível necessário antes da partida.
+- Depois que a aeronave decola, o retorno permanece garantido pela reserva já descontada.
+
+### Metal
+
+- A falta de metal não impede deslocamentos, mudanças de rota ou recuos.
+- O metal continua sendo consumido normalmente e ainda é necessário para iniciar ataques, ataques aéreos e bombardeios navais.
+- Tropas sem metal continuam podendo se defender quando atacadas.
+
+### Partidas existentes
+
+- A mudança foi tratada como uma regra nova, sem adaptações especiais para partidas antigas.
+- As partidas em andamento podem ser encerradas para que os testes sejam feitos em salas novas.
+
 ## 05/12/2026 — Regras de petróleo, metal e suprimentos
 
 ### Petróleo em zero
@@ -209,3 +256,31 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O tracejado volta a ser criado diretamente ao passar o mouse sobre uma província, preservando o comportamento visual do `main`: azul para movimento e vermelho para ataque.
 - As camadas de parada intermediária não bloqueiam mais a prévia colorida da província; a linha continua aceitando cliques em qualquer ponto.
 - Corrigido o erro de escopo `reverseCurrent is not defined`, que interrompia a criação da camada visual antes de o tracejado aparecer.
+
+# Agrupamento por domínio e ordens coletivas
+
+- Unidades no mesmo ponto continuam representadas por um marcador com a quantidade total, mas só são agrupadas quando pertencem ao mesmo domínio: terrestre com terrestre, aéreo com aéreo e naval com naval.
+- Ao selecionar esse marcador, as ordens de mover, atacar, patrulhar, bombardear, recuar ou parar em um ponto do tracejado são enviadas para todas as unidades do grupo.
+- Partidas antigas que já possuíam aeronaves ou navios incorporados a um exército terrestre agora são corrigidas automaticamente ao avançar o jogo. Cada domínio volta a ter seu próprio grupo, sem perder unidades, posição ou rota.
+- Jogadores e bots não podem mais formar um exército misturando domínios diferentes; a separação permanece estável nos ticks seguintes.
+- Ao selecionar um marcador que representa vários exércitos do mesmo domínio no mesmo ponto, o painel agora soma e exibe todas as unidades, HP, ataque e defesa do grupo, além de listar cada exército selecionado.
+- Dentro de um agrupamento visual, clicar no cabeçalho ou na linha de uma unidade agora seleciona somente aquele exército; clicar novamente no marcador do mapa volta a selecionar todo o conjunto.
+- Ordens aéreas coletivas agora ignoram aeronaves que já estejam em missão, reabastecendo ou sem base operacional, evitando sequências de `InvalidTarget`; erros restantes aparecem em linguagem compreensível no painel de eventos.
+- Esquadrões aéreos do mesmo jogador que pousam juntos na mesma base agora são fundidos em um exército aéreo real, com várias aeronaves dentro dele; elas podem ser marcadas e separadas novamente pelo botão **Dividir**.
+- Partidas já existentes também consolidam automaticamente os esquadrões individuais que ainda estejam reabastecendo juntos, preservando o maior tempo restante antes de liberar o grupo.
+- Exércitos ociosos do mesmo dono, domínio e ponto agora adotam um único agrupamento real. Quando o jogador usa **Dividir**, os grupos resultantes ficam marcados como uma separação intencional e não são unidos novamente automaticamente.
+- As velocidades foram padronizadas como **km/h** em toda a configuração e na interface. As distâncias continuam sendo calculadas geograficamente entre os centroides das regiões, e o tempo usa `distância ÷ velocidade × 3600`, convertido em ticks conforme a escala da partida.
+- As aeronaves personalizadas receberam velocidades operacionais baseadas nos modelos reais: F‑16 a 929 km/h, Rafale C a 1.480 km/h, F‑22 a 1.950 km/h e as versões UH‑15/AH‑15B Super Cougar a 262 km/h.
+- Partidas restauradas agora recarregam as definições atuais das unidades cadastradas, garantindo que correções de velocidade também sejam aplicadas às aeronaves já existentes em saves antigos.
+
+## 06/12/2026 — Alcance de ataque e radar em quilômetros
+
+- O painel de tropas passou a configurar separadamente **alcance de ataque (km)** e **alcance de radar/visão (km)** para cada modelo de unidade.
+- Definir o alcance de ataque como `0` desativa o ataque à distância, mantendo infantaria, tanques e outros veículos comuns no combate por encontro.
+- Artilharias e navios podem atacar um contato inimigo visível sem entrar na província do alvo, desde que ele esteja dentro do alcance configurado.
+- Aeronaves só iniciam ataque contra contatos visíveis dentro do alcance configurado; elas voam diretamente ao alvo e retornam à base após a missão.
+- Depois do ataque, aeronaves retornam, reabastecem e repetem automaticamente a missão enquanto o contato continuar válido; o ciclo é cancelado quando o alvo desaparece ou deixa de ser atacável.
+- O botão **Parar** cancela o ciclo automático e ordena que aeronaves em voo retornem imediatamente à base; elas nunca ficam paradas no ar.
+- O círculo de detecção exibido no mapa agora usa diretamente o alcance em quilômetros configurado no painel.
+- Aeronaves paradas na base não revelam inimigos nem exibem radar; a detecção aérea é ativada durante o voo.
+- Ao ocorrer um combate no meio de uma rota, o exército sobrevivente preserva o restante do trajeto e continua rumo ao destino após vencer, sem voltar para a província de origem.

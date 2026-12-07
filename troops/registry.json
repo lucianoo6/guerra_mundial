@@ -3,7 +3,7 @@
     "id": "ah-15b-super-cougar",
     "name": "AH-15B Super Cougar",
     "category": "aircraft",
-    "scale_level": 3,
+    "scale_level": 1,
     "images": {
       "leste": "custom/ah-15b-super-cougar/leste.png",
       "nordeste": "custom/ah-15b-super-cougar/nordeste.png",
@@ -18,13 +18,30 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": { "money": 1600, "metal": 200, "oil": 160 },
+      "upkeep": { "money": 55, "metal": 6, "oil": 14 },
+      "max_hp": 120,
+      "attack": 34,
+      "defense": 4,
+      "build_ticks": 7200,
+      "speed_km_per_hour": 262,
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 900,
+      "radar_range_km": 900,
+      "sea_speed_percent": 100,
+      "vision_range": 2,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": { "Tank": 150, "Artillery": 170, "Mechanized": 140 }
     }
   },
   {
     "id": "archer",
     "name": "Archer",
     "category": "artillery",
-    "scale_level": 3,
+    "scale_level": 2,
     "images": {
       "leste": "custom/archer/leste.png",
       "nordeste": "custom/archer/nordeste.png",
@@ -39,6 +56,35 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 240,
+        "metal": 40,
+        "oil": 15
+      },
+      "upkeep": {
+        "money": 12,
+        "metal": 2,
+        "oil": 1
+      },
+      "max_hp": 90,
+      "attack": 32,
+      "defense": 2,
+      "build_ticks": 500,
+      "speed_km_per_tick": 50,
+      "fuel_liters_per_km": 4,
+      "attack_range_km": 250,
+      "radar_range_km": 250,
+      "sea_speed_percent": 50,
+      "vision_range": 1,
+      "required_building": "Factory",
+      "required_tech": null,
+      "bonus_vs": {
+        "Infantry": 130,
+        "Mechanized": 135,
+        "Tank": 160
+      }
     }
   },
   {
@@ -66,7 +112,7 @@
     "id": "f-16-fighting-falcon",
     "name": "F-16 Fighting Falcon",
     "category": "aircraft",
-    "scale_level": 3,
+    "scale_level": 1,
     "images": {
       "leste": "custom/f-16-fighting-falcon/leste.png",
       "nordeste": "custom/f-16-fighting-falcon/nordeste.png",
@@ -81,6 +127,35 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 40000,
+        "metal": 600,
+        "oil": 60
+      },
+      "upkeep": {
+        "money": 20,
+        "metal": 20,
+        "oil": 6
+      },
+      "max_hp": 120,
+      "attack": 34,
+      "defense": 4,
+      "build_ticks": 600,
+      "speed_km_per_hour": 929,
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 900,
+      "radar_range_km": 900,
+      "sea_speed_percent": 100,
+      "vision_range": 2,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": {
+        "Mechanized": 140,
+        "Tank": 150,
+        "Artillery": 170
+      }
     }
   },
   {
@@ -102,13 +177,30 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": { "money": 1600, "metal": 200, "oil": 160 },
+      "upkeep": { "money": 55, "metal": 6, "oil": 14 },
+      "max_hp": 120,
+      "attack": 34,
+      "defense": 4,
+      "build_ticks": 7200,
+      "speed_km_per_hour": 1480,
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 900,
+      "radar_range_km": 900,
+      "sea_speed_percent": 100,
+      "vision_range": 2,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": { "Tank": 150, "Artillery": 170, "Mechanized": 140 }
     }
   },
   {
     "id": "f-22-raptor",
     "name": "F-22 Raptor",
     "category": "aircraft",
-    "scale_level": 3,
+    "scale_level": 1,
     "images": {
       "leste": "custom/f-22-raptor/leste.png",
       "nordeste": "custom/f-22-raptor/nordeste.png",
@@ -123,13 +215,43 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 160000,
+        "metal": 1000,
+        "oil": 60
+      },
+      "upkeep": {
+        "money": 20,
+        "metal": 25,
+        "oil": 6
+      },
+      "max_hp": 120,
+      "attack": 34,
+      "defense": 4,
+      "build_ticks": 12,
+      "speed_km_per_hour": 1950,
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 1200,
+      "radar_range_km": 1200,
+      "sea_speed_percent": 100,
+      "vision_range": 3,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": {
+        "Mechanized": 140,
+        "Tank": 150,
+        "Artillery": 170,
+        "Aircraft": 50
+      }
     }
   },
   {
     "id": "infantaria-motorizada-brasileira",
     "name": "Infantaria Motorizada Brasileira",
     "category": "infantry",
-    "scale_level": 3,
+    "scale_level": 1,
     "images": {
       "leste": "custom/infantaria-motorizada-brasileira/leste.png",
       "nordeste": "custom/infantaria-motorizada-brasileira/nordeste.png",
@@ -144,13 +266,41 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 10000,
+        "metal": 10,
+        "oil": 1
+      },
+      "upkeep": {
+        "money": 5,
+        "metal": 0,
+        "oil": 1
+      },
+      "max_hp": 100,
+      "attack": 10,
+      "defense": 3,
+      "build_ticks": 500,
+      "speed_km_per_tick": 80,
+      "fuel_liters_per_km": 1,
+      "attack_range_km": 0,
+      "radar_range_km": 112,
+      "sea_speed_percent": 45,
+      "vision_range": 1,
+      "required_building": "Barracks",
+      "required_tech": null,
+      "bonus_vs": {
+        "Artillery": 130,
+        "AntiAir": 125
+      }
     }
   },
   {
     "id": "leopard-2a4",
     "name": "Leopard 2A4",
     "category": "tank",
-    "scale_level": 3,
+    "scale_level": 2,
     "images": {
       "leste": "tanks/leopard2A4/direita.png",
       "nordeste": "tanks/leopard2A4/nordeste.png",
@@ -165,6 +315,35 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 300,
+        "metal": 50,
+        "oil": 30
+      },
+      "upkeep": {
+        "money": 15,
+        "metal": 2,
+        "oil": 3
+      },
+      "max_hp": 200,
+      "attack": 28,
+      "defense": 8,
+      "build_ticks": 600,
+      "speed_km_per_tick": 65,
+      "fuel_liters_per_km": 7,
+      "attack_range_km": 0,
+      "radar_range_km": 112,
+      "sea_speed_percent": 45,
+      "vision_range": 1,
+      "required_building": "Factory",
+      "required_tech": null,
+      "bonus_vs": {
+        "Infantry": 150,
+        "Artillery": 120,
+        "AntiAir": 140
+      }
     }
   },
   {
@@ -197,6 +376,36 @@
       "sudeste": "procedural/proc-blindado-8x8/sudeste.png",
       "sudoeste": "procedural/proc-blindado-8x8/sudoeste.png",
       "sul": "procedural/proc-blindado-8x8/sul.png"
+    },
+    "transforms": {},
+    "stats": {
+      "cost": {
+        "money": 210,
+        "metal": 30,
+        "oil": 15
+      },
+      "upkeep": {
+        "money": 10,
+        "metal": 1,
+        "oil": 2
+      },
+      "max_hp": 150,
+      "attack": 20,
+      "defense": 6,
+      "build_ticks": 600,
+      "speed_km_per_tick": 95,
+      "fuel_liters_per_km": 4,
+      "attack_range_km": 0,
+      "radar_range_km": 112,
+      "sea_speed_percent": 45,
+      "vision_range": 1,
+      "required_building": "Factory",
+      "required_tech": "mechanized_doctrine",
+      "bonus_vs": {
+        "Infantry": 135,
+        "Artillery": 130,
+        "AntiAir": 125
+      }
     }
   },
   {
@@ -213,7 +422,8 @@
       "sudeste": "procedural/proc-obus-autopropulsado/sudeste.png",
       "sudoeste": "procedural/proc-obus-autopropulsado/sudoeste.png",
       "sul": "procedural/proc-obus-autopropulsado/sul.png"
-    }
+    },
+    "transforms": {}
   },
   {
     "id": "proc-tank-medio",
@@ -229,6 +439,36 @@
       "sudeste": "procedural/proc-tank-medio/sudeste.png",
       "sudoeste": "procedural/proc-tank-medio/sudoeste.png",
       "sul": "procedural/proc-tank-medio/sul.png"
+    },
+    "transforms": {},
+    "stats": {
+      "cost": {
+        "money": 300,
+        "metal": 50,
+        "oil": 30
+      },
+      "upkeep": {
+        "money": 15,
+        "metal": 2,
+        "oil": 3
+      },
+      "max_hp": 200,
+      "attack": 28,
+      "defense": 8,
+      "build_ticks": 500,
+      "speed_km_per_tick": 65,
+      "fuel_liters_per_km": 7,
+      "attack_range_km": 0,
+      "radar_range_km": 112,
+      "sea_speed_percent": 45,
+      "vision_range": 1,
+      "required_building": "Factory",
+      "required_tech": null,
+      "bonus_vs": {
+        "Infantry": 150,
+        "Artillery": 120,
+        "AntiAir": 140
+      }
     }
   },
   {
@@ -298,7 +538,7 @@
     "id": "uh-15-super-cougar",
     "name": "UH-15 Super Cougar",
     "category": "aircraft",
-    "scale_level": 3,
+    "scale_level": 1,
     "images": {
       "leste": "custom/uh-15-super-cougar/leste.png",
       "nordeste": "custom/uh-15-super-cougar/nordeste.png",
@@ -313,6 +553,23 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": { "money": 1600, "metal": 200, "oil": 160 },
+      "upkeep": { "money": 55, "metal": 6, "oil": 14 },
+      "max_hp": 120,
+      "attack": 34,
+      "defense": 4,
+      "build_ticks": 7200,
+      "speed_km_per_hour": 262,
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 900,
+      "radar_range_km": 900,
+      "sea_speed_percent": 100,
+      "vision_range": 2,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": { "Tank": 150, "Artillery": 170, "Mechanized": 140 }
     }
   }
 ]

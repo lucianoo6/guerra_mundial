@@ -412,6 +412,9 @@ pub struct Army {
     /// Missão aérea ativa com retorno obrigatório (J7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air_mission: Option<AirMission>,
+    /// Alvo de ataque aéreo repetido após pouso e reabastecimento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_air_strike_target: Option<ProvinceId>,
     /// Província costeira alvo de bombardeio naval contínuo (J7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard_target: Option<ProvinceId>,
@@ -427,6 +430,9 @@ pub struct Army {
     /// Cooldown restante (ticks) para disparo passivo de defesa antiaérea (AA).
     #[serde(default)]
     pub aa_cooldown: u32,
+    /// Impede que uma divisão manual seja automaticamente fundida novamente.
+    #[serde(default)]
+    pub keep_separate: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -597,11 +603,13 @@ impl GameState {
                 attack_target: None,
                 home_base: is_air.then_some(location),
                 air_mission: None,
+                repeat_air_strike_target: None,
                 bombard_target: None,
                 amphibious: AmphibiousState::OnLand,
                 embark_canceling: false,
                 refuel_ticks_left: 0,
                 aa_cooldown: 0,
+                keep_separate: false,
             },
         );
         aid
@@ -876,7 +884,7 @@ impl GameState {
                     resources: Resources {
                         money: 1000,
                         metal: 100,
-                        oil: 100,
+                        oil: 100_000,
                     },
                     core_provinces: BTreeSet::from([core]),
                     researched_techs: BTreeSet::new(),
@@ -1069,7 +1077,7 @@ impl GameState {
                     resources: Resources {
                         money: 1000,
                         metal: 100,
-                        oil: 100,
+                        oil: 100_000,
                     },
                     core_provinces: cores,
                     researched_techs,
@@ -1118,11 +1126,13 @@ impl GameState {
                             attack_target: None,
                             home_base: None,
                             air_mission: None,
+                            repeat_air_strike_target: None,
                             bombard_target: None,
                             amphibious: AmphibiousState::OnLand,
                             embark_canceling: false,
                             refuel_ticks_left: 0,
                             aa_cooldown: 0,
+                            keep_separate: false,
                         },
                     );
                 }

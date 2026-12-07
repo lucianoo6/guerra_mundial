@@ -1363,7 +1363,14 @@ mod tests {
 
     #[test]
     fn e2_jogador_assume_vaga_de_bot_e_ausencia_ativa_bot_temporario() {
-        let (w, mut sc) = test_world();
+        let (mut w, mut sc) = test_world();
+        // Mantém as duas províncias distantes o suficiente para a partida de 2 províncias
+        // não terminar por conquista antes de completar a janela de ausência (37 ticks).
+        for p in &mut w.provinces {
+            for n in &mut p.neighbors {
+                n.km = 6_000;
+            }
+        }
         sc.players[0].starting_units = vec![UnitKind::Infantry];
         sc.players[1].starting_units = vec![UnitKind::Infantry];
         let mgr = MatchManager::new(

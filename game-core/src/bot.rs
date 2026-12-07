@@ -217,40 +217,41 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
     }
 
     // 6) Exércitos: junta grupos parados na mesma província, defende, expande e ataca em vantagem.
-    let mut stationary_by_prov: BTreeMap<ProvinceId, Vec<ArmyId>> = BTreeMap::new();
+    let mut stationary_by_prov: BTreeMap<(ProvinceId, UnitDomain), Vec<ArmyId>> = BTreeMap::new();
     let mut my_stationary_armies: Vec<ArmyId> = Vec::new();
     for a in state.armies.values() {
         if a.owner == player && a.movement.is_none() && a.air_mission.is_none() {
-            stationary_by_prov.entry(a.location).or_default().push(a.id);
+            if let Some(domain) = a
+                .units
+                .iter()
+                .find_map(|uid| state.units.get(uid).map(|u| u.kind.domain()))
+            {
+                stationary_by_prov
+                    .entry((a.location, domain))
+                    .or_default()
+                    .push(a.id);
+            }
             my_stationary_armies.push(a.id);
         }
     }
 
     // Agrupa exércitos soltos na mesma província antes de marchar.
-    let mut merged_provs: BTreeSet<ProvinceId> = BTreeSet::new();
-    for (pid, aids) in &stationary_by_prov {
+    let mut merged_armies: BTreeSet<ArmyId> = BTreeSet::new();
+    for ((_pid, _domain), aids) in &stationary_by_prov {
         if aids.len() >= 2 {
             let mut all_units = Vec::new();
-            let mut has_navy = false;
-            let mut has_land = false;
             for aid in aids {
                 if let Some(a) = state.armies.get(aid) {
                     for &uid in &a.units {
-                        if let Some(u) = state.units.get(&uid) {
-                            if u.kind == UnitKind::Navy {
-                                has_navy = true;
-                            } else {
-                                has_land = true;
-                            }
+                        if state.units.contains_key(&uid) {
                             all_units.push(uid);
                         }
                     }
                 }
             }
-            // Não mistura navios com forças terrestres para não travar rotas terrestres.
-            if !(has_navy && has_land) && all_units.len() >= 2 {
+            if all_units.len() >= 2 {
                 cmds.push(Command::FormArmy { units: all_units });
-                merged_provs.insert(*pid);
+                merged_armies.extend(aids.iter().copied());
             }
         }
     }
@@ -266,7 +267,7 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
         let Some(army) = state.armies.get(&aid) else {
             continue;
         };
-        if merged_provs.contains(&army.location) {
+        if merged_armies.contains(&aid) {
             continue;
         }
         let army_hp: i32 = army

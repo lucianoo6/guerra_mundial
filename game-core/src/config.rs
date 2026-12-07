@@ -195,7 +195,7 @@ fn default_missile_max_km() -> u32 {
     2200
 }
 
-fn default_missile_speed_km_per_tick() -> u32 {
+fn default_missile_speed_km_per_hour() -> u32 {
     700
 }
 
@@ -476,11 +476,21 @@ pub fn default_techs() -> BTreeMap<String, TechDef> {
 pub struct UnitStats {
     pub cost: Resources,
     pub upkeep: Resources,
+    /// Consumo de combustível durante deslocamento, em litros por quilômetro.
+    #[serde(default)]
+    pub fuel_liters_per_km: u32,
+    /// Alcance máximo de ataque à distância em quilômetros. Zero desativa.
+    #[serde(default)]
+    pub attack_range_km: u32,
+    /// Alcance de detecção da unidade em quilômetros.
+    #[serde(default)]
+    pub radar_range_km: u32,
     pub max_hp: i32,
     pub attack: i32,
     pub defense: i32,
     pub build_ticks: u32,
-    pub speed_km_per_tick: u32,
+    #[serde(alias = "speed_km_per_tick")]
+    pub speed_km_per_hour: u32,
     /// Multiplicador de velocidade em travessia marítima (em %, ex.: 50 = metade, 150 = 1.5x).
     #[serde(default = "default_100")]
     pub sea_speed_percent: u32,
@@ -515,6 +525,22 @@ fn default_vision() -> u8 {
 }
 
 impl UnitStats {
+    pub fn movement_fuel_liters_per_km(&self) -> u32 {
+        if self.fuel_liters_per_km > 0 {
+            self.fuel_liters_per_km
+        } else {
+            self.upkeep.oil.max(0) as u32
+        }
+    }
+
+    pub fn effective_radar_range_km(&self) -> u32 {
+        if self.radar_range_km > 0 {
+            self.radar_range_km
+        } else {
+            u32::from(self.vision_range).saturating_mul(112)
+        }
+    }
+
     /// Ticks para percorrer `km` quilômetros considerando se a aresta é marítima.
     pub fn travel_ticks(&self, km: u32, sea: bool) -> u32 {
         self.travel_ticks_with_speed_bonus(km, sea, 0)
@@ -533,7 +559,7 @@ impl UnitStats {
         time_scale: u32,
     ) -> u32 {
         let base_speed =
-            (self.speed_km_per_tick.max(1) as u64 * (100 + speed_bonus_pct as u64) / 100).max(1);
+            (self.speed_km_per_hour.max(1) as u64 * (100 + speed_bonus_pct as u64) / 100).max(1);
         let eff_speed = if sea {
             (base_speed * self.sea_speed_percent.max(10) as u64 / 100).max(1)
         } else {
@@ -656,8 +682,9 @@ pub struct GameConfig {
     #[serde(default = "default_missile_max_km")]
     pub missile_max_km: u32,
     /// Velocidade (km/tick) do míssil tático em voo (J8).
-    #[serde(default = "default_missile_speed_km_per_tick")]
-    pub missile_speed_km_per_tick: u32,
+    #[serde(default = "default_missile_speed_km_per_hour")]
+    #[serde(alias = "missile_speed_km_per_tick")]
+    pub missile_speed_km_per_hour: u32,
     /// Dano do míssil tático em unidades hostis no alvo (J8).
     #[serde(default = "default_missile_unit_damage")]
     pub missile_unit_damage: i32,
@@ -800,11 +827,14 @@ impl Default for GameConfig {
                     metal: 0,
                     oil: 1,
                 },
+                fuel_liters_per_km: 1,
+                attack_range_km: 0,
+                radar_range_km: 112,
                 max_hp: 100,
                 attack: 10,
                 defense: 3,
                 build_ticks: 5,
-                speed_km_per_tick: 100,
+                speed_km_per_hour: 100,
                 sea_speed_percent: 50,
                 vision_range: 1,
                 required_building: Some(BuildingKind::Barracks),
@@ -826,11 +856,14 @@ impl Default for GameConfig {
                     metal: 1,
                     oil: 2,
                 },
+                fuel_liters_per_km: 4,
+                attack_range_km: 0,
+                radar_range_km: 112,
                 max_hp: 150,
                 attack: 20,
                 defense: 6,
                 build_ticks: 7,
-                speed_km_per_tick: 180,
+                speed_km_per_hour: 180,
                 sea_speed_percent: 50,
                 vision_range: 1,
                 required_building: Some(BuildingKind::Factory),
@@ -856,11 +889,14 @@ impl Default for GameConfig {
                     metal: 2,
                     oil: 3,
                 },
+                fuel_liters_per_km: 7,
+                attack_range_km: 0,
+                radar_range_km: 112,
                 max_hp: 200,
                 attack: 28,
                 defense: 8,
                 build_ticks: 10,
-                speed_km_per_tick: 200,
+                speed_km_per_hour: 200,
                 sea_speed_percent: 50,
                 vision_range: 1,
                 required_building: Some(BuildingKind::Factory),
@@ -886,11 +922,14 @@ impl Default for GameConfig {
                     metal: 2,
                     oil: 1,
                 },
+                fuel_liters_per_km: 4,
+                attack_range_km: 250,
+                radar_range_km: 250,
                 max_hp: 90,
                 attack: 32,
                 defense: 2,
                 build_ticks: 8,
-                speed_km_per_tick: 90,
+                speed_km_per_hour: 90,
                 sea_speed_percent: 45,
                 vision_range: 1,
                 required_building: Some(BuildingKind::Factory),
@@ -916,11 +955,14 @@ impl Default for GameConfig {
                     metal: 1,
                     oil: 2,
                 },
+                fuel_liters_per_km: 4,
+                attack_range_km: 0,
+                radar_range_km: 224,
                 max_hp: 110,
                 attack: 22,
                 defense: 5,
                 build_ticks: 8,
-                speed_km_per_tick: 140,
+                speed_km_per_hour: 140,
                 sea_speed_percent: 50,
                 vision_range: 2,
                 required_building: Some(BuildingKind::Factory),
@@ -942,11 +984,14 @@ impl Default for GameConfig {
                     metal: 2,
                     oil: 6,
                 },
+                fuel_liters_per_km: 5,
+                attack_range_km: 900,
+                radar_range_km: 900,
                 max_hp: 120,
                 attack: 34,
                 defense: 4,
                 build_ticks: 12,
-                speed_km_per_tick: 450,
+                speed_km_per_hour: 450,
                 sea_speed_percent: 100,
                 vision_range: 2,
                 required_building: Some(BuildingKind::Airbase),
@@ -972,11 +1017,14 @@ impl Default for GameConfig {
                     metal: 3,
                     oil: 5,
                 },
+                fuel_liters_per_km: 40,
+                attack_range_km: 450,
+                radar_range_km: 450,
                 max_hp: 260,
                 attack: 30,
                 defense: 10,
                 build_ticks: 14,
-                speed_km_per_tick: 180,
+                speed_km_per_hour: 180,
                 sea_speed_percent: 160,
                 vision_range: 2,
                 required_building: Some(BuildingKind::Port),
@@ -1013,7 +1061,7 @@ impl Default for GameConfig {
             spy_morale_drop: default_spy_morale_drop(),
             missile_cost: default_missile_cost(),
             missile_max_km: default_missile_max_km(),
-            missile_speed_km_per_tick: default_missile_speed_km_per_tick(),
+            missile_speed_km_per_hour: default_missile_speed_km_per_hour(),
             missile_unit_damage: default_missile_unit_damage(),
             missile_building_damage: default_missile_building_damage(),
             missile_morale_drop: default_missile_morale_drop(),
