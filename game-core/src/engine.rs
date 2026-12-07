@@ -2083,7 +2083,7 @@ fn combat(state: &mut GameState) {
         .armies
         .values()
         .filter(|army| army.id % AUTO_TARGET_SCAN_INTERVAL == scan_phase)
-        .filter(|army| army.movement.is_none() || army.paused)
+        .filter(|army| army.movement.is_none() || army.paused || army.attack_target.is_some())
         .filter_map(|army| {
             if state
                 .players
@@ -2129,6 +2129,10 @@ fn combat(state: &mut GameState) {
                 .into_iter()
                 .filter_map(|army_id| state.armies.get(&army_id))
                 .filter(|hostile| !state.are_allied(army.owner, hostile.owner))
+                .filter(|hostile| {
+                    army.attack_target
+                        .is_none_or(|target| hostile.location == target)
+                })
                 .filter_map(|hostile| {
                     let distance = army_distance_km(state, army, hostile)?;
                     (distance <= max_range && distance <= max_radar)
@@ -2139,8 +2143,19 @@ fn combat(state: &mut GameState) {
         })
         .collect();
     for (army_id, target) in auto_targets {
+        let stop_to_fire = target.is_some()
+            && state
+                .armies
+                .get(&army_id)
+                .is_some_and(|army| army.movement.is_some());
         if let Some(army) = state.armies.get_mut(&army_id) {
             army.bombard_target = target;
+            if stop_to_fire {
+                army.attack_target = None;
+                // Mantém o progresso do trecho e apenas pausa no ponto atual;
+                // remover o movimento faria a unidade voltar ao centro anterior.
+                army.paused = true;
+            }
         }
     }
 
@@ -3166,6 +3181,69 @@ mod tests {
         resolve_next_ranged_impact(&mut s);
         assert!(s.units.get(&707).is_none_or(|unit| unit.hp < 200));
         assert_eq!(s.armies[&artillery].location, 1);
+    }
+
+    #[test]
+    fn artilharia_avanca_e_para_no_alcance_ao_atacar_provincia_distante() {
+        let mut s = GameState::demo();
+        let stats = s.config.units.get_mut(&UnitKind::Artillery).unwrap();
+        stats.attack_range_km = 150;
+        stats.radar_range_km = 150;
+        let artillery = s.spawn_army_for_unit(Unit {
+            id: 7_080,
+            owner: 1,
+            kind: UnitKind::Artillery,
+            hp: 90,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.spawn_army_for_unit(Unit {
+            id: 7_090,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        apply(
+            &mut s,
+            1,
+            Command::AttackProvince {
+                army: artillery,
+                target: 2,
+            },
+        )
+        .expect("ataque distante deve criar rota para a artilharia");
+        assert!(s.armies[&artillery].movement.is_some());
+        assert_eq!(s.armies[&artillery].attack_target, Some(2));
+        // Mantém a unidade tempo suficiente no trecho para validar a parada
+        // intermediária, independentemente da escala curta do cenário demo.
+        if let Some(movement) = s.armies.get_mut(&artillery).unwrap().movement.as_mut() {
+            movement.ticks_left = 100;
+            movement.ticks_total = 100;
+        }
+        if let Some(movement) = s.units.get_mut(&7_080).unwrap().movement.as_mut() {
+            movement.ticks_left = 100;
+            movement.ticks_total = 100;
+        }
+
+        for _ in 0..500 {
+            tick(&mut s);
+            if s.armies[&artillery].bombard_target == Some(2) {
+                break;
+            }
+        }
+        let army = &s.armies[&artillery];
+        assert_eq!(army.bombard_target, Some(2));
+        assert!(army.paused, "deve parar no ponto atual para disparar");
+        assert!(
+            army.movement.is_some(),
+            "deve preservar a posição no trecho"
+        );
+        assert_eq!(army.attack_target, None);
     }
 
     #[test]

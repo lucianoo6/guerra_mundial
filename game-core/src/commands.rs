@@ -1085,23 +1085,23 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             }
             let ranged_km = army_max_attack_range_km(state, &members);
             if ranged_km > 0 {
-                if !has_visible_hostile_at(state, player, target) {
-                    return Err(CommandError::InvalidTarget);
-                }
                 let distance = shortest_distance_km(&state.provinces, from, target)
                     .ok_or(CommandError::NoPath)?;
-                if distance > ranged_km {
-                    return Err(CommandError::OutOfRange);
+                if distance <= ranged_km && has_visible_hostile_at(state, player, target) {
+                    if let Some(a) = state.armies.get_mut(&army) {
+                        a.stance = ArmyStance::Normal;
+                        a.paused = false;
+                        a.attack_target = None;
+                        a.air_mission = None;
+                        a.bombard_target = Some(target);
+                    }
+                    set_army_movement(state, army, None);
+                    return Ok(());
                 }
-                if let Some(a) = state.armies.get_mut(&army) {
-                    a.stance = ArmyStance::Normal;
-                    a.paused = false;
-                    a.attack_target = None;
-                    a.air_mission = None;
-                    a.bombard_target = Some(target);
-                }
-                set_army_movement(state, army, None);
-                return Ok(());
+                // Fora do alcance (ou ainda sem contato visual), uma força de
+                // artilharia recebe a rota de ataque normalmente. O motor a
+                // interrompe no ponto atual assim que radar e alcance tocarem
+                // uma força hostil na província alvo.
             }
             let current_next = current_movement
                 .as_ref()
