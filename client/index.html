@@ -5903,7 +5903,10 @@ function connectWs() {
     } else if (m.type === 'Speed' && m.speed) {
       onSpeedChanged(m.speed);
     } else if (m.error) {
-      logMsg(commandErrorText(m.error), true);
+      const errorText = commandErrorText(m.error);
+      logMsg(errorText, true);
+      showShortcutFeedback(errorText);
+      if ($('mapHud')) $('mapHud').textContent = errorText;
     } else if (m.ok) {
       logMsg(t('evOrderOk'));
     }
@@ -6739,17 +6742,26 @@ function armyAirAttackRangeKm(army) {
     const rng = Number(st.attack_range_km || 0);
     if (rng > maxRange) maxRange = rng;
   }
-  return maxRange || Number(state?.config?.air_mission_max_km || 2500);
+  return maxRange;
 }
-function armyAirMissionRangeKm(army, isStrike = false) {
+function armyAirMissionRangeKm(army, _isStrike = false) {
+  let flightRange = 0;
+  for (const uid of (army?.units || [])) {
+    const u = state?.units?.[uid];
+    if (!u || u.kind !== 'Aircraft') continue;
+    const defId = state?.unit_definitions?.[uid];
+    const st = (defId && state?.config?.unit_definitions?.[defId]?.stats) || state?.config?.units?.[u.kind] || {};
+    flightRange = Math.max(flightRange, Number(st.flight_range_km || 0));
+  }
+  if (flightRange > 0) return flightRange;
+  // Compatibilidade com partidas e tropas anteriores ao campo de autonomia.
   const atk = armyAirAttackRangeKm(army);
   const cfgMax = Number(state?.config?.air_mission_max_km || 2500);
-  return isStrike ? atk : Math.max(atk, cfgMax);
+  return Math.max(atk, cfgMax);
 }
 function hasVisibleHostileAtClient(provinceId) {
   const p = state?.provinces?.[provinceId];
   if (!p) return false;
-  if (p.owner != null && !isAlliedOrSelf(p.owner)) return true;
   return Object.values(state?.units || {}).some(u =>
     u.location === provinceId && !isAlliedOrSelf(u.owner)
   );
@@ -9084,7 +9096,10 @@ function onProvince(id) {
           else send({ type: 'AttackProvince', army: armyId, target: id });
         });
         if (unavailableAircraft > 0) {
-          logMsg(`${unavailableAircraft} aeronave(s) indisponível(is) foram ignoradas.`, true);
+          const msg = `${unavailableAircraft} aeronave(s) indisponível(is): em missão, reabastecendo ou sem Base Aérea operacional.`;
+          logMsg(msg, true);
+          showShortcutFeedback(msg);
+          if ($('mapHud')) $('mapHud').textContent = msg;
         }
       } else if (orderMode === 'move') {
         if (armyIsPureAir(cur) && !provinceHasAlliedAirbase(id)) {
@@ -9369,6 +9384,13 @@ $('btnAttackMode').onclick = () => {
   if (selArmy == null) return;
   orderMode = orderMode === 'attack' ? 'idle' : 'attack';
   routeWaypoints = [];
+  if (orderMode === 'attack') {
+    const army = state?.armies?.[selArmy];
+    if (armyIsPureAir(army)) {
+      const range = armyAirMissionRangeKm(army, true);
+      showShortcutFeedback(`Ataque aéreo: clique numa tropa inimiga visível dentro de ${range} km.`);
+    }
+  }
   render();
 };
 $('btnFortify').onclick = () => {

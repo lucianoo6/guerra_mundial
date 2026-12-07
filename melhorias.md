@@ -284,6 +284,13 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O dano de artilharia e navios agora chega depois de um tempo calculado pela distância (`5 segundos + 1 segundo a cada 5 km`), mesmo sem animação visual nesta etapa.
 - Aeronaves continuam aplicando dano ao chegar fisicamente ao alvo e agora usam 30 segundos reais de reabastecimento antes de repetir o ataque em 10x.
 - Salvas que já foram disparadas permanecem em voo e atingem as unidades originalmente visadas quando o tempo de viagem termina.
+- A aquisição automática de alvos deixou de recalcular toda a névoa de guerra de dezenas de países a cada tick; agora compara diretamente radar, alcance e distância real, restaurando a diferença de velocidade entre 1x e 10x.
+- A aquisição de alvos agora consulta somente as províncias e os trechos dentro do raio do radar de cada artilharia ou navio, usando um índice local de unidades; as verificações também foram distribuídas entre os ticks para evitar travamentos periódicos.
+- O comando **Atacar** de todas as artilharias, incluindo o Archer, não é mais recusado quando o alvo está fora do alcance: a unidade avança pela rota e para no ponto atual para bombardear assim que o alvo entra simultaneamente no radar e no alcance.
+- O modo **Atacar** das aeronaves agora informa imediatamente o alcance disponível e mostra no mapa por que uma ordem foi recusada; a interface também só considera alvo aéreo uma tropa inimiga realmente visível, não apenas uma província de cor inimiga.
+- Ataques aéreos contra tropas em movimento agora calculam alcance, tempo de voo e combustível até a posição real do marcador na estrada, em vez de usar o centro da província de origem da tropa.
+- Criar uma nova rota para uma unidade que já está no meio de um trecho preserva o progresso da primeira perna, impedindo que Archer ou qualquer outra unidade teleporte de volta à província de origem.
+- Radares móveis de aeronaves, navios e antiaéreas agora acompanham continuamente a posição interpolada durante o deslocamento, revelando contatos encontrados ao longo do caminho antes da chegada ao destino.
 - Quando um exército é destruído em combate, o jogador recebe um relatório informando o número do exército e o local da perda; o marcador não desaparece mais sem explicação.
 - Aeronaves só iniciam ataque contra contatos visíveis dentro do alcance configurado; elas voam diretamente ao alvo e retornam à base após a missão.
 - Depois do ataque, aeronaves retornam, reabastecem e repetem automaticamente a missão enquanto o contato continuar válido; o ciclo é cancelado quando o alvo desaparece ou deixa de ser atacável.
@@ -291,3 +298,12 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O círculo de detecção exibido no mapa agora usa diretamente o alcance em quilômetros configurado no painel.
 - Aeronaves paradas na base não revelam inimigos nem exibem radar; a detecção aérea é ativada durante o voo.
 - Ao ocorrer um combate no meio de uma rota, o exército sobrevivente preserva o restante do trajeto e continua rumo ao destino após vencer, sem voltar para a província de origem.
+
+## 07/12/2026 — Autonomia de voo separada do alcance de ataque
+
+- O painel de tropas agora possui **Autonomia de voo (km)** exclusivamente para aeronaves, definindo até onde elas podem executar missões a partir da base.
+- **Alcance do ataque (km)** voltou a representar somente o alcance do armamento e deixou de ser usado como limite de deslocamento aéreo.
+- Unidades terrestres e navais sempre salvam autonomia de voo como `0`, evitando configurações sem efeito.
+- O campo **Visão antiga (compatibilidade)** foi removido do painel; arquivos e partidas antigas continuam aceitos internamente.
+- Aeronaves antigas que ainda não possuem autonomia configurada conservam temporariamente o comportamento anterior, sem quebrar partidas salvas.
+- O círculo de alcance de missão aérea passa a usar a autonomia de voo, enquanto o radar continua usando seu próprio alcance de detecção.

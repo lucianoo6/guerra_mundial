@@ -198,6 +198,21 @@ fn army_max_attack_range_km(state: &GameState, unit_ids: &[UnitId]) -> u32 {
         .unwrap_or(0)
 }
 
+fn army_max_flight_range_km(state: &GameState, unit_ids: &[UnitId]) -> u32 {
+    let configured = unit_ids
+        .iter()
+        .filter_map(|uid| state.units.get(uid))
+        .map(|unit| state.stats_for_unit(unit).flight_range_km)
+        .max()
+        .unwrap_or(0);
+    if configured > 0 {
+        configured
+    } else {
+        // Compatibilidade com tropas salvas antes de existir a autonomia de voo.
+        army_max_attack_range_km(state, unit_ids).max(state.config.air_mission_max_km)
+    }
+}
+
 fn has_visible_hostile_at(state: &GameState, player: PlayerId, target: ProvinceId) -> bool {
     let visible_in_view = state.visible_for(player).units.values().any(|unit| {
         unit.location == target && unit.hp > 0 && !state.are_allied(unit.owner, player)
@@ -212,6 +227,74 @@ fn has_visible_hostile_at(state: &GameState, player: PlayerId, target: ProvinceI
             && state.units.values().any(|unit| {
                 unit.location == target && unit.hp > 0 && !state.are_allied(unit.owner, player)
             }))
+}
+
+/// Distância da província de origem até o marcador atual de uma força. Uma
+/// unidade em marcha continua tendo `location` na origem do trecho; por isso o
+/// centro dessa província não representa sua posição real no mapa.
+fn distance_from_province_to_army_km(
+    state: &GameState,
+    from: ProvinceId,
+    army: &Army,
+) -> Option<u32> {
+    let Some(movement) = army.movement.as_ref() else {
+        return shortest_distance_km(&state.provinces, from, army.location);
+    };
+    let Some(&next) = movement.path.front() else {
+        return shortest_distance_km(&state.provinces, from, army.location);
+    };
+    let edge_km = state.provinces.get(&army.location)?.neighbor(next)?.km;
+    let total = movement.ticks_total.max(1);
+    let elapsed = total.saturating_sub(movement.ticks_left.min(total));
+    let traveled = ((u64::from(edge_km) * u64::from(elapsed)) / u64::from(total)) as u32;
+    [
+        (army.location, traveled),
+        (next, edge_km.saturating_sub(traveled)),
+    ]
+    .into_iter()
+    .filter_map(|(anchor, offset)| {
+        shortest_distance_km(&state.provinces, from, anchor)
+            .map(|distance| distance.saturating_add(offset))
+    })
+    .min()
+}
+
+fn visible_hostile_distance_km(
+    state: &GameState,
+    player: PlayerId,
+    from: ProvinceId,
+    target: ProvinceId,
+) -> Option<u32> {
+    let visible_units: BTreeSet<UnitId> = state.visible_for(player).units.into_keys().collect();
+    state
+        .armies
+        .values()
+        .filter(|army| !state.are_allied(army.owner, player))
+        .filter(|army| army.location == target)
+        .filter(|army| army.units.iter().any(|uid| visible_units.contains(uid)))
+        .filter_map(|army| distance_from_province_to_army_km(state, from, army))
+        .min()
+}
+
+fn air_direct_ticks_for_km(
+    state: &GameState,
+    player: PlayerId,
+    distance_km: u32,
+    unit_ids: &[UnitId],
+) -> Option<u32> {
+    unit_ids
+        .iter()
+        .filter_map(|id| state.units.get(id))
+        .filter(|unit| unit.kind == UnitKind::Aircraft)
+        .map(|unit| {
+            state.stats_for_unit(unit).travel_ticks_scaled(
+                distance_km,
+                false,
+                state.tech_speed_bonus_percent(player, UnitKind::Aircraft),
+                state.config.travel_time_scale,
+            )
+        })
+        .max()
 }
 
 fn player_resource_is_empty(state: &GameState, player: PlayerId, resource: &str) -> bool {
@@ -694,10 +777,8 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 let dist_km = shortest_distance_km(&state.provinces, routing_from, to)
                     .ok_or(CommandError::NoPath)?;
-                let unit_range = army_max_attack_range_km(state, &state.armies[&army].units);
-                let ferry_max = unit_range
-                    .max(state.config.air_mission_max_km)
-                    .saturating_mul(2);
+                let ferry_max =
+                    army_max_flight_range_km(state, &state.armies[&army].units).saturating_mul(2);
                 if dist_km > ferry_max {
                     return Err(CommandError::OutOfRange);
                 }
@@ -839,7 +920,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     return Err(CommandError::UnknownProvince);
                 }
             }
-            let (from, kinds) = {
+            let (from, kinds, current_movement) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -854,8 +935,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if ks.is_empty() {
                     return Err(CommandError::UnknownArmy);
                 }
-                (a.location, ks)
+                (a.location, ks, a.movement.clone())
             };
+            let current_next = current_movement
+                .as_ref()
+                .filter(|movement| !movement.retreating)
+                .and_then(|movement| movement.path.front().copied());
             if kinds.contains(&UnitKind::Aircraft) {
                 let last_wp = *waypoints.last().ok_or(CommandError::EmptySelection)?;
                 let valid_airbase = state.provinces.get(&last_wp).is_some_and(|p| {
@@ -868,7 +953,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
             }
             let mut full_path = VecDeque::new();
-            let mut cursor = from;
+            let mut cursor = current_next.unwrap_or(from);
+            if let Some(next) = current_next {
+                // A primeira perna já está parcialmente percorrida. Mantê-la
+                // na nova rota preserva a posição interpolada do marcador.
+                full_path.push_back(next);
+            }
             for wp in waypoints {
                 if wp == cursor {
                     continue;
@@ -922,7 +1012,19 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 a.bombard_target = None;
             }
-            set_army_movement(state, army, Some(Movement::new(full_path, ticks, false)));
+            let movement =
+                if let Some(current) = current_movement.filter(|_| current_next.is_some()) {
+                    Movement {
+                        path: full_path,
+                        ticks_left: current.ticks_left,
+                        ticks_total: current.ticks_total,
+                        retreating: false,
+                        stop: None,
+                    }
+                } else {
+                    Movement::new(full_path, ticks, false)
+                };
+            set_army_movement(state, army, Some(movement));
             Ok(())
         }
         Command::MoveArmyToRoutePoint {
@@ -1095,23 +1197,23 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             }
             let ranged_km = army_max_attack_range_km(state, &members);
             if ranged_km > 0 {
-                if !has_visible_hostile_at(state, player, target) {
-                    return Err(CommandError::InvalidTarget);
-                }
                 let distance = shortest_distance_km(&state.provinces, from, target)
                     .ok_or(CommandError::NoPath)?;
-                if distance > ranged_km {
-                    return Err(CommandError::OutOfRange);
+                if distance <= ranged_km && has_visible_hostile_at(state, player, target) {
+                    if let Some(a) = state.armies.get_mut(&army) {
+                        a.stance = ArmyStance::Normal;
+                        a.paused = false;
+                        a.attack_target = None;
+                        a.air_mission = None;
+                        a.bombard_target = Some(target);
+                    }
+                    set_army_movement(state, army, None);
+                    return Ok(());
                 }
-                if let Some(a) = state.armies.get_mut(&army) {
-                    a.stance = ArmyStance::Normal;
-                    a.paused = false;
-                    a.attack_target = None;
-                    a.air_mission = None;
-                    a.bombard_target = Some(target);
-                }
-                set_army_movement(state, army, None);
-                return Ok(());
+                // Fora do alcance (ou ainda sem contato visual), uma força de
+                // artilharia recebe a rota de ataque normalmente. O motor a
+                // interrompe no ponto atual assim que radar e alcance tocarem
+                // uma força hostil na província alvo.
             }
             let current_next = current_movement
                 .as_ref()
@@ -1376,10 +1478,15 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     return Err(CommandError::BuildingRequired);
                 }
             }
-            let dist_km =
+            let province_dist_km =
                 shortest_distance_km(&state.provinces, from, target).ok_or(CommandError::NoPath)?;
+            let dist_km = if mission == AirMissionKind::Strike {
+                visible_hostile_distance_km(state, player, from, target).unwrap_or(province_dist_km)
+            } else {
+                province_dist_km
+            };
             let unit_attack_range = army_max_attack_range_km(state, &members);
-            let effective_base_km = unit_attack_range.max(state.config.air_mission_max_km);
+            let effective_base_km = army_max_flight_range_km(state, &members);
             let max_km = if mission == AirMissionKind::Ferry {
                 effective_base_km.saturating_mul(2)
             } else {
@@ -1389,7 +1496,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Err(CommandError::OutOfRange);
             }
             if mission == AirMissionKind::Strike {
-                if unit_attack_range == 0 || dist_km > unit_attack_range {
+                if unit_attack_range == 0 {
                     return Err(CommandError::OutOfRange);
                 }
                 if !has_visible_hostile_at(state, player, target) {
@@ -1398,7 +1505,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             }
             // O voo é direto: a aeronave não percorre os nós da malha terrestre.
             let path = VecDeque::from([target]);
-            let ticks = air_direct_ticks(state, player, from, target, &members)
+            let ticks = air_direct_ticks_for_km(state, player, dist_km, &members)
                 .ok_or(CommandError::NoPath)?;
             let fuel_cost = air_mission_fuel_cost(state, &members, dist_km, mission);
             let pl = state

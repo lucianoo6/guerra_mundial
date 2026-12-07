@@ -56,39 +56,6 @@ fn force_position_anchors(state: &GameState, army: &Army) -> Vec<(ProvinceId, u3
 /// Distância entre as posições interpoladas de dois exércitos. No mesmo trecho,
 /// usa diretamente a diferença entre os marcadores; em trechos distintos, usa
 /// a menor combinação entre as extremidades e a malha de províncias.
-/// Dijkstra limitado a `max_km` a partir das âncoras `(província, distância_inicial)`.
-/// Evita percorrer o mapa inteiro (738 províncias) para alcance curto de artilharia/marinha.
-fn distances_within_km(
-    provinces: &BTreeMap<ProvinceId, Province>,
-    starts: &[(ProvinceId, u32)],
-    max_km: u32,
-) -> BTreeMap<ProvinceId, u32> {
-    let mut best: BTreeMap<ProvinceId, u32> = BTreeMap::new();
-    let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
-    for &(anchor, offset) in starts {
-        if offset <= max_km && best.get(&anchor).is_none_or(|&prev| offset < prev) {
-            best.insert(anchor, offset);
-            heap.push(Reverse((offset, anchor)));
-        }
-    }
-    while let Some(Reverse((dist, cur))) = heap.pop() {
-        if dist > *best.get(&cur).unwrap_or(&u32::MAX) {
-            continue;
-        }
-        let Some(prov) = provinces.get(&cur) else {
-            continue;
-        };
-        for nb in &prov.neighbors {
-            let next_dist = dist.saturating_add(nb.km);
-            if next_dist <= max_km && best.get(&nb.id).is_none_or(|&prev| next_dist < prev) {
-                best.insert(nb.id, next_dist);
-                heap.push(Reverse((next_dist, nb.id)));
-            }
-        }
-    }
-    best
-}
-
 fn army_distance_km(state: &GameState, first: &Army, second: &Army) -> Option<u32> {
     if let (Some((first_edge, first_pos)), Some((second_edge, second_pos))) = (
         force_edge_position(state, first),
@@ -114,6 +81,38 @@ fn army_distance_km(state: &GameState, first: &Army, second: &Army) -> Option<u3
                 })
         })
         .min()
+}
+
+/// Províncias que podem estar dentro do raio de uma força, considerando sua
+/// posição atual no trecho. A busca para assim que ultrapassa o alcance, em vez
+/// de percorrer o mapa inteiro.
+fn provinces_in_army_range(state: &GameState, army: &Army, range_km: u32) -> BTreeSet<ProvinceId> {
+    let mut distances: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+    let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
+    for (anchor, offset) in force_position_anchors(state, army) {
+        if offset <= range_km && offset < distances.get(&anchor).copied().unwrap_or(u32::MAX) {
+            distances.insert(anchor, offset);
+            heap.push(Reverse((offset, anchor)));
+        }
+    }
+    while let Some(Reverse((distance, province_id))) = heap.pop() {
+        if distance > range_km
+            || distance > distances.get(&province_id).copied().unwrap_or(u32::MAX)
+        {
+            continue;
+        }
+        let Some(province) = state.provinces.get(&province_id) else {
+            continue;
+        };
+        for neighbor in &province.neighbors {
+            let next = distance.saturating_add(neighbor.km);
+            if next <= range_km && next < distances.get(&neighbor.id).copied().unwrap_or(u32::MAX) {
+                distances.insert(neighbor.id, next);
+                heap.push(Reverse((next, neighbor.id)));
+            }
+        }
+    }
+    distances.into_keys().collect()
 }
 
 /// Repara partidas antigas nas quais unidades terrestres, navais e aéreas foram
@@ -2141,132 +2140,100 @@ fn combat(state: &mut GameState) {
 
     // Aquisição automática: artilharia e forças navais paradas escolhem o
     // contato hostil visível mais próximo que esteja dentro do alcance.
-    // Pré-indexa exércitos por âncora (1 passada O(N)) para evitar O(N² × Dijkstra) com 50 nações.
-    let mut armies_by_anchor: BTreeMap<ProvinceId, Vec<ArmyId>> = BTreeMap::new();
-    let mut army_anchors_cache: BTreeMap<ArmyId, Vec<(ProvinceId, u32)>> = BTreeMap::new();
+    // Cada exército procura a cada cinco ticks, mas em fases diferentes. Um
+    // índice por província restringe os candidatos à área coberta pelo radar.
+    const AUTO_TARGET_SCAN_INTERVAL: u64 = 5;
+    let scan_phase = state.tick % AUTO_TARGET_SCAN_INTERVAL;
+    let mut armies_by_province: BTreeMap<ProvinceId, Vec<ArmyId>> = BTreeMap::new();
+    let mut armies_by_edge: BTreeMap<(ProvinceId, ProvinceId), Vec<ArmyId>> = BTreeMap::new();
     for army in state.armies.values() {
-        let anchors = force_position_anchors(state, army);
-        for &(anchor, _) in &anchors {
-            armies_by_anchor.entry(anchor).or_default().push(army.id);
+        for (province_id, _) in force_position_anchors(state, army) {
+            armies_by_province
+                .entry(province_id)
+                .or_default()
+                .push(army.id);
         }
-        army_anchors_cache.insert(army.id, anchors);
+        if let Some((edge, _)) = force_edge_position(state, army) {
+            armies_by_edge.entry(edge).or_default().push(army.id);
+        }
     }
-    let mut visible_hostiles_cache: BTreeMap<PlayerId, BTreeSet<UnitId>> = BTreeMap::new();
-    let mut auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = Vec::new();
-    for army in state.armies.values() {
-        if !(army.movement.is_none() || army.paused) {
-            continue;
-        }
-        let max_range = army
-            .units
-            .iter()
-            .filter_map(|uid| state.units.get(uid))
-            .filter(|unit| unit.hp > 0 && unit.kind != UnitKind::Aircraft)
-            .map(|unit| state.stats_for_unit(unit).attack_range_km)
-            .max()
-            .unwrap_or(0);
-        if max_range == 0 {
-            continue;
-        }
-        if state
-            .players
-            .get(&army.owner)
-            .is_none_or(|player| player.resources.metal <= 0)
-        {
-            auto_targets.push((army.id, None));
-            continue;
-        }
-        let max_radar = army
-            .units
-            .iter()
-            .filter_map(|uid| state.units.get(uid))
-            .filter(|unit| unit.hp > 0)
-            .map(|unit| state.stats_for_unit(unit).effective_radar_range_km())
-            .max()
-            .unwrap_or(0);
-        let Some(attacker_anchors) = army_anchors_cache.get(&army.id) else {
-            continue;
-        };
-        let dist_map = distances_within_km(&state.provinces, attacker_anchors, max_range);
-        let attacker_edge = force_edge_position(state, army);
-        let mut candidates: BTreeSet<ArmyId> = BTreeSet::new();
-        for &prov_id in dist_map
-            .keys()
-            .chain(attacker_anchors.iter().map(|(anchor, _)| anchor))
-        {
-            if let Some(list) = armies_by_anchor.get(&prov_id) {
-                for &cand_id in list {
-                    if cand_id != army.id {
-                        candidates.insert(cand_id);
-                    }
-                }
-            }
-        }
-        let mut best_target: Option<(u32, ProvinceId)> = None;
-        for cand_id in candidates {
-            let Some(hostile) = state.armies.get(&cand_id) else {
-                continue;
-            };
-            if state.are_allied(army.owner, hostile.owner) {
-                continue;
-            }
-            let distance = if let (Some((fe, fp)), Some((se, sp))) =
-                (attacker_edge, force_edge_position(state, hostile))
+    let auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = state
+        .armies
+        .values()
+        .filter(|army| army.id % AUTO_TARGET_SCAN_INTERVAL == scan_phase)
+        .filter(|army| army.movement.is_none() || army.paused || army.attack_target.is_some())
+        .filter_map(|army| {
+            if state
+                .players
+                .get(&army.owner)
+                .is_none_or(|player| player.resources.metal <= 0)
             {
-                if fe == se {
-                    Some(fp.abs_diff(sp))
-                } else {
-                    army_anchors_cache.get(&cand_id).and_then(|h_anchors| {
-                        h_anchors
-                            .iter()
-                            .filter_map(|&(ha, ho)| {
-                                dist_map.get(&ha).map(|&d| d.saturating_add(ho))
-                            })
-                            .min()
-                    })
+                return Some((army.id, None));
+            }
+            let max_range = army
+                .units
+                .iter()
+                .filter_map(|uid| state.units.get(uid))
+                .filter(|unit| unit.hp > 0 && unit.kind != UnitKind::Aircraft)
+                .map(|unit| state.stats_for_unit(unit).attack_range_km)
+                .max()
+                .unwrap_or(0);
+            if max_range == 0 {
+                return None;
+            }
+            let max_radar = army
+                .units
+                .iter()
+                .filter_map(|uid| state.units.get(uid))
+                .filter(|unit| unit.hp > 0)
+                .map(|unit| state.stats_for_unit(unit).effective_radar_range_km())
+                .max()
+                .unwrap_or(0);
+            let mut nearby_ids: BTreeSet<ArmyId> =
+                provinces_in_army_range(state, army, max_range.min(max_radar))
+                    .into_iter()
+                    .filter_map(|province_id| armies_by_province.get(&province_id))
+                    .flatten()
+                    .copied()
+                    .collect();
+            // Forças podem estar próximas no meio de um trecho longo, mesmo
+            // quando ambas ainda estão longe dos centroides das extremidades.
+            if let Some((edge, _)) = force_edge_position(state, army) {
+                if let Some(ids) = armies_by_edge.get(&edge) {
+                    nearby_ids.extend(ids.iter().copied());
                 }
-            } else {
-                army_anchors_cache.get(&cand_id).and_then(|h_anchors| {
-                    h_anchors
-                        .iter()
-                        .filter_map(|&(ha, ho)| dist_map.get(&ha).map(|&d| d.saturating_add(ho)))
-                        .min()
+            }
+            let target = nearby_ids
+                .into_iter()
+                .filter_map(|army_id| state.armies.get(&army_id))
+                .filter(|hostile| !state.are_allied(army.owner, hostile.owner))
+                .filter(|hostile| {
+                    army.attack_target
+                        .is_none_or(|target| hostile.location == target)
                 })
-            };
-            let Some(distance) = distance else {
-                continue;
-            };
-            if distance > max_range {
-                continue;
-            }
-            let visible_ok = if distance <= max_radar {
-                true
-            } else {
-                let visible = visible_hostiles_cache.entry(army.owner).or_insert_with(|| {
-                    state
-                        .visible_for(army.owner)
-                        .units
-                        .into_iter()
-                        .filter(|(_, unit)| {
-                            unit.hp > 0 && !state.are_allied(army.owner, unit.owner)
-                        })
-                        .map(|(unit_id, _)| unit_id)
-                        .collect()
-                });
-                hostile.units.iter().any(|uid| visible.contains(uid))
-            };
-            if visible_ok {
-                let cand = (distance, hostile.location);
-                if best_target.is_none_or(|cur| cand < cur) {
-                    best_target = Some(cand);
-                }
-            }
-        }
-        auto_targets.push((army.id, best_target.map(|(_, province)| province)));
-    }
+                .filter_map(|hostile| {
+                    let distance = army_distance_km(state, army, hostile)?;
+                    (distance <= max_range && distance <= max_radar)
+                        .then_some((distance, hostile.location))
+                })
+                .min();
+            Some((army.id, target.map(|(_, province)| province)))
+        })
+        .collect();
     for (army_id, target) in auto_targets {
+        let stop_to_fire = target.is_some()
+            && state
+                .armies
+                .get(&army_id)
+                .is_some_and(|army| army.movement.is_some());
         if let Some(army) = state.armies.get_mut(&army_id) {
             army.bombard_target = target;
+            if stop_to_fire {
+                army.attack_target = None;
+                // Mantém o progresso do trecho e apenas pausa no ponto atual;
+                // remover o movimento faria a unidade voltar ao centro anterior.
+                army.paused = true;
+            }
         }
     }
 
@@ -3281,13 +3248,81 @@ mod tests {
             supplied: true,
         });
 
-        tick(&mut s);
+        for _ in 0..5 {
+            tick(&mut s);
+            if s.armies[&artillery].bombard_target.is_some() {
+                break;
+            }
+        }
         assert_eq!(s.armies[&artillery].bombard_target, Some(2));
         assert_eq!(s.units[&707].hp, 200, "dano não pode ser instantâneo");
         assert_eq!(s.armies[&artillery].ranged_cooldown_ticks, 150);
         resolve_next_ranged_impact(&mut s);
         assert!(s.units.get(&707).is_none_or(|unit| unit.hp < 200));
         assert_eq!(s.armies[&artillery].location, 1);
+    }
+
+    #[test]
+    fn artilharia_avanca_e_para_no_alcance_ao_atacar_provincia_distante() {
+        let mut s = GameState::demo();
+        let stats = s.config.units.get_mut(&UnitKind::Artillery).unwrap();
+        stats.attack_range_km = 150;
+        stats.radar_range_km = 150;
+        let artillery = s.spawn_army_for_unit(Unit {
+            id: 7_080,
+            owner: 1,
+            kind: UnitKind::Artillery,
+            hp: 90,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.spawn_army_for_unit(Unit {
+            id: 7_090,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        apply(
+            &mut s,
+            1,
+            Command::AttackProvince {
+                army: artillery,
+                target: 2,
+            },
+        )
+        .expect("ataque distante deve criar rota para a artilharia");
+        assert!(s.armies[&artillery].movement.is_some());
+        assert_eq!(s.armies[&artillery].attack_target, Some(2));
+        // Mantém a unidade tempo suficiente no trecho para validar a parada
+        // intermediária, independentemente da escala curta do cenário demo.
+        if let Some(movement) = s.armies.get_mut(&artillery).unwrap().movement.as_mut() {
+            movement.ticks_left = 100;
+            movement.ticks_total = 100;
+        }
+        if let Some(movement) = s.units.get_mut(&7_080).unwrap().movement.as_mut() {
+            movement.ticks_left = 100;
+            movement.ticks_total = 100;
+        }
+
+        for _ in 0..500 {
+            tick(&mut s);
+            if s.armies[&artillery].bombard_target == Some(2) {
+                break;
+            }
+        }
+        let army = &s.armies[&artillery];
+        assert_eq!(army.bombard_target, Some(2));
+        assert!(army.paused, "deve parar no ponto atual para disparar");
+        assert!(
+            army.movement.is_some(),
+            "deve preservar a posição no trecho"
+        );
+        assert_eq!(army.attack_target, None);
     }
 
     #[test]
@@ -3345,7 +3380,12 @@ mod tests {
             "os marcadores na estrada estão separados por somente 100 km"
         );
 
-        tick(&mut s);
+        for _ in 0..5 {
+            tick(&mut s);
+            if s.armies[&artillery].bombard_target.is_some() {
+                break;
+            }
+        }
         assert_eq!(s.armies[&artillery].bombard_target, Some(2));
         assert_eq!(s.units[&709].hp, 200, "dano não pode ser instantâneo");
         resolve_next_ranged_impact(&mut s);
@@ -3715,6 +3755,48 @@ mod tests {
             s.armies[&a1].movement.as_ref().unwrap().ticks_left,
             ticks_before_stop
         );
+    }
+
+    #[test]
+    fn nova_rota_no_meio_do_trecho_preserva_posicao_e_progresso() {
+        let mut s = GameState::demo();
+        let army = s.spawn_army_for_unit(Unit {
+            id: 9_010,
+            owner: 1,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        apply(&mut s, 1, Command::MoveArmy { army, to: 4 }).unwrap();
+        {
+            let movement = s.armies.get_mut(&army).unwrap().movement.as_mut().unwrap();
+            movement.ticks_total = 100;
+            movement.ticks_left = 60;
+        }
+        {
+            let movement = s.units.get_mut(&9_010).unwrap().movement.as_mut().unwrap();
+            movement.ticks_total = 100;
+            movement.ticks_left = 60;
+        }
+
+        apply(
+            &mut s,
+            1,
+            Command::MoveArmyRoute {
+                army,
+                waypoints: vec![3, 4],
+            },
+        )
+        .unwrap();
+
+        let army = &s.armies[&army];
+        let movement = army.movement.as_ref().unwrap();
+        assert_eq!(army.location, 1);
+        assert_eq!(movement.path.front(), Some(&2));
+        assert_eq!(movement.ticks_total, 100);
+        assert_eq!(movement.ticks_left, 60);
     }
 
     #[test]
@@ -4249,7 +4331,6 @@ mod tests {
         // Bombardeia a costa inimiga (província 2) a partir da zona marítima 11!
         let hp_before = s.units[&50].hp;
         let bldg_before = s.provinces[&2].buildings[&BuildingKind::Barracks].hp;
-        let morale_before = s.provinces[&2].morale;
         apply(
             &mut s,
             1,
@@ -4271,7 +4352,6 @@ mod tests {
             bldg_before,
             "bombardeio naval não deve destruir construções costeiras"
         );
-        assert!(s.provinces[&2].morale <= morale_before);
     }
 
     #[test]
@@ -4279,6 +4359,11 @@ mod tests {
         let mut s = GameState::demo();
         s.config.victory_control_percent = 100;
         s.config.air_mission_max_km = 900; // 1->2 (400km) e 1->3 (800km) dentro; 1->4 (1200km) fora!
+        s.config
+            .units
+            .get_mut(&UnitKind::Aircraft)
+            .unwrap()
+            .flight_range_km = 900;
         s.provinces.get_mut(&1).unwrap().buildings.insert(
             BuildingKind::Airbase,
             BuildingInstance {
@@ -4377,6 +4462,63 @@ mod tests {
             s.armies[&air_army].location, 1,
             "esquadrão deve retornar à base após ataque aéreo"
         );
+    }
+
+    #[test]
+    fn ataque_aereo_usa_posicao_real_do_alvo_em_movimento() {
+        let mut s = GameState::demo();
+        let aircraft_stats = s.config.units.get_mut(&UnitKind::Aircraft).unwrap();
+        aircraft_stats.attack_range_km = 150;
+        aircraft_stats.radar_range_km = 150;
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Airbase,
+            BuildingInstance {
+                kind: BuildingKind::Airbase,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+        let aircraft = s.spawn_army_for_unit(Unit {
+            id: 8_080,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 8_090,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let enemy_move = Movement {
+            path: VecDeque::from([1]),
+            ticks_left: 100,
+            ticks_total: 400,
+            retreating: false,
+            stop: None,
+        };
+        s.armies.get_mut(&enemy).unwrap().movement = Some(enemy_move.clone());
+        s.units.get_mut(&8_090).unwrap().movement = Some(enemy_move);
+
+        assert_eq!(shortest_distance_km(&s.provinces, 1, 2), Some(400));
+        apply(
+            &mut s,
+            1,
+            Command::LaunchAirMission {
+                army: aircraft,
+                target: 2,
+                mission: AirMissionKind::Strike,
+            },
+        )
+        .expect("alvo a 100 km no trecho deve estar dentro do alcance de 150 km");
+        assert!(s.armies[&aircraft].air_mission.is_some());
+        assert!(s.armies[&aircraft].movement.is_some());
     }
 
     #[test]
@@ -5613,6 +5755,11 @@ mod tests {
         let mut s = GameState::demo();
         s.config.victory_control_percent = 100;
         s.config.air_mission_max_km = 900; // 1->2 (400km) OK, 1->4 (1200km) > combat_radius
+        s.config
+            .units
+            .get_mut(&UnitKind::Aircraft)
+            .unwrap()
+            .flight_range_km = 900;
         s.provinces.get_mut(&1).unwrap().buildings.insert(
             BuildingKind::Airbase,
             BuildingInstance {

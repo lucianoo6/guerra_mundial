@@ -854,7 +854,7 @@ async fn admin_update_troop_stats(
         )
             .into_response();
     }
-    match s.troops.update_stats(&id, stats.clone()) {
+    match s.troops.update_stats(&id, stats) {
         Ok(troop) => {
             let Some(kind) = troops::category_kind(&troop.category) else {
                 return (
@@ -863,11 +863,12 @@ async fn admin_update_troop_stats(
                 )
                     .into_response();
             };
+            let saved_stats = troop.stats.clone().expect("estatísticas recém-salvas");
             s.matches.upsert_unit_definition(UnitDefinition {
                 id: troop.id.clone(),
                 name: troop.name.clone(),
                 kind,
-                stats,
+                stats: saved_stats,
             });
             (StatusCode::OK, Json(serde_json::json!(troop))).into_response()
         }
@@ -913,6 +914,12 @@ fn validate_unit_stats(stats: &UnitStats) -> Result<(), String> {
     }
     if stats.sea_speed_percent == 0 || stats.sea_speed_percent > 1_000 {
         return Err("Velocidade marítima deve ficar entre 1% e 1000%".into());
+    }
+    if stats.attack_range_km > 100_000
+        || stats.radar_range_km > 100_000
+        || stats.flight_range_km > 100_000
+    {
+        return Err("Alcances devem ficar entre 0 e 100000 km".into());
     }
     if stats.bonus_vs.values().any(|value| *value > 1_000) {
         return Err("Bônus contra unidades não pode ultrapassar 1000%".into());
@@ -961,7 +968,7 @@ async fn admin_update_unit_config(
     headers: HeaderMap,
     Path(kind): Path<String>,
     State(s): State<AppState>,
-    Json(stats): Json<UnitStats>,
+    Json(mut stats): Json<UnitStats>,
 ) -> impl IntoResponse {
     if !check_admin(&headers, s.admin_token.as_ref()) {
         return (
@@ -976,6 +983,9 @@ async fn admin_update_unit_config(
             Json(serde_json::json!({"error":"Tipo de tropa inválido"})),
         )
             .into_response();
+    }
+    if kind != "Aircraft" {
+        stats.flight_range_km = 0;
     }
     if let Err(error) = validate_unit_stats(&stats) {
         return (
