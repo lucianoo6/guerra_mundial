@@ -4320,8 +4320,8 @@ function computeEconomyRates() {
 
 function formatRate(valPerTick) {
   const perHour = Math.round(valPerTick * 3600);
-  if (perHour > 0) return { text: `+${fmtNum(perHour)}/h`, cls: 'res-rate pos' };
-  if (perHour < 0) return { text: `-${fmtNum(Math.abs(perHour))}/h`, cls: 'res-rate neg' };
+  if (perHour > 0) return { text: `+${perHour}/h`, cls: 'res-rate pos' };
+  if (perHour < 0) return { text: `${perHour}/h`, cls: 'res-rate neg' };
   return { text: '0/h', cls: 'res-rate zero' };
 }
 
@@ -7117,7 +7117,16 @@ const PROP_REF_ZOOM = 8;
 const PROP_REF_PX = 128; // tamanho lógico fixo em zoom 8 (2^z mantém área geográfica constante)
 const PROP_IMAGE_PX = 128; // tamanho lógico das imagens (128 px = 1x, 256 px = 2x)
 const PROP_MERC_SIZE = PROP_REF_PX / (512 * Math.pow(2, PROP_REF_ZOOM)); // tamanho geográfico fixo em Mercator
-const PROP_3D_HEIGHT_MERC = PROP_MERC_SIZE * 0.44; // altura 3D real (volume proporcional ao protótipo 1.5x)
+const PROP_3D_HEIGHT_MERC = PROP_MERC_SIZE * 0.44; // altura 3D máxima (3.155 m no airbase, proporcional em cada instalação)
+const PROP_3D_HEIGHT_RATIO = {
+  airbase: 1.0,
+  factory: 0.96,
+  port: 0.89,
+  radar: 0.74,
+  depot: 0.65,
+  barracks: 0.50,
+  fortification: 0.45,
+};
 const PROP_SPACING = 1.15; // espaçamento entre complexos no plano do chão
 const PROP_PORT_LIFT = 0; // porto ancorado diretamente sobre a linha da costa
 const PROP_LIFT = 0.96; // posiciona os complexos ao redor do centro da província
@@ -7125,7 +7134,7 @@ const PROP_ACTIVE_ALPHA = 0.92; // leve transparência para integrar à textura 
 const PROP_DESTROYED_ALPHA = 0.45;
 const PROP_SOURCE = 'province-props';
 const PROP_3D_LAYER = 'province-props-3d';
-const PROP_ASSET_VERSION = 'sat90h';
+const PROP_ASSET_VERSION = 'sat90i';
 const BUILDING_PROP = {
   Barracks: 'barracks', Factory: 'factory', Airbase: 'airbase', Port: 'port',
   SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar',
@@ -7553,6 +7562,7 @@ void main() {
         }
         gl.uniform2f(uLoc.uCenter, it.mx, it.my);
         gl.uniform2f(uLoc.uRot, it.cosR, it.sinR);
+        gl.uniform1f(uLoc.uHs, PROP_3D_HEIGHT_MERC * (PROP_3D_HEIGHT_RATIO[it.propName] || 0.75));
         gl.uniform1f(uLoc.uAlpha, (it.destroyed ? PROP_DESTROYED_ALPHA : PROP_ACTIVE_ALPHA) * fade);
         gl.uniform1f(uLoc.uDestroyed, it.destroyed ? 1.0 : 0.0);
         gl.drawElements(gl.TRIANGLES, idxCount, gl.UNSIGNED_SHORT, 0);
