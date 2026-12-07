@@ -285,6 +285,7 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Aeronaves continuam aplicando dano ao chegar fisicamente ao alvo e agora usam 30 segundos reais de reabastecimento antes de repetir o ataque em 10x.
 - Salvas que já foram disparadas permanecem em voo e atingem as unidades originalmente visadas quando o tempo de viagem termina.
 - A aquisição automática de alvos deixou de recalcular toda a névoa de guerra de dezenas de países a cada tick; agora compara diretamente radar, alcance e distância real, restaurando a diferença de velocidade entre 1x e 10x.
+- A aquisição de alvos agora consulta somente as províncias e os trechos dentro do raio do radar de cada artilharia ou navio, usando um índice local de unidades; as verificações também foram distribuídas entre os ticks para evitar travamentos periódicos.
 - Quando um exército é destruído em combate, o jogador recebe um relatório informando o número do exército e o local da perda; o marcador não desaparece mais sem explicação.
 - Aeronaves só iniciam ataque contra contatos visíveis dentro do alcance configurado; elas voam diretamente ao alvo e retornam à base após a missão.
 - Depois do ataque, aeronaves retornam, reabastecem e repetem automaticamente a missão enquanto o contato continuar válido; o ciclo é cancelado quando o alvo desaparece ou deixa de ser atacável.

@@ -3,7 +3,8 @@ use crate::commands::{
     shortest_distance_km, Command, CommandError,
 };
 use crate::model::*;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 /// Intervalo padrão de renda (também configurável via `GameConfig::income_interval`).
 pub const INCOME_INTERVAL: u64 = 10;
@@ -80,6 +81,38 @@ fn army_distance_km(state: &GameState, first: &Army, second: &Army) -> Option<u3
                 })
         })
         .min()
+}
+
+/// Províncias que podem estar dentro do raio de uma força, considerando sua
+/// posição atual no trecho. A busca para assim que ultrapassa o alcance, em vez
+/// de percorrer o mapa inteiro.
+fn provinces_in_army_range(state: &GameState, army: &Army, range_km: u32) -> BTreeSet<ProvinceId> {
+    let mut distances: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+    let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
+    for (anchor, offset) in force_position_anchors(state, army) {
+        if offset <= range_km && offset < distances.get(&anchor).copied().unwrap_or(u32::MAX) {
+            distances.insert(anchor, offset);
+            heap.push(Reverse((offset, anchor)));
+        }
+    }
+    while let Some(Reverse((distance, province_id))) = heap.pop() {
+        if distance > range_km
+            || distance > distances.get(&province_id).copied().unwrap_or(u32::MAX)
+        {
+            continue;
+        }
+        let Some(province) = state.provinces.get(&province_id) else {
+            continue;
+        };
+        for neighbor in &province.neighbors {
+            let next = distance.saturating_add(neighbor.km);
+            if next <= range_km && next < distances.get(&neighbor.id).copied().unwrap_or(u32::MAX) {
+                distances.insert(neighbor.id, next);
+                heap.push(Reverse((next, neighbor.id)));
+            }
+        }
+    }
+    distances.into_keys().collect()
 }
 
 /// Repara partidas antigas nas quais unidades terrestres, navais e aéreas foram
@@ -2029,55 +2062,85 @@ fn combat(state: &mut GameState) {
 
     // Aquisição automática: artilharia e forças navais paradas escolhem o
     // contato hostil visível mais próximo que esteja dentro do alcance.
-    if state.tick % 5 == 1 {
-        let auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = state
-            .armies
-            .values()
-            .filter(|army| army.movement.is_none() || army.paused)
-            .filter_map(|army| {
-                if state
-                    .players
-                    .get(&army.owner)
-                    .is_none_or(|player| player.resources.metal <= 0)
-                {
-                    return Some((army.id, None));
-                }
-                let max_range = army
-                    .units
-                    .iter()
-                    .filter_map(|uid| state.units.get(uid))
-                    .filter(|unit| unit.hp > 0 && unit.kind != UnitKind::Aircraft)
-                    .map(|unit| state.stats_for_unit(unit).attack_range_km)
-                    .max()
-                    .unwrap_or(0);
-                if max_range == 0 {
-                    return None;
-                }
-                let max_radar = army
-                    .units
-                    .iter()
-                    .filter_map(|uid| state.units.get(uid))
-                    .filter(|unit| unit.hp > 0)
-                    .map(|unit| state.stats_for_unit(unit).effective_radar_range_km())
-                    .max()
-                    .unwrap_or(0);
-                let target = state
-                    .armies
-                    .values()
-                    .filter(|hostile| !state.are_allied(army.owner, hostile.owner))
-                    .filter_map(|hostile| {
-                        let distance = army_distance_km(state, army, hostile)?;
-                        (distance <= max_range && distance <= max_radar)
-                            .then_some((distance, hostile.location))
-                    })
-                    .min();
-                Some((army.id, target.map(|(_, province)| province)))
-            })
-            .collect();
-        for (army_id, target) in auto_targets {
-            if let Some(army) = state.armies.get_mut(&army_id) {
-                army.bombard_target = target;
+    // Cada exército procura a cada cinco ticks, mas em fases diferentes. Um
+    // índice por província restringe os candidatos à área coberta pelo radar.
+    const AUTO_TARGET_SCAN_INTERVAL: u64 = 5;
+    let scan_phase = state.tick % AUTO_TARGET_SCAN_INTERVAL;
+    let mut armies_by_province: BTreeMap<ProvinceId, Vec<ArmyId>> = BTreeMap::new();
+    let mut armies_by_edge: BTreeMap<(ProvinceId, ProvinceId), Vec<ArmyId>> = BTreeMap::new();
+    for army in state.armies.values() {
+        for (province_id, _) in force_position_anchors(state, army) {
+            armies_by_province
+                .entry(province_id)
+                .or_default()
+                .push(army.id);
+        }
+        if let Some((edge, _)) = force_edge_position(state, army) {
+            armies_by_edge.entry(edge).or_default().push(army.id);
+        }
+    }
+    let auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = state
+        .armies
+        .values()
+        .filter(|army| army.id % AUTO_TARGET_SCAN_INTERVAL == scan_phase)
+        .filter(|army| army.movement.is_none() || army.paused)
+        .filter_map(|army| {
+            if state
+                .players
+                .get(&army.owner)
+                .is_none_or(|player| player.resources.metal <= 0)
+            {
+                return Some((army.id, None));
             }
+            let max_range = army
+                .units
+                .iter()
+                .filter_map(|uid| state.units.get(uid))
+                .filter(|unit| unit.hp > 0 && unit.kind != UnitKind::Aircraft)
+                .map(|unit| state.stats_for_unit(unit).attack_range_km)
+                .max()
+                .unwrap_or(0);
+            if max_range == 0 {
+                return None;
+            }
+            let max_radar = army
+                .units
+                .iter()
+                .filter_map(|uid| state.units.get(uid))
+                .filter(|unit| unit.hp > 0)
+                .map(|unit| state.stats_for_unit(unit).effective_radar_range_km())
+                .max()
+                .unwrap_or(0);
+            let mut nearby_ids: BTreeSet<ArmyId> =
+                provinces_in_army_range(state, army, max_range.min(max_radar))
+                    .into_iter()
+                    .filter_map(|province_id| armies_by_province.get(&province_id))
+                    .flatten()
+                    .copied()
+                    .collect();
+            // Forças podem estar próximas no meio de um trecho longo, mesmo
+            // quando ambas ainda estão longe dos centroides das extremidades.
+            if let Some((edge, _)) = force_edge_position(state, army) {
+                if let Some(ids) = armies_by_edge.get(&edge) {
+                    nearby_ids.extend(ids.iter().copied());
+                }
+            }
+            let target = nearby_ids
+                .into_iter()
+                .filter_map(|army_id| state.armies.get(&army_id))
+                .filter(|hostile| !state.are_allied(army.owner, hostile.owner))
+                .filter_map(|hostile| {
+                    let distance = army_distance_km(state, army, hostile)?;
+                    (distance <= max_range && distance <= max_radar)
+                        .then_some((distance, hostile.location))
+                })
+                .min();
+            Some((army.id, target.map(|(_, province)| province)))
+        })
+        .collect();
+    for (army_id, target) in auto_targets {
+        if let Some(army) = state.armies.get_mut(&army_id) {
+            army.bombard_target = target;
         }
     }
 
@@ -3091,7 +3154,12 @@ mod tests {
             supplied: true,
         });
 
-        tick(&mut s);
+        for _ in 0..5 {
+            tick(&mut s);
+            if s.armies[&artillery].bombard_target.is_some() {
+                break;
+            }
+        }
         assert_eq!(s.armies[&artillery].bombard_target, Some(2));
         assert_eq!(s.units[&707].hp, 200, "dano não pode ser instantâneo");
         assert_eq!(s.armies[&artillery].ranged_cooldown_ticks, 150);
@@ -3155,7 +3223,12 @@ mod tests {
             "os marcadores na estrada estão separados por somente 100 km"
         );
 
-        tick(&mut s);
+        for _ in 0..5 {
+            tick(&mut s);
+            if s.armies[&artillery].bombard_target.is_some() {
+                break;
+            }
+        }
         assert_eq!(s.armies[&artillery].bombard_target, Some(2));
         assert_eq!(s.units[&709].hp, 200, "dano não pode ser instantâneo");
         resolve_next_ranged_impact(&mut s);
