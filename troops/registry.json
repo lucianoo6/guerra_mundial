@@ -20,21 +20,35 @@
       "sudoeste": "scaleX(-1)"
     },
     "stats": {
-      "cost": { "money": 1600, "metal": 200, "oil": 160 },
-      "upkeep": { "money": 55, "metal": 6, "oil": 14 },
+      "cost": {
+        "money": 1600,
+        "metal": 200,
+        "oil": 160
+      },
+      "upkeep": {
+        "money": 55,
+        "metal": 6,
+        "oil": 0
+      },
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 70,
+      "flight_range_km": 70,
+      "radar_range_km": 70,
       "max_hp": 120,
       "attack": 34,
       "defense": 4,
       "build_ticks": 7200,
       "speed_km_per_hour": 262,
-      "fuel_liters_per_km": 5,
-      "attack_range_km": 900,
-      "radar_range_km": 900,
-      "sea_speed_percent": 100,
+      "sea_speed_percent": 262,
       "vision_range": 2,
       "required_building": "Airbase",
       "required_tech": null,
-      "bonus_vs": { "Tank": 150, "Artillery": 170, "Mechanized": 140 }
+      "bonus_vs": {
+        "Mechanized": 140,
+        "Tank": 150,
+        "Artillery": 170
+      },
+      "stealth": false
     }
   },
   {
@@ -66,16 +80,17 @@
       "upkeep": {
         "money": 12,
         "metal": 2,
-        "oil": 1
+        "oil": 0
       },
+      "fuel_liters_per_km": 4,
+      "attack_range_km": 60,
+      "flight_range_km": 0,
+      "radar_range_km": 60,
       "max_hp": 90,
       "attack": 32,
       "defense": 2,
       "build_ticks": 500,
-      "speed_km_per_tick": 50,
-      "fuel_liters_per_km": 4,
-      "attack_range_km": 250,
-      "radar_range_km": 250,
+      "speed_km_per_hour": 50,
       "sea_speed_percent": 50,
       "vision_range": 1,
       "required_building": "Factory",
@@ -84,7 +99,8 @@
         "Infantry": 130,
         "Mechanized": 135,
         "Tank": 160
-      }
+      },
+      "stealth": false
     }
   },
   {
@@ -139,14 +155,15 @@
         "metal": 20,
         "oil": 6
       },
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 900,
+      "flight_range_km": 900,
+      "radar_range_km": 900,
       "max_hp": 120,
       "attack": 34,
       "defense": 4,
       "build_ticks": 600,
       "speed_km_per_hour": 929,
-      "fuel_liters_per_km": 5,
-      "attack_range_km": 900,
-      "radar_range_km": 900,
       "sea_speed_percent": 100,
       "vision_range": 2,
       "required_building": "Airbase",
@@ -155,7 +172,8 @@
         "Mechanized": 140,
         "Tank": 150,
         "Artillery": 170
-      }
+      },
+      "stealth": false
     }
   },
   {
@@ -179,21 +197,35 @@
       "sudoeste": "scaleX(-1)"
     },
     "stats": {
-      "cost": { "money": 1600, "metal": 200, "oil": 160 },
-      "upkeep": { "money": 55, "metal": 6, "oil": 14 },
+      "cost": {
+        "money": 1600,
+        "metal": 200,
+        "oil": 160
+      },
+      "upkeep": {
+        "money": 55,
+        "metal": 6,
+        "oil": 14
+      },
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 900,
+      "flight_range_km": 900,
+      "radar_range_km": 900,
       "max_hp": 120,
       "attack": 34,
       "defense": 4,
       "build_ticks": 7200,
       "speed_km_per_hour": 1480,
-      "fuel_liters_per_km": 5,
-      "attack_range_km": 900,
-      "radar_range_km": 900,
       "sea_speed_percent": 100,
       "vision_range": 2,
       "required_building": "Airbase",
       "required_tech": null,
-      "bonus_vs": { "Tank": 150, "Artillery": 170, "Mechanized": 140 }
+      "bonus_vs": {
+        "Mechanized": 140,
+        "Tank": 150,
+        "Artillery": 170
+      },
+      "stealth": false
     }
   },
   {
@@ -225,16 +257,17 @@
       "upkeep": {
         "money": 20,
         "metal": 25,
-        "oil": 6
+        "oil": 0
       },
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 2000,
+      "flight_range_km": 2000,
+      "radar_range_km": 200,
       "max_hp": 120,
       "attack": 34,
       "defense": 4,
       "build_ticks": 12,
       "speed_km_per_hour": 1950,
-      "fuel_liters_per_km": 5,
-      "attack_range_km": 1200,
-      "radar_range_km": 1200,
       "sea_speed_percent": 100,
       "vision_range": 3,
       "required_building": "Airbase",
@@ -244,7 +277,8 @@
         "Tank": 150,
         "Artillery": 170,
         "Aircraft": 50
-      }
+      },
+      "stealth": false
     }
   },
   {
@@ -274,24 +308,26 @@
         "metal": 28,
         "oil": 10
       },
+      "fuel_liters_per_km": 8,
+      "attack_range_km": 1150,
+      "flight_range_km": 1150,
+      "radar_range_km": 1250,
       "max_hp": 150,
       "attack": 42,
       "defense": 7,
       "build_ticks": 780,
       "speed_km_per_hour": 1540,
-      "fuel_liters_per_km": 8,
-      "attack_range_km": 1150,
-      "radar_range_km": 1250,
       "sea_speed_percent": 100,
       "vision_range": 3,
       "required_building": "Airbase",
       "required_tech": null,
       "bonus_vs": {
-        "Aircraft": 155,
-        "Navy": 135,
         "Tank": 130,
-        "Artillery": 150
-      }
+        "Artillery": 150,
+        "Aircraft": 155,
+        "Navy": 135
+      },
+      "stealth": false
     }
   },
   {
@@ -323,16 +359,17 @@
       "upkeep": {
         "money": 5,
         "metal": 0,
-        "oil": 1
+        "oil": 0
       },
+      "fuel_liters_per_km": 1,
+      "attack_range_km": 0,
+      "flight_range_km": 0,
+      "radar_range_km": 30,
       "max_hp": 100,
       "attack": 10,
       "defense": 3,
       "build_ticks": 500,
-      "speed_km_per_tick": 80,
-      "fuel_liters_per_km": 1,
-      "attack_range_km": 0,
-      "radar_range_km": 112,
+      "speed_km_per_hour": 80,
       "sea_speed_percent": 45,
       "vision_range": 1,
       "required_building": "Barracks",
@@ -340,7 +377,8 @@
       "bonus_vs": {
         "Artillery": 130,
         "AntiAir": 125
-      }
+      },
+      "stealth": false
     }
   },
   {
@@ -372,16 +410,17 @@
       "upkeep": {
         "money": 15,
         "metal": 2,
-        "oil": 3
+        "oil": 0
       },
+      "fuel_liters_per_km": 7,
+      "attack_range_km": 0,
+      "flight_range_km": 0,
+      "radar_range_km": 30,
       "max_hp": 200,
       "attack": 28,
       "defense": 8,
       "build_ticks": 600,
-      "speed_km_per_tick": 65,
-      "fuel_liters_per_km": 7,
-      "attack_range_km": 0,
-      "radar_range_km": 112,
+      "speed_km_per_hour": 65,
       "sea_speed_percent": 45,
       "vision_range": 1,
       "required_building": "Factory",
@@ -390,7 +429,8 @@
         "Infantry": 150,
         "Artillery": 120,
         "AntiAir": 140
-      }
+      },
+      "stealth": false
     }
   },
   {
@@ -436,28 +476,29 @@
         "metal": 40,
         "oil": 18
       },
+      "fuel_liters_per_km": 12,
+      "attack_range_km": 3200,
+      "flight_range_km": 3200,
+      "radar_range_km": 1100,
       "max_hp": 180,
       "attack": 72,
       "defense": 5,
       "build_ticks": 1200,
       "speed_km_per_hour": 900,
-      "fuel_liters_per_km": 12,
-      "attack_range_km": 3200,
-      "radar_range_km": 1100,
       "sea_speed_percent": 100,
       "vision_range": 3,
       "required_building": "Airbase",
       "required_tech": null,
-      "stealth": true,
       "bonus_vs": {
         "Infantry": 140,
         "Mechanized": 155,
         "Tank": 160,
         "Artillery": 185,
         "AntiAir": 150,
-        "Navy": 145,
-        "Aircraft": 25
-      }
+        "Aircraft": 25,
+        "Navy": 145
+      },
+      "stealth": true
     }
   },
   {
@@ -485,16 +526,17 @@
       "upkeep": {
         "money": 10,
         "metal": 1,
-        "oil": 2
+        "oil": 0
       },
+      "fuel_liters_per_km": 4,
+      "attack_range_km": 0,
+      "flight_range_km": 0,
+      "radar_range_km": 30,
       "max_hp": 150,
       "attack": 20,
       "defense": 6,
       "build_ticks": 600,
-      "speed_km_per_tick": 95,
-      "fuel_liters_per_km": 4,
-      "attack_range_km": 0,
-      "radar_range_km": 112,
+      "speed_km_per_hour": 95,
       "sea_speed_percent": 45,
       "vision_range": 1,
       "required_building": "Factory",
@@ -503,7 +545,8 @@
         "Infantry": 135,
         "Artillery": 130,
         "AntiAir": 125
-      }
+      },
+      "stealth": false
     }
   },
   {
@@ -548,16 +591,17 @@
       "upkeep": {
         "money": 15,
         "metal": 2,
-        "oil": 3
+        "oil": 0
       },
+      "fuel_liters_per_km": 7,
+      "attack_range_km": 0,
+      "flight_range_km": 0,
+      "radar_range_km": 30,
       "max_hp": 200,
       "attack": 28,
       "defense": 8,
       "build_ticks": 500,
-      "speed_km_per_tick": 65,
-      "fuel_liters_per_km": 7,
-      "attack_range_km": 0,
-      "radar_range_km": 112,
+      "speed_km_per_hour": 65,
       "sea_speed_percent": 45,
       "vision_range": 1,
       "required_building": "Factory",
@@ -566,7 +610,8 @@
         "Infantry": 150,
         "Artillery": 120,
         "AntiAir": 140
-      }
+      },
+      "stealth": false
     }
   },
   {
@@ -653,21 +698,35 @@
       "sudoeste": "scaleX(-1)"
     },
     "stats": {
-      "cost": { "money": 1600, "metal": 200, "oil": 160 },
-      "upkeep": { "money": 55, "metal": 6, "oil": 14 },
+      "cost": {
+        "money": 1600,
+        "metal": 200,
+        "oil": 160
+      },
+      "upkeep": {
+        "money": 55,
+        "metal": 6,
+        "oil": 14
+      },
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 900,
+      "flight_range_km": 900,
+      "radar_range_km": 900,
       "max_hp": 120,
       "attack": 34,
       "defense": 4,
       "build_ticks": 7200,
       "speed_km_per_hour": 262,
-      "fuel_liters_per_km": 5,
-      "attack_range_km": 900,
-      "radar_range_km": 900,
       "sea_speed_percent": 100,
       "vision_range": 2,
       "required_building": "Airbase",
       "required_tech": null,
-      "bonus_vs": { "Tank": 150, "Artillery": 170, "Mechanized": 140 }
+      "bonus_vs": {
+        "Mechanized": 140,
+        "Tank": 150,
+        "Artillery": 170
+      },
+      "stealth": false
     }
   }
 ]
