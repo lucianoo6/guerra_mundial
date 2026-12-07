@@ -1567,6 +1567,85 @@
     }
     aside#sideDrawer.collapsed .side-scroll,
     aside#sideDrawer.collapsed .onboard-card { display: none; }
+    /* Modo Mapa Limpo: esconder todas as janelas flutuantes [F2] */
+    body.hud-hidden .war-launchers,
+    body.hud-hidden #provPanel,
+    body.hud-hidden #unitPanel,
+    body.hud-hidden #warAlerts,
+    body.hud-hidden #warActionBar,
+    body.hud-hidden #warLayersPanel,
+    body.hud-hidden aside#sideDrawer,
+    body.hud-hidden #mapHud,
+    body.hud-hidden #mapCoords,
+    body.hud-hidden #btnLegendToggle,
+    body.hud-hidden #refiningPopover {
+      display: none !important;
+    }
+    #btnToggleHud.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+    }
+    #btnRestoreHud {
+      display: none;
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      z-index: 32;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 12px;
+      background: rgba(11, 16, 23, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #e2e8f0;
+      font-family: var(--font-display);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border-radius: 3px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      cursor: pointer;
+    }
+    #btnRestoreHud:hover {
+      background: rgba(18, 28, 40, 0.96);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    body.hud-hidden #btnRestoreHud { display: inline-flex; }
+    .hud-panel-hdr-act {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .hud-win-btn {
+      background: transparent;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: var(--muted);
+      width: 20px;
+      height: 18px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      line-height: 1;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+    .hud-win-btn:hover {
+      color: #fff;
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.15);
+    }
+    #warLayersPanel.collapsed .war-minimap,
+    #warLayersPanel.collapsed .war-layers-btns,
+    #warLayersPanel.collapsed #terrainLegend {
+      display: none !important;
+    }
+    #warLayersPanel.collapsed {
+      padding-bottom: 6px;
+    }
     .side-tabs {
       background: rgba(12, 16, 22, 0.9);
       border-radius: 2px;
@@ -2468,6 +2547,7 @@
     <span id="accountBadge" class="muted" data-i18n="guest">Convidado</span>
     <button id="btnAccount" class="sm" data-i18n="btnAccount">Conta</button>
     <button id="btnRanking" class="sm" data-i18n="btnRanking">Ranking</button>
+    <button id="btnToggleHud" class="sm" type="button" title="Esconder / mostrar janelas [F2]" aria-label="Esconder janelas" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
     <button id="btnSettings" class="sm" type="button" data-i18n-title="setTitle" title="Configurações" aria-label="Configurações"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
     <span class="mono" style="font-size:12px"><i id="led" class="status-dot"></i><span id="status" class="muted">Offline</span></span>
     <span id="speedBadge" class="pill speed" title="Velocidade da partida">1x</span>
@@ -2626,7 +2706,7 @@
     <section id="provPanel" class="hud-panel" aria-label="Dossiê de província" style="display:none">
       <div class="hud-panel-title">
         <span><i class="dot-accent"></i><span data-i18n="pdTitle">Dossiê de província</span></span>
-        <small class="mono" id="pdId">#0</small>
+        <span class="hud-panel-hdr-act"><small class="mono" id="pdId">#0</small><button type="button" class="hud-win-btn" id="btnCloseProvPanel" title="Fechar janela">×</button></span>
       </div>
       <div class="pd-head">
         <span class="pd-flag" id="pdFlag"></span>
@@ -2671,7 +2751,7 @@
     <section id="unitPanel" class="hud-panel" aria-label="Unidade selecionada" style="display:none">
       <div class="hud-panel-title">
         <span><i class="dot-accent"></i><span data-i18n="upTitle">Unidade selecionada</span></span>
-        <small class="mono" id="upCount">0</small>
+        <span class="hud-panel-hdr-act"><small class="mono" id="upCount">0</small><button type="button" class="hud-win-btn" id="btnCloseUnitPanel" title="Fechar janela">×</button></span>
       </div>
       <div class="up-visual">
         <div class="up-grid"></div>
@@ -2756,7 +2836,7 @@
     <div id="warLayersPanel" class="hud-panel">
       <div class="hud-panel-title">
         <span><i class="dot-accent"></i><span data-i18n="warLayersTitle">Visão de Teatro</span></span>
-        <small class="mono">GLOBAL</small>
+        <span class="hud-panel-hdr-act"><small class="mono">GLOBAL</small><button type="button" class="hud-win-btn" id="btnMinLayers" title="Recolher / expandir">−</button></span>
       </div>
       <div class="war-minimap" id="miniMap" data-i18n-title="hudMiniHint" title="Clique para centralizar o mapa">
         <canvas id="miniCanvas" width="268" height="106"></canvas>
@@ -2772,6 +2852,10 @@
     </div>
 
     <button id="btnLegendToggle" class="sm" type="button" data-i18n="btnLegend">Terrenos</button>
+    <button id="btnRestoreHud" type="button" title="Mostrar janelas [F2]">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span>Mostrar janelas [F2]</span>
+    </button>
     <div id="orderPreviewTip"></div>
     <div id="mapHud" data-i18n="mapLoading">Carregando mapa estratégico...</div>
   </div>
@@ -11325,6 +11409,41 @@ $('waPause')?.addEventListener('click', () => { focusArmyTab(); $('btnPauseArmy'
 $('waStop')?.addEventListener('click', () => { focusArmyTab(); $('btnCancelMove')?.click(); });
 $('waRetreat')?.addEventListener('click', () => { focusArmyTab(); $('btnRetreat')?.click(); });
 
+let hudHidden = false;
+function setHudHidden(hidden) {
+  hudHidden = Boolean(hidden);
+  document.body.classList.toggle('hud-hidden', hudHidden);
+  const btn = $('btnToggleHud');
+  if (btn) {
+    btn.classList.toggle('active', hudHidden);
+    btn.setAttribute('aria-pressed', String(hudHidden));
+    btn.title = hudHidden ? 'Mostrar janelas [F2]' : 'Esconder janelas [F2]';
+  }
+  if (hudHidden) $('refiningPopover')?.classList.remove('open');
+  if (mapReady && map) setTimeout(() => map.resize(), 40);
+}
+$('btnToggleHud')?.addEventListener('click', () => setHudHidden(!hudHidden));
+$('btnRestoreHud')?.addEventListener('click', () => setHudHidden(false));
+$('btnMinLayers')?.addEventListener('click', () => {
+  const pnl = $('warLayersPanel');
+  if (!pnl) return;
+  const col = pnl.classList.toggle('collapsed');
+  const b = $('btnMinLayers');
+  if (b) b.textContent = col ? '+' : '−';
+});
+$('btnCloseProvPanel')?.addEventListener('click', () => {
+  selProv = null;
+  selBldgKind = null;
+  render();
+});
+$('btnCloseUnitPanel')?.addEventListener('click', () => {
+  selArmy = null;
+  orderMode = 'idle';
+  routeWaypoints = [];
+  clearOrderPreview();
+  render();
+});
+
 window.addEventListener('keydown', ev => {
   if (ev.key === 'Escape') {
     const openModals = document.querySelectorAll('.modal-bg.open');
@@ -11349,6 +11468,11 @@ window.addEventListener('keydown', ev => {
   if (document.querySelector('.modal-bg.open')) return;
   const tag = ev.target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.target?.isContentEditable) return;
+  if (ev.key === 'F2') {
+    ev.preventDefault();
+    setHudHidden(!hudHidden);
+    return;
+  }
   // Atalhos de desenvolvimento para velocidades de teste (100x / 1000x)
   if (ev.key === 'F8' || (ev.shiftKey && ev.code === 'Digit8')) {
     ev.preventDefault();
