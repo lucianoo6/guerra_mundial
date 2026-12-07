@@ -1914,7 +1914,11 @@
   .pd-queue { display: grid; gap: 5px; padding: 7px 10px; border-bottom: 1px solid var(--border); }
   .pd-queue:empty { display: none; }
   .pd-q > div { display: flex; justify-content: space-between; color: #9fadb8; font: 600 9.5px var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
-  .pd-q > div b { color: var(--accent); font: normal 9.5px var(--font-mono); }
+  .pd-q > div b { color: var(--accent); font: 600 10px var(--font-mono); letter-spacing: .02em; }
+  .eta-val, .pd-q > div b, .q-eta, [data-q-eta], [data-active-tech-eta], .army-eta, #warResActiveStat, #pdOcc, #upLoc, .t-meta, .top-res-research em {
+    text-transform: none !important;
+    font-variant-numeric: tabular-nums;
+  }
   .pd-q > i { display: block; height: 3px; margin-top: 3px; background: #26303a; }
   .pd-q > i u { display: block; height: 100%; background: var(--accent); text-decoration: none; }
   .pd-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 5px; padding: 8px 10px; }
@@ -6076,16 +6080,16 @@ function formatEta(ticks) {
   if (secs < 3600) {
     const m = Math.floor(secs / 60);
     const s = secs % 60;
-    return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
+    return s > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${m}m`;
   }
   if (secs < 86400) {
     const h = Math.floor(secs / 3600);
     const m = Math.floor((secs % 3600) / 60);
-    return m > 0 ? `${h}h${String(m).padStart(2, '0')}m` : `${h}h`;
+    return m > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h`;
   }
   const d = Math.floor(secs / 86400);
   const h = Math.floor((secs % 86400) / 3600);
-  return h > 0 ? `${d}d${String(h).padStart(2, '0')}h` : `${d}d`;
+  return h > 0 ? `${d}d ${String(h).padStart(2, '0')}h` : `${d}d`;
 }
 
 function interpLonLat(from, to, frac) {
@@ -6431,6 +6435,35 @@ function selectedArmyIds() {
     });
   return ids.includes(selArmy) ? ids : [selArmy];
 }
+function armyAirAttackRangeKm(army) {
+  let maxRange = 0;
+  for (const uid of (army?.units || [])) {
+    const u = state?.units?.[uid];
+    if (!u || u.kind !== 'Aircraft') continue;
+    const defId = state?.unit_definitions?.[uid];
+    const st = (defId && state?.config?.unit_definitions?.[defId]?.stats) || state?.config?.units?.[u.kind] || {};
+    const rng = Number(st.attack_range_km || 0);
+    if (rng > maxRange) maxRange = rng;
+  }
+  return maxRange || Number(state?.config?.air_mission_max_km || 2500);
+}
+function armyAirMissionRangeKm(army, isStrike = false) {
+  const atk = armyAirAttackRangeKm(army);
+  const cfgMax = Number(state?.config?.air_mission_max_km || 2500);
+  return isStrike ? atk : Math.max(atk, cfgMax);
+}
+function hasVisibleHostileAtClient(provinceId) {
+  const p = state?.provinces?.[provinceId];
+  if (!p) return false;
+  if (p.owner != null && !isAlliedOrSelf(p.owner)) return true;
+  return Object.values(state?.units || {}).some(u =>
+    u.location === provinceId && !isAlliedOrSelf(u.owner)
+  );
+}
+function provinceHasAlliedAirbase(provinceId) {
+  const p = state?.provinces?.[provinceId];
+  return Boolean(p && !p.is_sea && p.owner != null && isAlliedOrSelf(p.owner) && p.buildings?.Airbase?.hp > 0);
+}
 function armyCanLaunchAirMission(army, target) {
   if (!army || army.air_mission || Number(army.refuel_ticks_left || 0) > 0 || army.location === target) return false;
   if (!armyIsPureAir(army)) return false;
@@ -6628,12 +6661,38 @@ function updateOrderPreview(targetId, pt) {
       tipCls = attackIsAir ? 'is-attack' : 'is-recon';
       cursorCls = attackIsAir ? 'cursor-attack' : 'cursor-recon';
       color = attackIsAir ? '#ef4444' : '#22d3ee';
-      const maxKm = state.config?.air_mission_max_km || 2500;
+      const maxKm = armyAirMissionRangeKm(army, attackIsAir);
       const distanceKm = startCoord && dstCoord ? haversineKm(startCoord, dstCoord) : Infinity;
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
+      else if (army.air_mission) blockedReason = 'Aeronave já está em missão aérea';
+      else if (Number(army.refuel_ticks_left || 0) > 0) blockedReason = `Reabastecendo na base (${formatEta(army.refuel_ticks_left)})`;
+      else if (!provinceHasAlliedAirbase(army.location)) blockedReason = 'Precisa de Base Aérea operacional na origem';
       else if (distanceKm > maxKm || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
+      else if (attackIsAir && !hasVisibleHostileAtClient(targetId)) blockedReason = 'Sem alvo inimigo visível aqui (use Recon Aéreo)';
       else metaText = `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
+    } else if (armyIsPureAir(army) && (orderMode === 'move' || orderMode === 'route')) {
+      actionLabel = orderMode === 'route' ? '✈ ROTA (BASE AÉREA)' : '✈ TRANSFERIR BASE';
+      tipCls = 'is-move';
+      cursorCls = 'cursor-move';
+      color = '#38bdf8';
+      const ferryMaxKm = armyAirMissionRangeKm(army, false) * 2;
+      const distanceKm = startCoord && dstCoord ? haversineKm(startCoord, dstCoord) : Infinity;
+      if (startCoord && dstCoord) coords = [startCoord, dstCoord];
+      if (targetId === startId) {
+        if (tip) tip.style.display = 'none';
+        src.setData({ type: 'FeatureCollection', features: [] });
+        setMapCursorClass(cursorCls);
+        return true;
+      } else if (!provinceHasAlliedAirbase(targetId)) {
+        blockedReason = 'Aeronaves só transferem para Base Aérea aliada (use Atacar ou Recon Aéreo)';
+      } else if (distanceKm > ferryMaxKm) {
+        blockedReason = `Fora de alcance de transferência (máx ${ferryMaxKm} km)`;
+      } else {
+        metaText = orderMode === 'route'
+          ? `Base Aérea válida · clique em "Enviar Rota" na aba Exército`
+          : `Transferência direta · ${Math.round(distanceKm)} km / máx ${ferryMaxKm} km`;
+      }
     } else if (attackIsNaval) {
       isAttack = true;
       actionLabel = '⚓ ATACAR';
@@ -7030,10 +7089,17 @@ function scheduleArmyRender() {
   });
 }
 
-// Direção de tela (8 setores, norte = para cima) do trecho atual do movimento.
-function armyScreenDirection(army) {
+// Direção de tela (8 setores, norte = para cima) do trecho atual do movimento ou órbita de patrulha aérea.
+function armyScreenDirection(army, now = performance.now()) {
+  if (!map) return null;
   const mv = army.movement;
-  if (!map || !mv || !mv.path || !mv.path.length) return null;
+  if (army.air_mission?.kind === 'Patrol' && !army.air_mission.returning && (!mv || !mv.path || !mv.path.length)) {
+    const bearing = ((now * 0.025) + army.id * 47) % 360;
+    const mapBearing = typeof map.getBearing === 'function' ? (map.getBearing() || 0) : 0;
+    const deg = ((bearing + 90 - mapBearing) % 360 + 360) % 360;
+    return SPRITE_DIRECTIONS[Math.round(deg / 45) % 8];
+  }
+  if (!mv || !mv.path || !mv.path.length) return null;
   const navy = isNavyArmy(army);
   let from = armyAnchor(army.location, mv.path[0], navy);
   let to = armyAnchor(mv.path[0], army.location, navy);
@@ -7186,6 +7252,16 @@ const PROP_REF_PX = 128; // tamanho lógico fixo em zoom 8 (2^z mantém área ge
 const PROP_IMAGE_PX = 128; // tamanho lógico das imagens (128 px = 1x, 256 px = 2x)
 const PROP_MERC_SIZE = PROP_REF_PX / (512 * Math.pow(2, PROP_REF_ZOOM)); // tamanho geográfico fixo em Mercator
 const PROP_3D_HEIGHT_MERC = PROP_MERC_SIZE * 0.44; // altura 3D máxima (3.155 m no airbase, proporcional em cada instalação)
+// Proporção realista em planta (Base Aérea e Porto grandes; Quartel, Fortificação e Radar compactos)
+const PROP_SIZE_RATIO = {
+  airbase: 1.65,
+  port: 1.38,
+  factory: 1.00,
+  depot: 0.90,
+  barracks: 0.78,
+  fortification: 0.72,
+  radar: 0.68,
+};
 const PROP_3D_HEIGHT_RATIO = {
   airbase: 1.0,
   factory: 0.96,
@@ -7281,9 +7357,9 @@ function ensurePropLayer() {
     minzoom: PROP_MIN_ZOOM,
     layout: {
       'icon-image': ['step', ['zoom'], ['get', 'iconLo'], PROP_HIRES_ZOOM, ['get', 'iconHi']],
-      'icon-size': ['interpolate', ['exponential', 2], ['zoom'],
+      'icon-size': ['*', ['coalesce', ['get', 'scale'], 1], ['interpolate', ['exponential', 2], ['zoom'],
         4, (PROP_REF_PX / PROP_IMAGE_PX) / Math.pow(2, PROP_REF_ZOOM - 4),
-        PROP_REF_ZOOM, PROP_REF_PX / PROP_IMAGE_PX],
+        PROP_REF_ZOOM, PROP_REF_PX / PROP_IMAGE_PX]],
       'icon-offset': ['get', 'offset'],
       'icon-rotate': ['get', 'rotate'],
       'icon-anchor': 'center',
@@ -7361,6 +7437,7 @@ function propFeatures() {
       const iconLo = ensurePropImage(BUILDING_PROP.Port, color, destroyed, true);
       const iconHi = ensurePropImage(BUILDING_PROP.Port, color, destroyed, false);
       if (iconLo || iconHi) {
+        const portScale = PROP_SIZE_RATIO.port || 1;
         const portRot = Math.round((propHash(pid, 'Port', 3) - 0.5) * 18);
         const dy = -PROP_IMAGE_PX * PROP_PORT_LIFT;
         features.push({
@@ -7372,24 +7449,36 @@ function propFeatures() {
             destroyed,
             province: Number(pid),
             kind: 'Port',
-            offset: [0, dy],
+            scale: portScale,
+            offset: [0, dy / portScale],
+            offsetMerc: [0, dy],
             rotate: portRot,
             sortKey: -portLand[1] + dy / 100000,
           },
         });
       }
     }
+    const rowScales = row.map(b => PROP_SIZE_RATIO[BUILDING_PROP[b.kind]] || 1);
+    const rowXs = [];
+    let cursorX = 0;
+    for (let i = 0; i < row.length; i++) {
+      if (i > 0) cursorX += (rowScales[i - 1] + rowScales[i]) * 0.52 + 0.16;
+      rowXs.push(cursorX);
+    }
+    const midX = rowXs.length ? (rowXs[0] + rowXs[rowXs.length - 1]) * 0.5 : 0;
     row.forEach((b, i) => {
       const destroyed = !(b.hp > 0);
-      const iconLo = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed, true);
-      const iconHi = ensurePropImage(BUILDING_PROP[b.kind], color, destroyed, false);
+      const propName = BUILDING_PROP[b.kind];
+      const sc = rowScales[i];
+      const iconLo = ensurePropImage(propName, color, destroyed, true);
+      const iconHi = ensurePropImage(propName, color, destroyed, false);
       if (!iconLo && !iconHi) return;
-      // Desalinhamento orgânico determinístico para não parecerem blocos colados em linha reta
-      const jx = (propHash(pid, b.kind, 1) - 0.5) * 0.28;
-      const jy = (propHash(pid, b.kind, 2) - 0.5) * 0.42 + (row.length > 1 ? (i % 2 === 0 ? -0.22 : 0.22) : 0);
+      // Desalinhamento orgânico determinístico proporcional ao porte de cada instalação
+      const jx = (propHash(pid, b.kind, 1) - 0.5) * 0.24;
+      const jy = (propHash(pid, b.kind, 2) - 0.5) * 0.38 + (row.length > 1 ? (i % 2 === 0 ? -0.20 : 0.20) : 0);
       const rot = Math.round((propHash(pid, b.kind, 3) - 0.5) * 28);
-      const dx = ((i - (row.length - 1) / 2) * PROP_SPACING + jx) * PROP_IMAGE_PX;
-      const dy = -(PROP_LIFT + jy) * PROP_IMAGE_PX;
+      const dx = ((rowXs[i] - midX) + jx) * PROP_IMAGE_PX;
+      const dy = -(PROP_LIFT + Math.max(0, sc - 1) * 0.35 + jy) * PROP_IMAGE_PX;
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: c },
@@ -7399,7 +7488,9 @@ function propFeatures() {
           destroyed,
           province: Number(pid),
           kind: b.kind,
-          offset: [dx, dy],
+          scale: sc,
+          offset: [dx / sc, dy / sc],
+          offsetMerc: [dx, dy],
           rotate: rot,
           sortKey: -c[1] + dy / 100000,
         },
@@ -7628,8 +7719,10 @@ void main() {
           gl.bindTexture(gl.TEXTURE_2D, hRec.tex);
           lastHName = it.propName;
         }
+        const sc = PROP_SIZE_RATIO[it.propName] || 1.0;
         gl.uniform2f(uLoc.uCenter, it.mx, it.my);
         gl.uniform2f(uLoc.uRot, it.cosR, it.sinR);
+        gl.uniform1f(uLoc.uSize, PROP_MERC_SIZE * sc);
         gl.uniform1f(uLoc.uHs, PROP_3D_HEIGHT_MERC * (PROP_3D_HEIGHT_RATIO[it.propName] || 0.75));
         gl.uniform1f(uLoc.uAlpha, (it.destroyed ? PROP_DESTROYED_ALPHA : PROP_ACTIVE_ALPHA) * fade);
         gl.uniform1f(uLoc.uDestroyed, it.destroyed ? 1.0 : 0.0);
@@ -7662,7 +7755,7 @@ function renderProps() {
     .map(f => {
       const [lng, lat] = f.geometry.coordinates;
       const mc = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
-      const [dx, dy] = f.properties.offset || [0, 0];
+      const [dx, dy] = f.properties.offsetMerc || f.properties.offset || [0, 0];
       const rad = ((f.properties.rotate || 0) * Math.PI) / 180;
       const cosR = Math.cos(rad), sinR = Math.sin(rad);
       const ox = (dx / PROP_IMAGE_PX) * PROP_MERC_SIZE;
@@ -7760,14 +7853,21 @@ let airRadarSweepLast = 0;
 function animateAirRadarSweep(now) {
   airRadarSweepRaf = null;
   if (!map || !mapReady || !activeAirRadarSensors.length) return;
+  let patrolDirChanged = false;
   for (const sensor of activeAirRadarSensors) {
     const army = state?.armies?.[sensor.id];
     if (army?.air_mission?.kind !== 'Patrol' || army.air_mission.returning || army.movement?.path?.length) continue;
     const orbitPos = getArmyPosition(army, now);
     if (!orbitPos) continue;
     sensor.pos = orbitPos;
-    armyMarkers.get(army.id)?.marker.setLngLat(orbitPos);
+    const m = armyMarkers.get(army.id);
+    if (m) {
+      m.marker.setLngLat(orbitPos);
+      const nextDir = armyScreenDirection(army, now);
+      if (nextDir && nextDir !== m.spriteDir) patrolDirChanged = true;
+    }
   }
+  if (patrolDirChanged) scheduleArmyRender();
   if (now - airRadarSweepLast >= 55) {
     airRadarSweepLast = now;
     const angle = (now * 0.055) % 360;
@@ -7853,7 +7953,7 @@ function renderArmies() {
           unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id, sensor: sensorType });
         }
       }
-      if (aircraft && a.id === selArmy) radarFeatures.push(...sensorGradientFeatures(pos, state.config?.air_mission_max_km || 2500, 'air-range', a.id));
+      if (aircraft && a.id === selArmy) radarFeatures.push(...sensorGradientFeatures(pos, armyAirMissionRangeKm(a, true), 'air-range', a.id));
     }
     let slotKey, groupKey;
     if (!moving) {
@@ -8646,8 +8746,13 @@ function onProvince(id) {
   if (selArmy != null && orderMode !== 'idle' && state?.armies?.[selArmy]) {
     const cur = state.armies[selArmy];
     if (orderMode === 'route') {
+      if (armyIsPureAir(cur) && !provinceHasAlliedAirbase(id)) {
+        logMsg('Aeronaves só podem transferir para uma Base Aérea aliada. Use Atacar ou Recon Aéreo.', true);
+        return;
+      }
       if (routeWaypoints[routeWaypoints.length - 1] !== id) {
         routeWaypoints.push(id);
+        showShortcutFeedback(`Waypoint ${routeWaypoints.length} marcado — clique em "Enviar Rota" na aba Exército`);
       }
       render();
       return;
@@ -8688,6 +8793,13 @@ function onProvince(id) {
           logMsg(`${unavailableAircraft} aeronave(s) indisponível(is) foram ignoradas.`, true);
         }
       } else if (orderMode === 'move') {
+        if (armyIsPureAir(cur) && !provinceHasAlliedAirbase(id)) {
+          logMsg('Aeronaves só podem transferir para uma Base Aérea aliada. Use Atacar ou Recon Aéreo.', true);
+          orderMode = 'idle';
+          clearOrderPreview();
+          render();
+          return;
+        }
         selectedArmyIds().forEach(armyId => send({ type: 'MoveArmy', army: armyId, to: id }));
       }
       orderMode = 'idle';
@@ -9134,7 +9246,7 @@ function syncWarHud() {
   if (resBtnLbl) {
     if (activeRes) {
       const td = state.config?.techs?.[activeRes.tech_id];
-      resBtnLbl.textContent = `${techName(td || { id: activeRes.tech_id, name: activeRes.tech_id })} (${formatEta(activeRes.ticks_left)})`;
+      resBtnLbl.innerHTML = `${escHtml(techName(td || { id: activeRes.tech_id, name: activeRes.tech_id }))} <span class="eta-val">(${escHtml(formatEta(activeRes.ticks_left))})</span>`;
     } else {
       resBtnLbl.textContent = t('hdrResearch');
     }
