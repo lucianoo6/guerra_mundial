@@ -12,7 +12,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "BR-DF"
+      "capital": "BR-DF",
+      "research_speed_pct": 95,
+      "resource_multipliers": {
+        "money_pct": 119,
+        "metal_pct": 132,
+        "oil_pct": 145
+      }
     },
     {
       "id": 2,
@@ -25,7 +31,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "AR-C"
+      "capital": "AR-C",
+      "research_speed_pct": 91,
+      "resource_multipliers": {
+        "money_pct": 106,
+        "metal_pct": 111,
+        "oil_pct": 129
+      }
     },
     {
       "id": 3,
@@ -38,7 +50,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "US-DC"
+      "capital": "US-DC",
+      "research_speed_pct": 109,
+      "resource_multipliers": {
+        "money_pct": 145,
+        "metal_pct": 141,
+        "oil_pct": 165
+      }
     },
     {
       "id": 4,
@@ -51,7 +69,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "CA-ON"
+      "capital": "CA-ON",
+      "research_speed_pct": 99,
+      "resource_multipliers": {
+        "money_pct": 119,
+        "metal_pct": 125,
+        "oil_pct": 151
+      }
     },
     {
       "id": 5,
@@ -64,7 +88,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "MX-DIF"
+      "capital": "MX-DIF",
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 117,
+        "metal_pct": 129,
+        "oil_pct": 136
+      }
     },
     {
       "id": 6,
@@ -76,7 +106,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 102,
+        "metal_pct": 106,
+        "oil_pct": 124
+      }
     },
     {
       "id": 7,
@@ -88,7 +124,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 98,
+        "metal_pct": 116,
+        "oil_pct": 97
+      }
     },
     {
       "id": 8,
@@ -100,7 +142,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 90,
+      "resource_multipliers": {
+        "money_pct": 99,
+        "metal_pct": 118,
+        "oil_pct": 65
+      }
     },
     {
       "id": 9,
@@ -112,7 +160,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 95,
+      "resource_multipliers": {
+        "money_pct": 89,
+        "metal_pct": 75,
+        "oil_pct": 127
+      }
     },
     {
       "id": 10,
@@ -124,7 +178,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 104,
+      "resource_multipliers": {
+        "money_pct": 124,
+        "metal_pct": 99,
+        "oil_pct": 120
+      }
     },
     {
       "id": 11,
@@ -136,7 +196,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 101,
+      "resource_multipliers": {
+        "money_pct": 123,
+        "metal_pct": 100,
+        "oil_pct": 74
+      }
     },
     {
       "id": 12,
@@ -148,7 +214,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 107,
+      "resource_multipliers": {
+        "money_pct": 127,
+        "metal_pct": 106,
+        "oil_pct": 87
+      }
     },
     {
       "id": 13,
@@ -160,7 +232,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 96,
+      "resource_multipliers": {
+        "money_pct": 120,
+        "metal_pct": 100,
+        "oil_pct": 94
+      }
     },
     {
       "id": 14,
@@ -172,7 +250,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 97,
+      "resource_multipliers": {
+        "money_pct": 117,
+        "metal_pct": 111,
+        "oil_pct": 65
+      }
     },
     {
       "id": 15,
@@ -184,7 +268,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 97,
+      "resource_multipliers": {
+        "money_pct": 110,
+        "metal_pct": 114,
+        "oil_pct": 76
+      }
     },
     {
       "id": 16,
@@ -196,7 +286,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 90,
+      "resource_multipliers": {
+        "money_pct": 94,
+        "metal_pct": 105,
+        "oil_pct": 86
+      }
     },
     {
       "id": 17,
@@ -208,7 +304,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 110,
+      "resource_multipliers": {
+        "money_pct": 106,
+        "metal_pct": 112,
+        "oil_pct": 71
+      }
     },
     {
       "id": 18,
@@ -220,7 +322,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 99,
+      "resource_multipliers": {
+        "money_pct": 104,
+        "metal_pct": 85,
+        "oil_pct": 134
+      }
     },
     {
       "id": 19,
@@ -232,7 +340,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 107,
+      "resource_multipliers": {
+        "money_pct": 99,
+        "metal_pct": 94,
+        "oil_pct": 69
+      }
     },
     {
       "id": 20,
@@ -244,7 +358,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 96,
+      "resource_multipliers": {
+        "money_pct": 114,
+        "metal_pct": 120,
+        "oil_pct": 88
+      }
     },
     {
       "id": 21,
@@ -257,7 +377,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "RU-MOS"
+      "capital": "RU-MOS",
+      "research_speed_pct": 93,
+      "resource_multipliers": {
+        "money_pct": 119,
+        "metal_pct": 130,
+        "oil_pct": 159
+      }
     },
     {
       "id": 22,
@@ -270,7 +396,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "CN-BJ"
+      "capital": "CN-BJ",
+      "research_speed_pct": 104,
+      "resource_multipliers": {
+        "money_pct": 141,
+        "metal_pct": 150,
+        "oil_pct": 147
+      }
     },
     {
       "id": 23,
@@ -283,7 +415,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "IN-DL"
+      "capital": "IN-DL",
+      "research_speed_pct": 92,
+      "resource_multipliers": {
+        "money_pct": 124,
+        "metal_pct": 134,
+        "oil_pct": 121
+      }
     },
     {
       "id": 24,
@@ -295,7 +433,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 109,
+      "resource_multipliers": {
+        "money_pct": 126,
+        "metal_pct": 111,
+        "oil_pct": 68
+      }
     },
     {
       "id": 25,
@@ -307,6 +451,15 @@
         "Infantry",
         "Infantry",
         "Artillery"
+      ],
+      "research_speed_pct": 117,
+      "resource_multipliers": {
+        "money_pct": 117,
+        "metal_pct": 103,
+        "oil_pct": 86
+      },
+      "starting_techs": [
+        "field_logistics"
       ]
     },
     {
@@ -320,7 +473,13 @@
         "Infantry",
         "Tank"
       ],
-      "capital": "AU-ACT"
+      "capital": "AU-ACT",
+      "research_speed_pct": 99,
+      "resource_multipliers": {
+        "money_pct": 117,
+        "metal_pct": 126,
+        "oil_pct": 111
+      }
     },
     {
       "id": 27,
@@ -332,7 +491,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 114,
+        "metal_pct": 127,
+        "oil_pct": 120
+      }
     },
     {
       "id": 28,
@@ -344,7 +509,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 93,
+      "resource_multipliers": {
+        "money_pct": 104,
+        "metal_pct": 94,
+        "oil_pct": 108
+      }
     },
     {
       "id": 29,
@@ -356,7 +527,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 90,
+      "resource_multipliers": {
+        "money_pct": 103,
+        "metal_pct": 102,
+        "oil_pct": 103
+      }
     },
     {
       "id": 30,
@@ -368,7 +545,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 101,
+        "metal_pct": 93,
+        "oil_pct": 95
+      }
     },
     {
       "id": 31,
@@ -380,7 +563,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 92,
+      "resource_multipliers": {
+        "money_pct": 103,
+        "metal_pct": 118,
+        "oil_pct": 148
+      }
     },
     {
       "id": 32,
@@ -392,7 +581,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 91,
+      "resource_multipliers": {
+        "money_pct": 113,
+        "metal_pct": 112,
+        "oil_pct": 159
+      }
     },
     {
       "id": 33,
@@ -404,7 +599,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 94,
+      "resource_multipliers": {
+        "money_pct": 101,
+        "metal_pct": 89,
+        "oil_pct": 121
+      }
     },
     {
       "id": 34,
@@ -416,7 +617,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 91,
+      "resource_multipliers": {
+        "money_pct": 102,
+        "metal_pct": 114,
+        "oil_pct": 65
+      }
     },
     {
       "id": 35,
@@ -428,7 +635,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 97,
+        "metal_pct": 84,
+        "oil_pct": 133
+      }
     },
     {
       "id": 36,
@@ -440,7 +653,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 93,
+      "resource_multipliers": {
+        "money_pct": 89,
+        "metal_pct": 78,
+        "oil_pct": 70
+      }
     },
     {
       "id": 37,
@@ -452,7 +671,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 91,
+        "metal_pct": 84,
+        "oil_pct": 70
+      }
     },
     {
       "id": 38,
@@ -464,7 +689,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 95,
+      "resource_multipliers": {
+        "money_pct": 92,
+        "metal_pct": 92,
+        "oil_pct": 65
+      }
     },
     {
       "id": 39,
@@ -476,7 +707,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 90,
+      "resource_multipliers": {
+        "money_pct": 97,
+        "metal_pct": 85,
+        "oil_pct": 129
+      }
     },
     {
       "id": 40,
@@ -488,7 +725,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 95,
+      "resource_multipliers": {
+        "money_pct": 84,
+        "metal_pct": 104,
+        "oil_pct": 76
+      }
     },
     {
       "id": 41,
@@ -500,7 +743,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 103,
+        "metal_pct": 112,
+        "oil_pct": 76
+      }
     },
     {
       "id": 42,
@@ -512,7 +761,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 94,
+      "resource_multipliers": {
+        "money_pct": 102,
+        "metal_pct": 93,
+        "oil_pct": 117
+      }
     },
     {
       "id": 43,
@@ -524,7 +779,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 89,
+      "resource_multipliers": {
+        "money_pct": 98,
+        "metal_pct": 115,
+        "oil_pct": 135
+      }
     },
     {
       "id": 44,
@@ -536,7 +797,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 88,
+      "resource_multipliers": {
+        "money_pct": 89,
+        "metal_pct": 108,
+        "oil_pct": 83
+      }
     },
     {
       "id": 45,
@@ -548,7 +815,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 91,
+      "resource_multipliers": {
+        "money_pct": 101,
+        "metal_pct": 90,
+        "oil_pct": 89
+      }
     },
     {
       "id": 46,
@@ -560,7 +833,13 @@
         "Infantry",
         "Infantry",
         "Artillery"
-      ]
+      ],
+      "research_speed_pct": 97,
+      "resource_multipliers": {
+        "money_pct": 97,
+        "metal_pct": 86,
+        "oil_pct": 65
+      }
     },
     {
       "id": 47,
@@ -572,7 +851,13 @@
         "Infantry",
         "Infantry",
         "Artillery"
-      ]
+      ],
+      "research_speed_pct": 98,
+      "resource_multipliers": {
+        "money_pct": 99,
+        "metal_pct": 95,
+        "oil_pct": 71
+      }
     },
     {
       "id": 48,
@@ -584,7 +869,13 @@
         "Infantry",
         "Infantry",
         "Artillery"
-      ]
+      ],
+      "research_speed_pct": 102,
+      "resource_multipliers": {
+        "money_pct": 113,
+        "metal_pct": 94,
+        "oil_pct": 78
+      }
     },
     {
       "id": 49,
@@ -596,7 +887,13 @@
         "Infantry",
         "Infantry",
         "Artillery"
-      ]
+      ],
+      "research_speed_pct": 108,
+      "resource_multipliers": {
+        "money_pct": 107,
+        "metal_pct": 91,
+        "oil_pct": 74
+      }
     },
     {
       "id": 50,
@@ -608,7 +905,13 @@
         "Infantry",
         "Infantry",
         "Tank"
-      ]
+      ],
+      "research_speed_pct": 97,
+      "resource_multipliers": {
+        "money_pct": 97,
+        "metal_pct": 88,
+        "oil_pct": 84
+      }
     }
   ]
 }

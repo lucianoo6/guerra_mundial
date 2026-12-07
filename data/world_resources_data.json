@@ -1,0 +1,1459 @@
+{
+  "sources": {
+    "world_bank": "https://api.worldbank.org/v2 (CC BY 4.0)",
+    "owid_energy": "https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv (CC BY 4.0)"
+  },
+  "nations_count": 50,
+  "nations": [
+    {
+      "id": 1,
+      "iso": "BRA",
+      "name": "Brasil",
+      "provinces": 27,
+      "raw": {
+        "gdp_usd_b": 2185.8,
+        "manuf_usd_b": 264.7,
+        "mineral_rents_pct": 4.49,
+        "oil_production_twh": 2117.6,
+        "gas_production_twh": 228.4,
+        "oil_rents_pct": 2.6,
+        "rd_pct_gdp": 1.19,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 62.7,
+        "metal": 76.6,
+        "oil": 79.6,
+        "tech": 22.1,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.19,
+        "metal": 1.32,
+        "oil": 1.45,
+        "research_speed": 0.95
+      }
+    },
+    {
+      "id": 2,
+      "iso": "ARG",
+      "name": "Argentina",
+      "provinces": 24,
+      "raw": {
+        "gdp_usd_b": 638.4,
+        "manuf_usd_b": 96.9,
+        "mineral_rents_pct": 0.58,
+        "oil_production_twh": 682.0,
+        "gas_production_twh": 441.1,
+        "oil_rents_pct": 1.54,
+        "rd_pct_gdp": 0.6,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 44.7,
+        "metal": 47.9,
+        "oil": 64.3,
+        "tech": 13.9,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.06,
+        "metal": 1.11,
+        "oil": 1.29,
+        "research_speed": 0.91
+      }
+    },
+    {
+      "id": 3,
+      "iso": "USA",
+      "name": "Estados Unidos",
+      "provinces": 51,
+      "raw": {
+        "gdp_usd_b": 29298.0,
+        "manuf_usd_b": 2497.1,
+        "mineral_rents_pct": 0.1,
+        "oil_production_twh": 9977.4,
+        "gas_production_twh": 10330.0,
+        "oil_rents_pct": 0.61,
+        "rd_pct_gdp": 3.45,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 100.0,
+        "metal": 87.8,
+        "oil": 100.0,
+        "tech": 53.3,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.45,
+        "metal": 1.41,
+        "oil": 1.65,
+        "research_speed": 1.09
+      }
+    },
+    {
+      "id": 4,
+      "iso": "CAN",
+      "name": "Canadá",
+      "provinces": 13,
+      "raw": {
+        "gdp_usd_b": 2270.1,
+        "manuf_usd_b": 205.2,
+        "mineral_rents_pct": 1.18,
+        "oil_production_twh": 3372.1,
+        "gas_production_twh": 1941.6,
+        "oil_rents_pct": 2.83,
+        "rd_pct_gdp": 1.79,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 63.3,
+        "metal": 67.2,
+        "oil": 85.9,
+        "tech": 30.4,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.19,
+        "metal": 1.25,
+        "oil": 1.51,
+        "research_speed": 0.99
+      }
+    },
+    {
+      "id": 5,
+      "iso": "MEX",
+      "name": "México",
+      "provinces": 32,
+      "raw": {
+        "gdp_usd_b": 1830.5,
+        "manuf_usd_b": 368.5,
+        "mineral_rents_pct": 1.36,
+        "oil_production_twh": 1120.8,
+        "gas_production_twh": 357.6,
+        "oil_rents_pct": 2.07,
+        "rd_pct_gdp": 0.25,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 60.1,
+        "metal": 71.4,
+        "oil": 71.0,
+        "tech": 9.1,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.17,
+        "metal": 1.29,
+        "oil": 1.36,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 6,
+      "iso": "COL",
+      "name": "Colômbia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 420.5,
+        "manuf_usd_b": 43.0,
+        "mineral_rents_pct": 0.91,
+        "oil_production_twh": 474.6,
+        "gas_production_twh": 111.0,
+        "oil_rents_pct": 3.42,
+        "rd_pct_gdp": 0.29,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 38.6,
+        "metal": 41.7,
+        "oil": 59.4,
+        "tech": 9.6,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.02,
+        "metal": 1.06,
+        "oil": 1.24,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 7,
+      "iso": "PER",
+      "name": "Peru",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 291.8,
+        "manuf_usd_b": 35.7,
+        "mineral_rents_pct": 12.1,
+        "oil_production_twh": 60.7,
+        "gas_production_twh": 159.6,
+        "oil_rents_pct": 0.25,
+        "rd_pct_gdp": 0.18,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 33.3,
+        "metal": 55.1,
+        "oil": 31.6,
+        "tech": 8.1,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.98,
+        "metal": 1.16,
+        "oil": 0.97,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 8,
+      "iso": "CHL",
+      "name": "Chile",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 329.3,
+        "manuf_usd_b": 30.9,
+        "mineral_rents_pct": 16.23,
+        "oil_production_twh": 3.2,
+        "gas_production_twh": 13.1,
+        "oil_rents_pct": 0.01,
+        "rd_pct_gdp": 0.39,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 35.0,
+        "metal": 56.8,
+        "oil": 0.0,
+        "tech": 11.0,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.99,
+        "metal": 1.18,
+        "oil": 0.65,
+        "research_speed": 0.9
+      }
+    },
+    {
+      "id": 9,
+      "iso": "VEN",
+      "name": "Venezuela",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 120.6,
+        "manuf_usd_b": null,
+        "mineral_rents_pct": null,
+        "oil_production_twh": 576.0,
+        "gas_production_twh": 317.3,
+        "oil_rents_pct": null,
+        "rd_pct_gdp": null,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 20.3,
+        "metal": 0.0,
+        "oil": 62.0,
+        "tech": 23.2,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.89,
+        "metal": 0.75,
+        "oil": 1.27,
+        "research_speed": 0.95
+      }
+    },
+    {
+      "id": 10,
+      "iso": "GBR",
+      "name": "Reino Unido",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 3695.5,
+        "manuf_usd_b": 294.7,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 353.5,
+        "gas_production_twh": 307.2,
+        "oil_rents_pct": 0.42,
+        "rd_pct_gdp": 2.68,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 70.4,
+        "metal": 32.5,
+        "oil": 55.4,
+        "tech": 42.6,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.24,
+        "metal": 0.99,
+        "oil": 1.2,
+        "research_speed": 1.04
+      }
+    },
+    {
+      "id": 11,
+      "iso": "FRA",
+      "name": "França",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 3160.4,
+        "manuf_usd_b": 302.3,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 10.5,
+        "gas_production_twh": 0.2,
+        "oil_rents_pct": 0.01,
+        "rd_pct_gdp": 2.18,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 68.1,
+        "metal": 32.7,
+        "oil": 8.9,
+        "tech": 35.7,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.23,
+        "metal": 1.0,
+        "oil": 0.74,
+        "research_speed": 1.01
+      }
+    },
+    {
+      "id": 12,
+      "iso": "DEU",
+      "name": "Alemanha",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 4685.6,
+        "manuf_usd_b": 843.7,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 29.6,
+        "gas_production_twh": 36.6,
+        "oil_rents_pct": 0.01,
+        "rd_pct_gdp": 3.15,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 73.9,
+        "metal": 40.8,
+        "oil": 22.1,
+        "tech": 49.2,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.27,
+        "metal": 1.06,
+        "oil": 0.87,
+        "research_speed": 1.07
+      }
+    },
+    {
+      "id": 13,
+      "iso": "ITA",
+      "name": "Itália",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 2383.4,
+        "manuf_usd_b": 359.5,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 51.8,
+        "gas_production_twh": 28.0,
+        "oil_rents_pct": 0.08,
+        "rd_pct_gdp": 1.38,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 64.0,
+        "metal": 34.0,
+        "oil": 29.5,
+        "tech": 24.7,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.2,
+        "metal": 1.0,
+        "oil": 0.94,
+        "research_speed": 0.96
+      }
+    },
+    {
+      "id": 14,
+      "iso": "ESP",
+      "name": "Espanha",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 1725.7,
+        "manuf_usd_b": 187.1,
+        "mineral_rents_pct": 0.1,
+        "oil_production_twh": 1.7,
+        "gas_production_twh": 0.6,
+        "oil_rents_pct": 0.0,
+        "rd_pct_gdp": 1.49,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 59.3,
+        "metal": 47.8,
+        "oil": 0.0,
+        "tech": 26.3,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.17,
+        "metal": 1.11,
+        "oil": 0.65,
+        "research_speed": 0.97
+      }
+    },
+    {
+      "id": 15,
+      "iso": "POL",
+      "name": "Polônia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 917.8,
+        "manuf_usd_b": 147.5,
+        "mineral_rents_pct": 0.48,
+        "oil_production_twh": 12.6,
+        "gas_production_twh": 35.8,
+        "oil_rents_pct": 0.04,
+        "rd_pct_gdp": 1.56,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 50.0,
+        "metal": 52.4,
+        "oil": 11.1,
+        "tech": 27.1,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.1,
+        "metal": 1.14,
+        "oil": 0.76,
+        "research_speed": 0.97
+      }
+    },
+    {
+      "id": 16,
+      "iso": "UKR",
+      "name": "Ucrânia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 190.8,
+        "manuf_usd_b": 16.1,
+        "mineral_rents_pct": 5.32,
+        "oil_production_twh": 28.3,
+        "gas_production_twh": 181.0,
+        "oil_rents_pct": 0.28,
+        "rd_pct_gdp": 0.37,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 27.1,
+        "metal": 40.4,
+        "oil": 21.5,
+        "tech": 10.7,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.94,
+        "metal": 1.05,
+        "oil": 0.86,
+        "research_speed": 0.9
+      }
+    },
+    {
+      "id": 17,
+      "iso": "SWE",
+      "name": "Suécia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 604.8,
+        "manuf_usd_b": 79.0,
+        "mineral_rents_pct": 1.0,
+        "oil_production_twh": 0.0,
+        "gas_production_twh": 0.0,
+        "oil_rents_pct": 0.03,
+        "rd_pct_gdp": 3.6,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 43.9,
+        "metal": 49.6,
+        "oil": 6.2,
+        "tech": 55.4,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.06,
+        "metal": 1.12,
+        "oil": 0.71,
+        "research_speed": 1.1
+      }
+    },
+    {
+      "id": 18,
+      "iso": "NOR",
+      "name": "Noruega",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 500.9,
+        "manuf_usd_b": 28.9,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 998.8,
+        "gas_production_twh": 1132.0,
+        "oil_rents_pct": 6.06,
+        "rd_pct_gdp": 1.85,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 41.2,
+        "metal": 14.0,
+        "oil": 69.4,
+        "tech": 31.2,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.04,
+        "metal": 0.85,
+        "oil": 1.34,
+        "research_speed": 0.99
+      }
+    },
+    {
+      "id": 19,
+      "iso": "FIN",
+      "name": "Finlândia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 298.7,
+        "manuf_usd_b": 42.5,
+        "mineral_rents_pct": 0.11,
+        "oil_production_twh": 0.0,
+        "gas_production_twh": 0.0,
+        "oil_rents_pct": 0.05,
+        "rd_pct_gdp": 3.09,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 33.6,
+        "metal": 25.0,
+        "oil": 3.9,
+        "tech": 48.4,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 0.99,
+        "metal": 0.94,
+        "oil": 0.69,
+        "research_speed": 1.07
+      }
+    },
+    {
+      "id": 20,
+      "iso": "TUR",
+      "name": "Turquia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 1359.1,
+        "manuf_usd_b": 228.9,
+        "mineral_rents_pct": 0.63,
+        "oil_production_twh": 31.8,
+        "gas_production_twh": 3.9,
+        "oil_rents_pct": 0.14,
+        "rd_pct_gdp": 1.42,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 55.8,
+        "metal": 60.4,
+        "oil": 23.0,
+        "tech": 25.3,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.14,
+        "metal": 1.2,
+        "oil": 0.88,
+        "research_speed": 0.96
+      }
+    },
+    {
+      "id": 21,
+      "iso": "RUS",
+      "name": "Rússia",
+      "provinces": 85,
+      "raw": {
+        "gdp_usd_b": 2186.5,
+        "manuf_usd_b": 290.0,
+        "mineral_rents_pct": 2.05,
+        "oil_production_twh": 6121.8,
+        "gas_production_twh": 6298.6,
+        "oil_rents_pct": 9.67,
+        "rd_pct_gdp": 0.94,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 62.7,
+        "metal": 73.4,
+        "oil": 94.0,
+        "tech": 18.6,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.19,
+        "metal": 1.3,
+        "oil": 1.59,
+        "research_speed": 0.93
+      }
+    },
+    {
+      "id": 22,
+      "iso": "CHN",
+      "name": "China",
+      "provinces": 32,
+      "raw": {
+        "gdp_usd_b": 18729.7,
+        "manuf_usd_b": 4652.7,
+        "mineral_rents_pct": 0.51,
+        "oil_production_twh": 2475.9,
+        "gas_production_twh": 2483.9,
+        "oil_rents_pct": 0.31,
+        "rd_pct_gdp": 2.58,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 94.1,
+        "metal": 99.4,
+        "oil": 81.8,
+        "tech": 41.3,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.41,
+        "metal": 1.5,
+        "oil": 1.47,
+        "research_speed": 1.04
+      }
+    },
+    {
+      "id": 23,
+      "iso": "IND",
+      "name": "Índia",
+      "provinces": 36,
+      "raw": {
+        "gdp_usd_b": 3760.8,
+        "manuf_usd_b": 494.1,
+        "mineral_rents_pct": 1.32,
+        "oil_production_twh": 382.5,
+        "gas_production_twh": 323.5,
+        "oil_rents_pct": 0.33,
+        "rd_pct_gdp": 0.65,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 70.6,
+        "metal": 78.3,
+        "oil": 56.4,
+        "tech": 14.5,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.24,
+        "metal": 1.34,
+        "oil": 1.21,
+        "research_speed": 0.92
+      }
+    },
+    {
+      "id": 24,
+      "iso": "JPN",
+      "name": "Japão",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 4190.0,
+        "manuf_usd_b": 788.5,
+        "mineral_rents_pct": 0.01,
+        "oil_production_twh": 6.2,
+        "gas_production_twh": 33.8,
+        "oil_rents_pct": 0.0,
+        "rd_pct_gdp": 3.44,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 72.2,
+        "metal": 47.7,
+        "oil": 2.5,
+        "tech": 53.2,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.26,
+        "metal": 1.11,
+        "oil": 0.68,
+        "research_speed": 1.09
+      }
+    },
+    {
+      "id": 25,
+      "iso": "KOR",
+      "name": "Coreia do Sul",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 1875.4,
+        "manuf_usd_b": 499.2,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 0.0,
+        "gas_production_twh": 1.8,
+        "oil_rents_pct": 0.03,
+        "rd_pct_gdp": 4.94,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 60.5,
+        "metal": 36.7,
+        "oil": 20.9,
+        "tech": 72.0,
+        "tech_tier": 3
+      },
+      "suggested_multipliers": {
+        "money": 1.17,
+        "metal": 1.03,
+        "oil": 0.86,
+        "research_speed": 1.17
+      }
+    },
+    {
+      "id": 26,
+      "iso": "AUS",
+      "name": "Austrália",
+      "provinces": 11,
+      "raw": {
+        "gdp_usd_b": 1757.0,
+        "manuf_usd_b": 94.5,
+        "mineral_rents_pct": 10.47,
+        "oil_production_twh": 173.4,
+        "gas_production_twh": 1501.4,
+        "oil_rents_pct": 0.26,
+        "rd_pct_gdp": 1.86,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 59.5,
+        "metal": 68.4,
+        "oil": 45.7,
+        "tech": 31.3,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.17,
+        "metal": 1.26,
+        "oil": 1.11,
+        "research_speed": 0.99
+      }
+    },
+    {
+      "id": 27,
+      "iso": "IDN",
+      "name": "Indonésia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 1396.3,
+        "manuf_usd_b": 265.1,
+        "mineral_rents_pct": 1.91,
+        "oil_production_twh": 348.0,
+        "gas_production_twh": 713.9,
+        "oil_rents_pct": 0.77,
+        "rd_pct_gdp": 0.28,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 56.2,
+        "metal": 69.2,
+        "oil": 55.2,
+        "tech": 9.5,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.14,
+        "metal": 1.27,
+        "oil": 1.2,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 28,
+      "iso": "THA",
+      "name": "Tailândia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 529.4,
+        "manuf_usd_b": 128.3,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 144.1,
+        "gas_production_twh": 285.4,
+        "oil_rents_pct": 0.48,
+        "rd_pct_gdp": 0.94,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 42.0,
+        "metal": 25.8,
+        "oil": 43.2,
+        "tech": 18.6,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.04,
+        "metal": 0.94,
+        "oil": 1.08,
+        "research_speed": 0.93
+      }
+    },
+    {
+      "id": 29,
+      "iso": "VNM",
+      "name": "Vietnã",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 476.3,
+        "manuf_usd_b": 115.9,
+        "mineral_rents_pct": 0.1,
+        "oil_production_twh": 98.9,
+        "gas_production_twh": 61.0,
+        "oil_rents_pct": 0.67,
+        "rd_pct_gdp": 0.41,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 40.4,
+        "metal": 35.7,
+        "oil": 38.2,
+        "tech": 11.4,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.03,
+        "metal": 1.02,
+        "oil": 1.03,
+        "research_speed": 0.9
+      }
+    },
+    {
+      "id": 30,
+      "iso": "PAK",
+      "name": "Paquistão",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 371.7,
+        "manuf_usd_b": 48.9,
+        "mineral_rents_pct": 0.07,
+        "oil_production_twh": 54.9,
+        "gas_production_twh": 260.9,
+        "oil_rents_pct": 0.38,
+        "rd_pct_gdp": 0.16,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 36.8,
+        "metal": 24.5,
+        "oil": 30.3,
+        "tech": 7.9,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.01,
+        "metal": 0.93,
+        "oil": 0.95,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 31,
+      "iso": "IRN",
+      "name": "Irã",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 475.3,
+        "manuf_usd_b": 97.9,
+        "mineral_rents_pct": 3.36,
+        "oil_production_twh": 2726.7,
+        "gas_production_twh": 2629.2,
+        "oil_rents_pct": 18.27,
+        "rd_pct_gdp": 0.73,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 40.4,
+        "metal": 57.8,
+        "oil": 83.1,
+        "tech": 15.7,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.03,
+        "metal": 1.18,
+        "oil": 1.48,
+        "research_speed": 0.92
+      }
+    },
+    {
+      "id": 32,
+      "iso": "SAU",
+      "name": "Arábia Saudita",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 1254.1,
+        "manuf_usd_b": 202.0,
+        "mineral_rents_pct": 0.16,
+        "oil_production_twh": 5933.3,
+        "gas_production_twh": 1214.8,
+        "oil_rents_pct": 23.69,
+        "rd_pct_gdp": 0.64,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 54.6,
+        "metal": 49.7,
+        "oil": 93.6,
+        "tech": 14.4,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.13,
+        "metal": 1.12,
+        "oil": 1.59,
+        "research_speed": 0.91
+      }
+    },
+    {
+      "id": 33,
+      "iso": "EGY",
+      "name": "Egito",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 389.1,
+        "manuf_usd_b": 54.1,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 362.2,
+        "gas_production_twh": 475.2,
+        "oil_rents_pct": 2.99,
+        "rd_pct_gdp": 1.02,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 37.5,
+        "metal": 19.0,
+        "oil": 55.7,
+        "tech": 19.7,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.01,
+        "metal": 0.89,
+        "oil": 1.21,
+        "research_speed": 0.94
+      }
+    },
+    {
+      "id": 34,
+      "iso": "ZAF",
+      "name": "África do Sul",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 401.1,
+        "manuf_usd_b": 51.3,
+        "mineral_rents_pct": 3.83,
+        "oil_production_twh": 2.7,
+        "gas_production_twh": 10.5,
+        "oil_rents_pct": 0.4,
+        "rd_pct_gdp": 0.61,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 37.9,
+        "metal": 52.4,
+        "oil": 0.0,
+        "tech": 14.1,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.02,
+        "metal": 1.14,
+        "oil": 0.65,
+        "research_speed": 0.91
+      }
+    },
+    {
+      "id": 35,
+      "iso": "NGA",
+      "name": "Nigéria",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 252.3,
+        "manuf_usd_b": 21.8,
+        "mineral_rents_pct": 0.01,
+        "oil_production_twh": 917.5,
+        "gas_production_twh": 468.5,
+        "oil_rents_pct": 6.25,
+        "rd_pct_gdp": 0.28,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 31.1,
+        "metal": 11.7,
+        "oil": 68.3,
+        "tech": 9.6,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.97,
+        "metal": 0.84,
+        "oil": 1.33,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 36,
+      "iso": "KEN",
+      "name": "Quênia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 120.4,
+        "manuf_usd_b": 8.8,
+        "mineral_rents_pct": 0.01,
+        "oil_production_twh": 0.0,
+        "gas_production_twh": 0.0,
+        "oil_rents_pct": 0.0,
+        "rd_pct_gdp": 0.81,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 20.3,
+        "metal": 4.5,
+        "oil": 5.0,
+        "tech": 16.8,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.89,
+        "metal": 0.78,
+        "oil": 0.7,
+        "research_speed": 0.93
+      }
+    },
+    {
+      "id": 37,
+      "iso": "ETH",
+      "name": "Etiópia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 149.7,
+        "manuf_usd_b": 6.6,
+        "mineral_rents_pct": 0.26,
+        "oil_production_twh": 0.0,
+        "gas_production_twh": 0.0,
+        "oil_rents_pct": 0.0,
+        "rd_pct_gdp": 0.27,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 23.5,
+        "metal": 11.5,
+        "oil": 5.0,
+        "tech": 9.4,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.91,
+        "metal": 0.84,
+        "oil": 0.7,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 38,
+      "iso": "MAR",
+      "name": "Marrocos",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 160.6,
+        "manuf_usd_b": 24.5,
+        "mineral_rents_pct": 0.27,
+        "oil_production_twh": 0.1,
+        "gas_production_twh": 0.9,
+        "oil_rents_pct": 0.0,
+        "rd_pct_gdp": null,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 24.5,
+        "metal": 22.4,
+        "oil": 0.0,
+        "tech": 23.2,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.92,
+        "metal": 0.92,
+        "oil": 0.65,
+        "research_speed": 0.95
+      }
+    },
+    {
+      "id": 39,
+      "iso": "DZA",
+      "name": "Argélia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 269.3,
+        "manuf_usd_b": 25.5,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 689.3,
+        "gas_production_twh": 947.2,
+        "oil_rents_pct": 14.46,
+        "rd_pct_gdp": 0.44,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 32.1,
+        "metal": 13.0,
+        "oil": 64.4,
+        "tech": 11.8,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.97,
+        "metal": 0.85,
+        "oil": 1.29,
+        "research_speed": 0.9
+      }
+    },
+    {
+      "id": 40,
+      "iso": "COD",
+      "name": "RD Congo",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 75.7,
+        "manuf_usd_b": 6.5,
+        "mineral_rents_pct": 28.81,
+        "oil_production_twh": 12.6,
+        "gas_production_twh": 0.0,
+        "oil_rents_pct": 0.65,
+        "rd_pct_gdp": null,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 13.5,
+        "metal": 38.4,
+        "oil": 11.1,
+        "tech": 23.2,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.84,
+        "metal": 1.04,
+        "oil": 0.76,
+        "research_speed": 0.95
+      }
+    },
+    {
+      "id": 41,
+      "iso": "PHL",
+      "name": "Filipinas",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 461.7,
+        "manuf_usd_b": 72.4,
+        "mineral_rents_pct": 1.52,
+        "oil_production_twh": 12.7,
+        "gas_production_twh": 33.3,
+        "oil_rents_pct": 0.03,
+        "rd_pct_gdp": 0.28,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 40.0,
+        "metal": 49.9,
+        "oil": 11.2,
+        "tech": 9.4,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.03,
+        "metal": 1.12,
+        "oil": 0.76,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 42,
+      "iso": "MYS",
+      "name": "Malásia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 422.2,
+        "manuf_usd_b": 95.0,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 279.9,
+        "gas_production_twh": 803.7,
+        "oil_rents_pct": 1.85,
+        "rd_pct_gdp": 1.01,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 38.7,
+        "metal": 23.4,
+        "oil": 52.2,
+        "tech": 19.6,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.02,
+        "metal": 0.93,
+        "oil": 1.17,
+        "research_speed": 0.94
+      }
+    },
+    {
+      "id": 43,
+      "iso": "KAZ",
+      "name": "Cazaquistão",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 291.5,
+        "manuf_usd_b": 36.1,
+        "mineral_rents_pct": 9.1,
+        "oil_production_twh": 1018.3,
+        "gas_production_twh": 297.3,
+        "oil_rents_pct": 14.84,
+        "rd_pct_gdp": 0.16,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 33.2,
+        "metal": 53.3,
+        "oil": 69.7,
+        "tech": 7.9,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.98,
+        "metal": 1.15,
+        "oil": 1.35,
+        "research_speed": 0.89
+      }
+    },
+    {
+      "id": 44,
+      "iso": "UZB",
+      "name": "Uzbequistão",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 121.4,
+        "manuf_usd_b": 24.2,
+        "mineral_rents_pct": 8.5,
+        "oil_production_twh": 22.4,
+        "gas_production_twh": 422.1,
+        "oil_rents_pct": 0.87,
+        "rd_pct_gdp": 0.1,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 20.4,
+        "metal": 43.8,
+        "oil": 18.5,
+        "tech": 7.1,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.89,
+        "metal": 1.08,
+        "oil": 0.83,
+        "research_speed": 0.88
+      }
+    },
+    {
+      "id": 45,
+      "iso": "ROU",
+      "name": "Romênia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 382.6,
+        "manuf_usd_b": 50.5,
+        "mineral_rents_pct": 0.03,
+        "oil_production_twh": 33.3,
+        "gas_production_twh": 89.8,
+        "oil_rents_pct": 0.38,
+        "rd_pct_gdp": 0.52,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 37.2,
+        "metal": 20.3,
+        "oil": 23.7,
+        "tech": 12.8,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 1.01,
+        "metal": 0.9,
+        "oil": 0.89,
+        "research_speed": 0.91
+      }
+    },
+    {
+      "id": 46,
+      "iso": "GRC",
+      "name": "Grécia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 256.2,
+        "manuf_usd_b": 23.2,
+        "mineral_rents_pct": 0.05,
+        "oil_production_twh": 2.0,
+        "gas_production_twh": 0.1,
+        "oil_rents_pct": 0.01,
+        "rd_pct_gdp": 1.49,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 31.4,
+        "metal": 14.2,
+        "oil": 0.0,
+        "tech": 26.3,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.97,
+        "metal": 0.86,
+        "oil": 0.65,
+        "research_speed": 0.97
+      }
+    },
+    {
+      "id": 47,
+      "iso": "PRT",
+      "name": "Portugal",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 313.7,
+        "manuf_usd_b": 36.8,
+        "mineral_rents_pct": 0.15,
+        "oil_production_twh": 0.0,
+        "gas_production_twh": 0.0,
+        "oil_rents_pct": 0.05,
+        "rd_pct_gdp": 1.69,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 34.3,
+        "metal": 26.3,
+        "oil": 6.1,
+        "tech": 29.1,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.99,
+        "metal": 0.95,
+        "oil": 0.71,
+        "research_speed": 0.98
+      }
+    },
+    {
+      "id": 48,
+      "iso": "NLD",
+      "name": "Países Baixos",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 1213.9,
+        "manuf_usd_b": 122.3,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 14.8,
+        "gas_production_twh": 80.7,
+        "oil_rents_pct": 0.02,
+        "rd_pct_gdp": 2.27,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 54.1,
+        "metal": 25.5,
+        "oil": 13.1,
+        "tech": 37.0,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.13,
+        "metal": 0.94,
+        "oil": 0.78,
+        "research_speed": 1.02
+      }
+    },
+    {
+      "id": 49,
+      "iso": "BEL",
+      "name": "Bélgica",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 671.0,
+        "manuf_usd_b": 76.8,
+        "mineral_rents_pct": 0.0,
+        "oil_production_twh": 0.0,
+        "gas_production_twh": 0.0,
+        "oil_rents_pct": 0.03,
+        "rd_pct_gdp": 3.27,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 45.4,
+        "metal": 21.7,
+        "oil": 9.3,
+        "tech": 50.9,
+        "tech_tier": 2
+      },
+      "suggested_multipliers": {
+        "money": 1.07,
+        "metal": 0.91,
+        "oil": 0.74,
+        "research_speed": 1.08
+      }
+    },
+    {
+      "id": 50,
+      "iso": "NZL",
+      "name": "Nova Zelândia",
+      "provinces": 1,
+      "raw": {
+        "gdp_usd_b": 261.5,
+        "manuf_usd_b": 21.2,
+        "mineral_rents_pct": 0.1,
+        "oil_production_twh": 22.9,
+        "gas_production_twh": 53.5,
+        "oil_rents_pct": 0.1,
+        "rd_pct_gdp": 1.55,
+        "hightech_exp_pct": null
+      },
+      "scores": {
+        "money": 31.7,
+        "metal": 17.7,
+        "oil": 18.8,
+        "tech": 27.0,
+        "tech_tier": 1
+      },
+      "suggested_multipliers": {
+        "money": 0.97,
+        "metal": 0.88,
+        "oil": 0.84,
+        "research_speed": 0.97
+      }
+    }
+  ]
+}

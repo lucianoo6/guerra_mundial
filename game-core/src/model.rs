@@ -473,6 +473,30 @@ pub struct ResearchOrder {
     pub ticks_total: u32,
 }
 
+fn default_pct_100() -> u16 {
+    100
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceMultipliers {
+    #[serde(default = "default_pct_100")]
+    pub money_pct: u16,
+    #[serde(default = "default_pct_100")]
+    pub metal_pct: u16,
+    #[serde(default = "default_pct_100")]
+    pub oil_pct: u16,
+}
+
+impl Default for ResourceMultipliers {
+    fn default() -> Self {
+        Self {
+            money_pct: 100,
+            metal_pct: 100,
+            oil_pct: 100,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: PlayerId,
@@ -484,6 +508,9 @@ pub struct Player {
     pub researched_techs: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_research: Option<ResearchOrder>,
+    /// Velocidade de pesquisa da nação em percentual (100 = 1.00x; ex.: 117 = +17% mais rápido).
+    #[serde(default = "default_pct_100")]
+    pub research_speed_pct: u16,
     /// Províncias reveladas temporariamente por reconhecimento aéreo ou espionagem (tick limite).
     #[serde(default)]
     pub recon_reveals: BTreeMap<ProvinceId, u64>,
@@ -862,6 +889,7 @@ impl GameState {
                     core_provinces: BTreeSet::from([core]),
                     researched_techs: BTreeSet::new(),
                     active_research: None,
+                    research_speed_pct: 100,
                     recon_reveals: BTreeMap::new(),
                     intel_reports: Vec::new(),
                 },
@@ -910,6 +938,15 @@ pub struct ScenarioPlayer {
     /// Unidades iniciais criadas como exército na capital do jogador (E1).
     #[serde(default)]
     pub starting_units: Vec<UnitKind>,
+    /// Velocidade de pesquisa da nação em percentual (100 = 1.00x).
+    #[serde(default = "default_pct_100")]
+    pub research_speed_pct: u16,
+    /// Tecnologias iniciais já concluídas pela nação no início da campanha.
+    #[serde(default)]
+    pub starting_techs: Vec<String>,
+    /// Multiplicadores percentuais aplicados à renda das províncias iniciais do país.
+    #[serde(default)]
+    pub resource_multipliers: Option<ResourceMultipliers>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -992,6 +1029,18 @@ impl GameState {
                         return Err(format!("'{code}' inclui província que já tem dono"));
                     }
                     prov.owner = Some(sp.id);
+                    if let Some(m) = sp.resource_multipliers {
+                        let scale = |v: i64, pct: u16| -> i64 {
+                            if v <= 0 {
+                                0
+                            } else {
+                                ((v * i64::from(pct.clamp(25, 300)) + 50) / 100).max(1)
+                            }
+                        };
+                        prov.income.money = scale(prov.income.money, m.money_pct);
+                        prov.income.metal = scale(prov.income.metal, m.metal_pct);
+                        prov.income.oil = scale(prov.income.oil, m.oil_pct);
+                    }
                     Self::seed_starting_buildings(prov, &s.config);
                     if first_prov.is_none() {
                         first_prov = Some(id);
@@ -1009,6 +1058,17 @@ impl GameState {
                     prov.victory_points = key_vp;
                 }
             }
+            let researched_techs: BTreeSet<String> = sp
+                .starting_techs
+                .iter()
+                .filter(|id| s.config.tech(id).is_some())
+                .cloned()
+                .collect();
+            let research_speed_pct = if sp.research_speed_pct == 0 {
+                100
+            } else {
+                sp.research_speed_pct.clamp(50, 250)
+            };
             s.players.insert(
                 sp.id,
                 Player {
@@ -1020,8 +1080,9 @@ impl GameState {
                         oil: 100_000,
                     },
                     core_provinces: cores,
-                    researched_techs: BTreeSet::new(),
+                    researched_techs,
                     active_research: None,
+                    research_speed_pct,
                     recon_reveals: BTreeMap::new(),
                     intel_reports: Vec::new(),
                 },
@@ -1132,6 +1193,9 @@ mod tests {
                 provinces: vec!["AAA".into()],
                 capital: None,
                 starting_units: vec![],
+                research_speed_pct: 100,
+                starting_techs: vec![],
+                resource_multipliers: None,
             }],
         };
         let s = GameState::from_data(&world(), &sc).unwrap();
@@ -1180,6 +1244,9 @@ mod tests {
                 provinces: vec!["XXX".into()],
                 capital: None,
                 starting_units: vec![],
+                research_speed_pct: 100,
+                starting_techs: vec![],
+                resource_multipliers: None,
             }],
         };
         let s = GameState::from_data(&w, &sc).unwrap();
@@ -1198,8 +1265,61 @@ mod tests {
                 provinces: vec!["ZZZ".into()],
                 capital: None,
                 starting_units: vec![],
+                research_speed_pct: 100,
+                starting_techs: vec![],
+                resource_multipliers: None,
             }],
         };
         assert!(GameState::from_data(&world(), &sc).is_err());
+    }
+
+    #[test]
+    fn cenario_aplica_multiplicadores_recursos_techs_iniciais_e_velocidade_pesquisa() {
+        let sc = Scenario {
+            victory_points_target: None,
+            key_provinces: vec![],
+            players: vec![ScenarioPlayer {
+                id: 1,
+                name: "TechNation".into(),
+                provinces: vec!["AAA".into()],
+                capital: None,
+                starting_units: vec![],
+                research_speed_pct: 125,
+                starting_techs: vec!["field_logistics".into(), "inexistente".into()],
+                resource_multipliers: Some(ResourceMultipliers {
+                    money_pct: 140,
+                    metal_pct: 150,
+                    oil_pct: 200,
+                }),
+            }],
+        };
+        let mut s = GameState::from_data(&world(), &sc).unwrap();
+        // Renda base de AAA em world() é (50, 5, 2) -> (70, 8, 4)
+        assert_eq!(s.provinces[&1].income.money, 70);
+        assert_eq!(s.provinces[&1].income.metal, 8);
+        assert_eq!(s.provinces[&1].income.oil, 4);
+        assert!(s.players[&1].researched_techs.contains("field_logistics"));
+        assert!(!s.players[&1].researched_techs.contains("inexistente"));
+        assert_eq!(s.players[&1].research_speed_pct, 125);
+
+        s.players.get_mut(&1).unwrap().resources = Resources {
+            money: 5000,
+            metal: 5000,
+            oil: 5000,
+        };
+        let base_ticks = s.config.tech("mechanized_doctrine").unwrap().research_ticks;
+        crate::apply(
+            &mut s,
+            1,
+            crate::Command::StartResearch {
+                tech_id: "mechanized_doctrine".into(),
+            },
+        )
+        .unwrap();
+        let order = s.players[&1].active_research.as_ref().unwrap();
+        assert_eq!(
+            order.ticks_total,
+            ((u64::from(base_ticks) * 100 + 62) / 125) as u32
+        );
     }
 }

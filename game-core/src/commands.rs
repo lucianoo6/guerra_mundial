@@ -1301,7 +1301,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Err(CommandError::NotEnoughResources);
             }
             pl.resources.sub(&tech.cost);
-            let ticks = tech.research_ticks.max(1);
+            let speed_pct = u64::from(if pl.research_speed_pct == 0 {
+                100
+            } else {
+                pl.research_speed_pct.clamp(50, 250)
+            });
+            let ticks =
+                ((u64::from(tech.research_ticks) * 100 + speed_pct / 2) / speed_pct).max(1) as u32;
             pl.active_research = Some(ResearchOrder {
                 tech_id,
                 ticks_left: ticks,
