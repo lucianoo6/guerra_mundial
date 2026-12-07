@@ -4277,6 +4277,11 @@ mod tests {
         let mut s = GameState::demo();
         s.config.victory_control_percent = 100;
         s.config.air_mission_max_km = 900; // 1->2 (400km) e 1->3 (800km) dentro; 1->4 (1200km) fora!
+        s.config
+            .units
+            .get_mut(&UnitKind::Aircraft)
+            .unwrap()
+            .flight_range_km = 900;
         s.provinces.get_mut(&1).unwrap().buildings.insert(
             BuildingKind::Airbase,
             BuildingInstance {
@@ -5665,6 +5670,11 @@ mod tests {
         let mut s = GameState::demo();
         s.config.victory_control_percent = 100;
         s.config.air_mission_max_km = 900; // 1->2 (400km) OK, 1->4 (1200km) > combat_radius
+        s.config
+            .units
+            .get_mut(&UnitKind::Aircraft)
+            .unwrap()
+            .flight_range_km = 900;
         s.provinces.get_mut(&1).unwrap().buildings.insert(
             BuildingKind::Airbase,
             BuildingInstance {

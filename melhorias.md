@@ -298,3 +298,12 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O círculo de detecção exibido no mapa agora usa diretamente o alcance em quilômetros configurado no painel.
 - Aeronaves paradas na base não revelam inimigos nem exibem radar; a detecção aérea é ativada durante o voo.
 - Ao ocorrer um combate no meio de uma rota, o exército sobrevivente preserva o restante do trajeto e continua rumo ao destino após vencer, sem voltar para a província de origem.
+
+## 07/12/2026 — Autonomia de voo separada do alcance de ataque
+
+- O painel de tropas agora possui **Autonomia de voo (km)** exclusivamente para aeronaves, definindo até onde elas podem executar missões a partir da base.
+- **Alcance do ataque (km)** voltou a representar somente o alcance do armamento e deixou de ser usado como limite de deslocamento aéreo.
+- Unidades terrestres e navais sempre salvam autonomia de voo como `0`, evitando configurações sem efeito.
+- O campo **Visão antiga (compatibilidade)** foi removido do painel; arquivos e partidas antigas continuam aceitos internamente.
+- Aeronaves antigas que ainda não possuem autonomia configurada conservam temporariamente o comportamento anterior, sem quebrar partidas salvas.
+- O círculo de alcance de missão aérea passa a usar a autonomia de voo, enquanto o radar continua usando seu próprio alcance de detecção.

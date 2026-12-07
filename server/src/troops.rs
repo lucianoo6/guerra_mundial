@@ -168,12 +168,15 @@ impl TroopStore {
             .collect()
     }
 
-    pub fn update_stats(&self, id: &str, stats: UnitStats) -> Result<TroopManifest, String> {
+    pub fn update_stats(&self, id: &str, mut stats: UnitStats) -> Result<TroopManifest, String> {
         let mut entries = self.entries.write().map_err(|_| "registro indisponível")?;
         let troop = entries
             .iter_mut()
             .find(|troop| troop.id == id)
             .ok_or("tropa não encontrada")?;
+        if category_kind(&troop.category) != Some(UnitKind::Aircraft) {
+            stats.flight_range_km = 0;
+        }
         troop.stats = Some(stats);
         let result = troop.clone();
         let json = serde_json::to_string_pretty(&*entries).map_err(|e| e.to_string())?;

@@ -482,6 +482,9 @@ pub struct UnitStats {
     /// Alcance máximo de ataque à distância em quilômetros. Zero desativa.
     #[serde(default)]
     pub attack_range_km: u32,
+    /// Distância máxima de voo a partir da base, em quilômetros. Usado apenas por aeronaves.
+    #[serde(default)]
+    pub flight_range_km: u32,
     /// Alcance de detecção da unidade em quilômetros.
     #[serde(default)]
     pub radar_range_km: u32,
@@ -832,6 +835,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 1,
                 attack_range_km: 0,
+                flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
                 max_hp: 100,
@@ -862,6 +866,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 attack_range_km: 0,
+                flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
                 max_hp: 150,
@@ -896,6 +901,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 7,
                 attack_range_km: 0,
+                flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
                 max_hp: 200,
@@ -930,6 +936,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 attack_range_km: 250,
+                flight_range_km: 0,
                 radar_range_km: 250,
                 stealth: false,
                 max_hp: 90,
@@ -964,6 +971,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 attack_range_km: 0,
+                flight_range_km: 0,
                 radar_range_km: 224,
                 stealth: false,
                 max_hp: 110,
@@ -994,6 +1002,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 5,
                 attack_range_km: 900,
+                flight_range_km: default_air_mission_max_km(),
                 radar_range_km: 900,
                 stealth: false,
                 max_hp: 120,
@@ -1028,6 +1037,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 40,
                 attack_range_km: 450,
+                flight_range_km: 0,
                 radar_range_km: 450,
                 stealth: false,
                 max_hp: 260,

@@ -186,6 +186,21 @@ fn army_max_attack_range_km(state: &GameState, unit_ids: &[UnitId]) -> u32 {
         .unwrap_or(0)
 }
 
+fn army_max_flight_range_km(state: &GameState, unit_ids: &[UnitId]) -> u32 {
+    let configured = unit_ids
+        .iter()
+        .filter_map(|uid| state.units.get(uid))
+        .map(|unit| state.stats_for_unit(unit).flight_range_km)
+        .max()
+        .unwrap_or(0);
+    if configured > 0 {
+        configured
+    } else {
+        // Compatibilidade com tropas salvas antes de existir a autonomia de voo.
+        army_max_attack_range_km(state, unit_ids).max(state.config.air_mission_max_km)
+    }
+}
+
 fn has_visible_hostile_at(state: &GameState, player: PlayerId, target: ProvinceId) -> bool {
     let visible_in_view = state.visible_for(player).units.values().any(|unit| {
         unit.location == target && unit.hp > 0 && !state.are_allied(unit.owner, player)
@@ -750,10 +765,8 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 let dist_km = shortest_distance_km(&state.provinces, routing_from, to)
                     .ok_or(CommandError::NoPath)?;
-                let unit_range = army_max_attack_range_km(state, &state.armies[&army].units);
-                let ferry_max = unit_range
-                    .max(state.config.air_mission_max_km)
-                    .saturating_mul(2);
+                let ferry_max =
+                    army_max_flight_range_km(state, &state.armies[&army].units).saturating_mul(2);
                 if dist_km > ferry_max {
                     return Err(CommandError::OutOfRange);
                 }
@@ -1463,7 +1476,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 province_dist_km
             };
             let unit_attack_range = army_max_attack_range_km(state, &members);
-            let effective_base_km = unit_attack_range.max(state.config.air_mission_max_km);
+            let effective_base_km = army_max_flight_range_km(state, &members);
             let max_km = if mission == AirMissionKind::Ferry {
                 effective_base_km.saturating_mul(2)
             } else {
@@ -1473,7 +1486,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Err(CommandError::OutOfRange);
             }
             if mission == AirMissionKind::Strike {
-                if unit_attack_range == 0 || dist_km > unit_attack_range {
+                if unit_attack_range == 0 {
                     return Err(CommandError::OutOfRange);
                 }
                 if !has_visible_hostile_at(state, player, target) {
