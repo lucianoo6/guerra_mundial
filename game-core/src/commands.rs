@@ -530,6 +530,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     embark_canceling: false,
                     refuel_ticks_left: 0,
                     aa_cooldown: 0,
+                    ranged_cooldown_ticks: 0,
                     keep_separate: false,
                 },
             );
@@ -604,6 +605,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     embark_canceling: false,
                     refuel_ticks_left: 0,
                     aa_cooldown: 0,
+                    ranged_cooldown_ticks: 0,
                     keep_separate: true,
                 },
             );

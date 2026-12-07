@@ -255,6 +255,14 @@ pub struct IntelReport {
     pub detail: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RangedImpact {
+    pub impact_tick: u64,
+    pub attacker: PlayerId,
+    pub target_province: ProvinceId,
+    pub damage: Vec<(UnitId, i32)>,
+}
+
 /// Míssil tático convencional em voo (J8, interceptável por Antiaérea com HP próprio).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissileFlight {
@@ -430,6 +438,9 @@ pub struct Army {
     /// Cooldown restante (ticks) para disparo passivo de defesa antiaérea (AA).
     #[serde(default)]
     pub aa_cooldown: u32,
+    /// Recarga restante antes de uma nova salva de artilharia/navio.
+    #[serde(default)]
+    pub ranged_cooldown_ticks: u32,
     /// Impede que uma divisão manual seja automaticamente fundida novamente.
     #[serde(default)]
     pub keep_separate: bool,
@@ -534,6 +545,8 @@ pub struct GameState {
     pub constructions: Vec<ConstructionOrder>,
     #[serde(default)]
     pub missiles: Vec<MissileFlight>,
+    #[serde(default)]
+    pub ranged_impacts: Vec<RangedImpact>,
     pub next_unit_id: UnitId,
     #[serde(default = "default_one_u64")]
     pub next_army_id: ArmyId,
@@ -609,6 +622,7 @@ impl GameState {
                 embark_canceling: false,
                 refuel_ticks_left: 0,
                 aa_cooldown: 0,
+                ranged_cooldown_ticks: 0,
                 keep_separate: false,
             },
         );
@@ -1132,6 +1146,7 @@ impl GameState {
                             embark_canceling: false,
                             refuel_ticks_left: 0,
                             aa_cooldown: 0,
+                            ranged_cooldown_ticks: 0,
                             keep_separate: false,
                         },
                     );

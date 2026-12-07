@@ -29,7 +29,7 @@
   "antiair_intercept_chance_percent": 45,
   "travel_time_scale": 3600,
   "embark_ticks": 10800,
-  "air_refuel_ticks": 900,
+  "air_refuel_ticks": 300,
   "air_patrol_fuel_ticks": 3600,
   "aa_cooldown_ticks": 600,
   "terrains": {
