@@ -54,6 +54,18 @@ pub struct PlayerPublicInfo {
     /// Recursos são enviados apenas para o próprio jogador (nunca vaza economia inimiga).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resources: Option<Resources>,
+    /// Estoque de Gasolina/Diesel refinados em litros (apenas próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel_ground: Option<i64>,
+    /// Estoque de Querosene de Aviação (QAV) em litros (apenas próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel_aviation: Option<i64>,
+    /// Configurações de refino automático (apenas próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refining: Option<RefiningSettings>,
+    /// Capacidades e taxas efetivas de refino da nação (apenas próprio jogador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refining_caps: Option<RefiningCapabilities>,
     /// Tecnologias concluídas (enviadas apenas ao próprio jogador).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub researched_techs: Option<BTreeSet<String>>,
@@ -165,6 +177,14 @@ pub struct StateDelta {
     pub winner: Option<Option<PlayerId>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub my_resources: Option<Resources>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_fuel_ground: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_fuel_aviation: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_refining: Option<RefiningSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_refining_caps: Option<RefiningCapabilities>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub my_researched_techs: Option<BTreeSet<String>>,
     #[serde(
@@ -483,6 +503,10 @@ impl GameState {
                         id: pl.id,
                         name: pl.name.clone(),
                         resources: is_me.then_some(pl.resources),
+                        fuel_ground: is_me.then_some(pl.fuel_ground),
+                        fuel_aviation: is_me.then_some(pl.fuel_aviation),
+                        refining: is_me.then_some(pl.refining),
+                        refining_caps: is_me.then(|| self.refining_capabilities_for(pl.id)),
                         researched_techs: is_me.then(|| pl.researched_techs.clone()),
                         active_research: is_me.then(|| pl.active_research.clone()),
                         research_speed_pct: is_me.then_some(pl.research_speed_pct),
@@ -732,6 +756,18 @@ impl StateDelta {
         let prev_res = prev_me.and_then(|p| p.resources);
         let next_res = next_me.and_then(|p| p.resources);
         let my_resources = if prev_res != next_res { next_res } else { None };
+        let prev_fg = prev_me.and_then(|p| p.fuel_ground);
+        let next_fg = next_me.and_then(|p| p.fuel_ground);
+        let my_fuel_ground = if prev_fg != next_fg { next_fg } else { None };
+        let prev_fa = prev_me.and_then(|p| p.fuel_aviation);
+        let next_fa = next_me.and_then(|p| p.fuel_aviation);
+        let my_fuel_aviation = if prev_fa != next_fa { next_fa } else { None };
+        let prev_ref = prev_me.and_then(|p| p.refining);
+        let next_ref = next_me.and_then(|p| p.refining);
+        let my_refining = if prev_ref != next_ref { next_ref } else { None };
+        let prev_rc = prev_me.and_then(|p| p.refining_caps);
+        let next_rc = next_me.and_then(|p| p.refining_caps);
+        let my_refining_caps = if prev_rc != next_rc { next_rc } else { None };
 
         let prev_techs = prev_me.and_then(|p| p.researched_techs.as_ref());
         let next_techs = next_me.and_then(|p| p.researched_techs.as_ref());
@@ -817,6 +853,10 @@ impl StateDelta {
             finished: (prev.finished != next.finished).then_some(next.finished),
             winner: (prev.winner != next.winner).then_some(next.winner),
             my_resources,
+            my_fuel_ground,
+            my_fuel_aviation,
+            my_refining,
+            my_refining_caps,
             my_researched_techs,
             my_active_research,
             my_stability,
@@ -855,6 +895,18 @@ impl PlayerView {
         if let Some(pl) = self.players.get_mut(&self.viewer) {
             if let Some(res) = delta.my_resources {
                 pl.resources = Some(res);
+            }
+            if let Some(fg) = delta.my_fuel_ground {
+                pl.fuel_ground = Some(fg);
+            }
+            if let Some(fa) = delta.my_fuel_aviation {
+                pl.fuel_aviation = Some(fa);
+            }
+            if let Some(rf) = delta.my_refining {
+                pl.refining = Some(rf);
+            }
+            if let Some(rc) = delta.my_refining_caps {
+                pl.refining_caps = Some(rc);
             }
             if let Some(ref techs) = delta.my_researched_techs {
                 pl.researched_techs = Some(techs.clone());

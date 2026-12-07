@@ -79,6 +79,39 @@
       "research_ticks": 14400,
       "prerequisites": ["precision_ballistics"],
       "effects": []
+    },
+    {
+      "id": "refining_distillation",
+      "name": "Destilação Aprimorada",
+      "description": "Otimiza torres de destilação fracionada, elevando o rendimento de Gasolina/Diesel (+8%) e QAV (+3%) por barril.",
+      "cost": { "money": 700, "metal": 70, "oil": 45 },
+      "research_ticks": 3600,
+      "prerequisites": [],
+      "effects": [
+        { "type": "RefiningEfficiency", "ground_bonus_pct": 8, "aviation_bonus_pct": 3, "byproduct_bonus_pct": 0 }
+      ]
+    },
+    {
+      "id": "refining_cracking",
+      "name": "Craqueamento Catalítico",
+      "description": "Quebra hidrocarbonetos pesados em combustível útil: +10% Gasolina/Diesel, +5% QAV e +10% receita petroquímica.",
+      "cost": { "money": 1300, "metal": 140, "oil": 80 },
+      "research_ticks": 7200,
+      "prerequisites": ["refining_distillation"],
+      "effects": [
+        { "type": "RefiningEfficiency", "ground_bonus_pct": 10, "aviation_bonus_pct": 5, "byproduct_bonus_pct": 10 }
+      ]
+    },
+    {
+      "id": "refining_hydrocracking",
+      "name": "Hidrocraqueamento de Alta Pressão",
+      "description": "Máxima eficiência petroquímica moderna: +12% Gasolina/Diesel, +7% QAV e +20% retorno de derivados (GLP/asfalto).",
+      "cost": { "money": 2100, "metal": 220, "oil": 120 },
+      "research_ticks": 10800,
+      "prerequisites": ["refining_cracking"],
+      "effects": [
+        { "type": "RefiningEfficiency", "ground_bonus_pct": 12, "aviation_bonus_pct": 7, "byproduct_bonus_pct": 20 }
+      ]
     }
   ]
 }

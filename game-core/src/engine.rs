@@ -392,6 +392,12 @@ fn economy_and_supply(state: &mut GameState) {
     }
 
     let mut upkeep_shortfall: BTreeSet<PlayerId> = BTreeSet::new();
+    let player_ids: Vec<PlayerId> = state.players.keys().copied().collect();
+    let refining_caps: BTreeMap<PlayerId, RefiningCapabilities> = player_ids
+        .iter()
+        .map(|&pid| (pid, state.refining_capabilities_for(pid)))
+        .collect();
+    let refining_cfg = state.config.refining.clone();
     for (&pid, pl) in state.players.iter_mut() {
         if let Some(g) = gains.get(&pid) {
             pl.resources.add(*g);
@@ -399,6 +405,63 @@ fn economy_and_supply(state: &mut GameState) {
         if let Some(up) = upkeeps.get(&pid) {
             if !pl.resources.sub_upkeep(up) {
                 upkeep_shortfall.insert(pid);
+            }
+        }
+        // Refino automático: consome diretamente do estoque de petróleo bruto (até `barrels_per_cycle`),
+        // preservando uma reserva estratégica mínima de 10 barris para indústria/pesquisa.
+        if let Some(&caps) = refining_caps.get(&pid) {
+            let eff_g = if pl.refining.auto_ground {
+                i64::from(pl.refining.ground_rate_pct.min(100))
+            } else {
+                0
+            };
+            let eff_a = if pl.refining.auto_aviation && caps.can_aviation {
+                i64::from(pl.refining.aviation_rate_pct.min(100))
+            } else {
+                0
+            };
+            let eff_b = if pl.refining.auto_byproducts && caps.can_byproducts {
+                i64::from(pl.refining.byproducts_rate_pct.min(100))
+            } else {
+                0
+            };
+            let max_rate = eff_g.max(eff_a).max(eff_b);
+            if max_rate > 0 {
+                let lpb = i64::from(caps.liters_per_barrel);
+                let max_batch =
+                    lpb.saturating_mul(i64::from(refining_cfg.barrels_per_cycle.max(1)));
+                let desired_crude = (max_batch.saturating_mul(max_rate)) / 100;
+                let strategic_reserve = lpb.saturating_mul(10);
+                let available_stock = pl.resources.oil.saturating_sub(strategic_reserve).max(0);
+                let crude = desired_crude.min(available_stock);
+                if crude > 0 {
+                    pl.resources.oil -= crude;
+                    if eff_g > 0 {
+                        let g_liters = (crude
+                            .saturating_mul(i64::from(caps.ground_pct))
+                            .saturating_mul(eff_g))
+                            / (100 * max_rate);
+                        pl.fuel_ground = pl.fuel_ground.saturating_add(g_liters);
+                    }
+                    if eff_a > 0 {
+                        let a_liters = (crude
+                            .saturating_mul(i64::from(caps.aviation_pct))
+                            .saturating_mul(eff_a))
+                            / (100 * max_rate);
+                        pl.fuel_aviation = pl.fuel_aviation.saturating_add(a_liters);
+                    }
+                    if eff_b > 0 {
+                        let by_liters = (crude
+                            .saturating_mul(i64::from(caps.byproducts_pct))
+                            .saturating_mul(eff_b))
+                            / (100 * max_rate);
+                        let money_gain = by_liters
+                            .saturating_mul(i64::from(refining_cfg.byproduct_money_per_liter_milli))
+                            .saturating_mul(100 + i64::from(caps.byproduct_bonus_pct))
+                            / 100_000;
+                        pl.resources.money = pl.resources.money.saturating_add(money_gain);
+                    }
+                }
             }
         }
     }
@@ -872,13 +935,19 @@ fn movement(state: &mut GameState) {
                 .unwrap_or(0)
                 .min(i64::MAX as u64) as i64;
             if liters_this_tick > 0 {
+                let is_air_army = kinds.iter().all(|&k| k == UnitKind::Aircraft);
                 let Some(player) = state.players.get_mut(&owner) else {
                     continue;
                 };
-                if player.resources.oil < liters_this_tick {
+                let tank = if is_air_army {
+                    &mut player.fuel_aviation
+                } else {
+                    &mut player.fuel_ground
+                };
+                if *tank < liters_this_tick {
                     continue;
                 }
-                player.resources.oil -= liters_this_tick;
+                *tank -= liters_this_tick;
             }
         }
         let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
@@ -1235,13 +1304,22 @@ fn movement(state: &mut GameState) {
             .unwrap_or(0)
             .min(i64::MAX as u64) as i64;
         if liters_this_tick > 0 {
+            let is_air_unit = state
+                .units
+                .get(&unit_id)
+                .is_some_and(|u| u.kind == UnitKind::Aircraft);
             let Some(player) = state.players.get_mut(&owner) else {
                 continue;
             };
-            if player.resources.oil < liters_this_tick {
+            let tank = if is_air_unit {
+                &mut player.fuel_aviation
+            } else {
+                &mut player.fuel_ground
+            };
+            if *tank < liters_this_tick {
                 continue;
             }
-            player.resources.oil -= liters_this_tick;
+            *tank -= liters_this_tick;
         }
         let Some(unit) = state.units.get_mut(&unit_id) else {
             continue;
@@ -2910,7 +2988,7 @@ mod tests {
         for province in s.provinces.values_mut() {
             province.income.oil = 0;
         }
-        s.players.get_mut(&1).unwrap().resources.oil = 0;
+        s.players.get_mut(&1).unwrap().fuel_ground = 0;
         let army = s.spawn_army_for_unit(Unit {
             id: 701,
             owner: 1,
@@ -2929,18 +3007,19 @@ mod tests {
             before
         );
 
-        s.players.get_mut(&1).unwrap().resources.oil = 1_000;
+        s.players.get_mut(&1).unwrap().fuel_ground = 1_000;
         tick(&mut s);
         assert!(s.armies[&army].movement.as_ref().unwrap().ticks_left < before);
-        assert!(s.players[&1].resources.oil < 1_000);
+        assert!(s.players[&1].fuel_ground < 1_000);
 
         if let Some(a) = s.armies.get_mut(&army) {
             a.movement = None;
         }
         s.units.get_mut(&701).unwrap().movement = None;
-        let stopped_oil = s.players[&1].resources.oil;
+        let stopped_fuel = s.players[&1].fuel_ground;
+        s.players.get_mut(&1).unwrap().resources.oil = 0;
         run(&mut s, INCOME_INTERVAL as u32);
-        assert_eq!(s.players[&1].resources.oil, stopped_oil);
+        assert_eq!(s.players[&1].fuel_ground, stopped_fuel);
         assert_eq!(s.units[&701].hp, 100);
         assert!(s.units[&701].supplied);
     }
@@ -2966,7 +3045,7 @@ mod tests {
             movement: None,
             supplied: true,
         });
-        s.players.get_mut(&1).unwrap().resources.oil = 0;
+        s.players.get_mut(&1).unwrap().fuel_aviation = 0;
         assert_eq!(
             apply(
                 &mut s,
@@ -2980,8 +3059,8 @@ mod tests {
             Err(CommandError::NotEnoughResources)
         );
 
-        s.players.get_mut(&1).unwrap().resources.oil = 100_000;
-        let before = s.players[&1].resources.oil;
+        s.players.get_mut(&1).unwrap().fuel_aviation = 100_000;
+        let before = s.players[&1].fuel_aviation;
         apply(
             &mut s,
             1,
@@ -2992,10 +3071,10 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(before - s.players[&1].resources.oil, 4_000);
+        assert_eq!(before - s.players[&1].fuel_aviation, 4_000);
 
         // Mesmo zerando o estoque depois da decolagem, a reserva já paga garante o retorno.
-        s.players.get_mut(&1).unwrap().resources.oil = 0;
+        s.players.get_mut(&1).unwrap().fuel_aviation = 0;
         for _ in 0..2_000 {
             tick(&mut s);
             if s.armies[&army].air_mission.is_none() {
@@ -3013,7 +3092,7 @@ mod tests {
         for province in s.provinces.values_mut() {
             province.income.oil = 0;
         }
-        s.players.get_mut(&1).unwrap().resources.oil = 10_000;
+        s.players.get_mut(&1).unwrap().fuel_ground = 10_000;
         let army = s.spawn_army_for_unit(Unit {
             id: 703,
             owner: 1,
@@ -3033,7 +3112,7 @@ mod tests {
         }
 
         assert_eq!(s.armies[&army].location, 2);
-        assert_eq!(s.players[&1].resources.oil, 10_000 - (400 * 7));
+        assert_eq!(s.players[&1].fuel_ground, 10_000 - (400 * 7));
     }
 
     #[test]
@@ -3983,6 +4062,9 @@ mod tests {
                         metal: 500,
                         oil: 500_000,
                     },
+                    fuel_ground: 360_000,
+                    fuel_aviation: 50_000,
+                    refining: RefiningSettings::default(),
                     core_provinces: BTreeSet::from([core]),
                     researched_techs: BTreeSet::new(),
                     active_research: None,
@@ -5340,6 +5422,9 @@ mod tests {
                     metal: 200,
                     oil: 200_000,
                 },
+                fuel_ground: 144_000,
+                fuel_aviation: 20_000,
+                refining: RefiningSettings::default(),
                 core_provinces: BTreeSet::from([1]),
                 researched_techs: BTreeSet::new(),
                 active_research: None,
@@ -5618,5 +5703,119 @@ mod tests {
             "unidade estacionada em base aliada suprida deve recuperar HP (hp={})",
             s.units[&1].hp
         );
+    }
+
+    #[test]
+    fn refino_proporcao_real_bloqueio_qav_sem_aviacao_e_otimizacao_pesquisa() {
+        let mut s = GameState::demo();
+        s.config.income_interval = 10;
+        // Sem extração nas províncias: todo o refino vem exclusivamente do estoque de petróleo bruto.
+        for p in s.provinces.values_mut() {
+            p.income = Resources::default();
+        }
+        let lpb = i64::from(s.config.refining.liters_per_barrel);
+        let batch_liters = lpb * i64::from(s.config.refining.barrels_per_cycle); // 50 bbl = 7_950 L
+        {
+            let pl = s.players.get_mut(&1).unwrap();
+            pl.resources = Resources {
+                money: 0,
+                metal: 0,
+                oil: lpb * 10 + batch_liters * 2, // 10 bbl reserva + 100 bbl no estoque
+            };
+            pl.fuel_ground = 0;
+            pl.fuel_aviation = 0;
+        }
+
+        // 1) Sem aviação/Base Aérea, tentar habilitar QAV é ignorado (fica desabilitado).
+        apply(
+            &mut s,
+            1,
+            Command::SetRefining {
+                auto_ground: true,
+                auto_aviation: true,
+                auto_byproducts: false,
+                ground_rate_pct: Some(100),
+                aviation_rate_pct: Some(100),
+                byproducts_rate_pct: Some(0),
+            },
+        )
+        .unwrap();
+        assert!(!s.players[&1].refining.auto_aviation);
+
+        // Roda 1 ciclo: consome 50 bbl (7_950 L) do estoque -> 72% Gasolina/Diesel, 0 QAV.
+        let oil_before = s.players[&1].resources.oil;
+        run(&mut s, 10);
+        assert_eq!(oil_before - s.players[&1].resources.oil, batch_liters);
+        assert_eq!(s.players[&1].fuel_ground, (batch_liters * 72) / 100);
+        assert_eq!(s.players[&1].fuel_aviation, 0);
+
+        // 2) Com Base Aérea + Factory + pesquisa de Destilação Aprimorada (+8% ground, +3% QAV),
+        // o jogador habilita QAV e Outros derivados.
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Airbase,
+            BuildingInstance {
+                kind: BuildingKind::Airbase,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Factory,
+            BuildingInstance {
+                kind: BuildingKind::Factory,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+        s.config.techs.insert(
+            "refining_distillation".into(),
+            crate::config::TechDef {
+                id: "refining_distillation".into(),
+                name: "Destilação Aprimorada".into(),
+                description: String::new(),
+                cost: Resources::default(),
+                research_ticks: 1,
+                prerequisites: vec![],
+                effects: vec![crate::config::TechEffect::RefiningEfficiency {
+                    ground_bonus_pct: 8,
+                    aviation_bonus_pct: 3,
+                    byproduct_bonus_pct: 0,
+                }],
+            },
+        );
+        s.players
+            .get_mut(&1)
+            .unwrap()
+            .researched_techs
+            .insert("refining_distillation".into());
+
+        apply(
+            &mut s,
+            1,
+            Command::SetRefining {
+                auto_ground: true,
+                auto_aviation: true,
+                auto_byproducts: true,
+                ground_rate_pct: Some(100),
+                aviation_rate_pct: Some(100),
+                byproducts_rate_pct: Some(100),
+            },
+        )
+        .unwrap();
+        assert!(s.players[&1].refining.auto_aviation);
+        assert!(s.players[&1].refining.auto_byproducts);
+
+        let fg_before = s.players[&1].fuel_ground;
+        let money_before = s.players[&1].resources.money;
+        let oil_mid = s.players[&1].resources.oil;
+        run(&mut s, 10);
+        // 50 bbl (7_950 L) do estoque -> 80% Gasolina/Diesel, 13% QAV, 18% Outros -> +$
+        assert_eq!(oil_mid - s.players[&1].resources.oil, batch_liters);
+        assert_eq!(
+            s.players[&1].fuel_ground - fg_before,
+            (batch_liters * 80) / 100
+        );
+        assert_eq!(s.players[&1].fuel_aviation, (batch_liters * 13) / 100);
+        assert!(s.players[&1].resources.money > money_before);
     }
 }

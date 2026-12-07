@@ -1588,6 +1588,88 @@
 
   /* ---- Topbar no padrão Global Strategy HUD: facção | recursos | pesquisa ativa | tick ---- */
   #topResourceBar { padding: 0 0 0 0; gap: 0; min-height: 44px; align-items: stretch; }
+  .top-res-pill { cursor: default; }
+  .top-res-pill.clickable { cursor: pointer; transition: background .15s, border-color .15s; }
+  .top-res-pill.clickable:hover { background: rgba(56,189,248,.09); border-color: rgba(56,189,248,.45); }
+  .top-res-pill.dimmed { opacity: .55; }
+  #refiningPopover {
+    position: fixed;
+    top: 84px;
+    left: 220px;
+    width: 340px;
+    max-width: calc(100vw - 24px);
+    background: rgba(11,16,23,.97);
+    border: 1px solid rgba(56,189,248,.35);
+    box-shadow: 0 14px 36px rgba(0,0,0,.65);
+    z-index: 60;
+    display: none;
+    color: var(--text);
+    backdrop-filter: blur(8px);
+  }
+  #refiningPopover.open { display: block; }
+  .ref-hdr { display: flex; align-items: center; justify-content: space-between; padding: 8px 11px; border-bottom: 1px solid var(--border); background: rgba(56,189,248,.06); }
+  .ref-hdr b { font: 700 11px var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: #e2edf5; }
+  .ref-hdr small { font: 600 10px var(--font-mono); color: var(--accent); margin-left: 6px; }
+  .ref-hdr button { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 4px; }
+  .ref-body { padding: 10px 11px; display: grid; gap: 8px; }
+  .ref-ratio { font: 10.5px/1.4 var(--font-mono); color: #9fb0bf; background: rgba(15,23,34,.8); border: 1px solid var(--border); padding: 6px 8px; }
+  .ref-row { display: grid; gap: 7px; padding: 8px 10px; border: 1px solid var(--border); background: rgba(15,23,34,.55); transition: border-color .15s; }
+  .ref-row:not(.disabled):hover { border-color: rgba(56,189,248,.32); }
+  .ref-row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .ref-slider-wrap { display: flex; align-items: center; gap: 10px; }
+  .ref-slider-wrap input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--ref-accent, #38bdf8) 0%, var(--ref-accent, #38bdf8) var(--val, 0%), #182330 var(--val, 0%), #182330 100%);
+    border: 1px solid rgba(148,163,184,.18);
+    outline: none;
+    cursor: pointer;
+  }
+  .ref-slider-wrap input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px;
+    height: 15px;
+    border-radius: 2px;
+    background: #e2edf5;
+    border: 1.5px solid var(--ref-accent, #38bdf8);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--ref-accent, #38bdf8) 55%, transparent);
+    cursor: pointer;
+    transition: transform .12s, background .12s;
+  }
+  .ref-slider-wrap input[type="range"]:not(:disabled)::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+    background: #ffffff;
+  }
+  .ref-slider-wrap input[type="range"]::-moz-range-thumb {
+    width: 13px;
+    height: 15px;
+    border-radius: 2px;
+    background: #e2edf5;
+    border: 1.5px solid var(--ref-accent, #38bdf8);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--ref-accent, #38bdf8) 55%, transparent);
+    cursor: pointer;
+  }
+  .ref-slider-wrap output { min-width: 36px; text-align: right; font: 700 11px var(--font-mono); color: var(--ref-accent, #38bdf8); font-variant-numeric: tabular-nums; }
+  #refRowGround { --ref-accent: #f59e0b; }
+  #refRowAviation { --ref-accent: #38bdf8; }
+  #refRowByproducts { --ref-accent: #34d399; }
+  .ref-row.disabled { --ref-accent: #475569; opacity: .52; }
+  .ref-row.disabled .ref-slider-wrap input[type="range"] { cursor: not-allowed; }
+  .ref-row.disabled .ref-slider-wrap input[type="range"]::-webkit-slider-thumb { background: #64748b; box-shadow: none; cursor: not-allowed; }
+  .ref-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--ref-accent, #38bdf8); margin-top: 2px; cursor: pointer; flex-shrink: 0; }
+  .ref-row-info { min-width: 0; }
+  .ref-row-info strong { display: block; font: 700 11px var(--font-display); letter-spacing: .04em; color: #e2edf5; }
+  .ref-row-info span { display: block; margin-top: 2px; font: 10px/1.35 var(--font-mono); color: #8c9dad; }
+  .ref-row-info em { display: block; margin-top: 2px; font: normal 9.5px/1.3 var(--font-mono); color: #f59e0b; }
+  .ref-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); margin-top: 2px; cursor: pointer; flex-shrink: 0; }
+  .ref-row.disabled input[type="checkbox"] { cursor: not-allowed; }
+  .ref-ftr { display: flex; justify-content: flex-end; padding: 7px 11px; border-top: 1px solid var(--border); }
+  .ref-ftr button { font: 700 10px var(--font-display); letter-spacing: .08em; text-transform: uppercase; padding: 5px 10px; background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.4); color: #bae6fd; cursor: pointer; }
+  .ref-ftr button:hover { background: rgba(56,189,248,.22); }
   #topResourceBar > .top-res-pill, #topResourceBar > .pill { align-self: center; margin-left: 8px; }
   .top-faction { min-width: 230px; padding: 0 12px; display: flex; flex-direction: column; justify-content: center; border-right: 1px solid var(--border); background: linear-gradient(105deg, rgba(56,189,248,.07), transparent); }
   .top-faction small { order: -1; color: var(--muted); font: 600 9px var(--font-display); letter-spacing: .14em; text-transform: uppercase; }
@@ -2408,10 +2490,73 @@
     <span id="rMetal">-</span>
     <span id="rMetalRate" class="res-rate zero">0/h</span>
   </div>
-  <div class="top-res-pill" id="resOilPill" title="Petróleo">
+  <div class="top-res-pill clickable" id="resOilPill" title="Petróleo Bruto (clique para configurar refino)">
     <span id="icoOil" class="res-ico"></span>
     <span id="rOil">-</span>
     <span id="rOilRate" class="res-rate zero">0/h</span>
+  </div>
+  <div class="top-res-pill clickable" id="resFuelGroundPill" title="Gasolina / Diesel (clique para configurar refino)">
+    <span class="res-ico" style="color:#f59e0b"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>
+    <span id="rFuelGround">-</span>
+    <span id="rFuelGroundRate" class="res-rate zero">0/h</span>
+  </div>
+  <div class="top-res-pill clickable dimmed" id="resFuelAirPill" title="Querosene de Aviação — QAV (clique para configurar refino)">
+    <span class="res-ico" style="color:#38bdf8"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
+    <span id="rFuelAir">-</span>
+    <span id="rFuelAirRate" class="res-rate zero">0/h</span>
+  </div>
+  <div id="refiningPopover" role="dialog" aria-label="Refino de Petróleo">
+    <div class="ref-hdr">
+      <div><b>Refino de Petróleo</b><small id="refBarrelInfo">1 bbl = 159 L</small></div>
+      <button type="button" id="btnCloseRefining" aria-label="Fechar">✕</button>
+    </div>
+    <div class="ref-body">
+      <div class="ref-ratio" id="refRatioSummary">---</div>
+      <div class="ref-row" id="refRowGround">
+        <div class="ref-row-top">
+          <div class="ref-row-info">
+            <strong>Gasolina / Diesel</strong>
+            <span id="refDescGround">Terra e Mar</span>
+          </div>
+          <input type="checkbox" id="chkRefGround" checked>
+        </div>
+        <div class="ref-slider-wrap">
+          <input type="range" id="rngRefGround" min="0" max="100" step="10" value="100">
+          <output id="outRefGround">100%</output>
+        </div>
+      </div>
+      <div class="ref-row" id="refRowAviation">
+        <div class="ref-row-top">
+          <div class="ref-row-info">
+            <strong>Querosene de Aviação (QAV)</strong>
+            <span id="refDescAviation">Aeronaves</span>
+            <em id="refHintAviation" style="display:none">Construa Base Aérea ou aeronave para habilitar</em>
+          </div>
+          <input type="checkbox" id="chkRefAviation">
+        </div>
+        <div class="ref-slider-wrap">
+          <input type="range" id="rngRefAviation" min="0" max="100" step="10" value="0">
+          <output id="outRefAviation">0%</output>
+        </div>
+      </div>
+      <div class="ref-row" id="refRowByproducts">
+        <div class="ref-row-top">
+          <div class="ref-row-info">
+            <strong>Outros (GLP, asfalto, petroquímicos)</strong>
+            <span id="refDescByproducts">Converte derivados excedentes em receita ($)</span>
+            <em id="refHintByproducts" style="display:none">Requer Fábrica, Depósito ou obra ativa</em>
+          </div>
+          <input type="checkbox" id="chkRefByproducts">
+        </div>
+        <div class="ref-slider-wrap">
+          <input type="range" id="rngRefByproducts" min="0" max="100" step="10" value="0">
+          <output id="outRefByproducts">0%</output>
+        </div>
+      </div>
+    </div>
+    <div class="ref-ftr">
+      <button type="button" id="btnOpenRefiningTech">Pesquisar Otimização de Refino</button>
+    </div>
   </div>
   <span id="myVpBadge" class="pill speed" title="Pontos de Vitória / Meta">VP 0/0</span>
   <span id="myStability" class="pill ally" title="Estabilidade interna">Estab 100%</span>
@@ -4389,9 +4534,22 @@ function renderTopResourceBar() {
     facEl.textContent = '---';
   }
   if (myPlayer && myPlayer.resources) {
+    const caps = myPlayer.refining_caps || {
+      can_aviation: false,
+      can_byproducts: false,
+      liters_per_barrel: state.config?.refining?.liters_per_barrel || 159,
+      ground_pct: state.config?.refining?.ground_fuel_pct || 72,
+      aviation_pct: state.config?.refining?.aviation_fuel_pct || 10,
+      byproducts_pct: state.config?.refining?.byproducts_pct || 18,
+      byproduct_bonus_pct: 0,
+    };
+    const lpb = Math.max(1, caps.liters_per_barrel || 159);
     $('rMoney').textContent = fmtNum(myPlayer.resources.money);
     $('rMetal').textContent = fmtNum(myPlayer.resources.metal);
-    $('rOil').textContent = fmtNum(myPlayer.resources.oil);
+    $('rOil').textContent = `${fmtNum(Math.floor(myPlayer.resources.oil / lpb))} bbl`;
+    if ($('rFuelGround')) $('rFuelGround').textContent = `${fmtNum(myPlayer.fuel_ground || 0)} L`;
+    if ($('rFuelAir')) $('rFuelAir').textContent = `${fmtNum(myPlayer.fuel_aviation || 0)} L`;
+    $('resFuelAirPill')?.classList.toggle('dimmed', !caps.can_aviation && !(myPlayer.fuel_aviation > 0));
   }
   const econ = computeEconomyRates();
   const pairs = [
@@ -4399,19 +4557,151 @@ function renderTopResourceBar() {
     ['Metal', 'metal', $('rMetalRate'), $('resMetalPill')],
     ['Oil', 'oil', $('rOilRate'), $('resOilPill')],
   ];
+  const myCaps = myPlayer?.refining_caps || {
+    can_aviation: false,
+    can_byproducts: false,
+    liters_per_barrel: state.config?.refining?.liters_per_barrel || 159,
+    ground_pct: state.config?.refining?.ground_fuel_pct || 72,
+    aviation_pct: state.config?.refining?.aviation_fuel_pct || 10,
+    byproducts_pct: state.config?.refining?.byproducts_pct || 18,
+    byproduct_bonus_pct: 0,
+  };
+  const myRef = myPlayer?.refining || { auto_ground: true, auto_aviation: false, auto_byproducts: false, ground_rate_pct: 100, aviation_rate_pct: 0, byproducts_rate_pct: 0 };
+  const effG = myRef.auto_ground ? Number(myRef.ground_rate_pct ?? 100) : 0;
+  const effA = (myRef.auto_aviation && myCaps.can_aviation) ? Number(myRef.aviation_rate_pct ?? 100) : 0;
+  const effB = (myRef.auto_byproducts && myCaps.can_byproducts) ? Number(myRef.byproducts_rate_pct ?? 100) : 0;
+  const maxRate = Math.max(effG, effA, effB);
+  const crudePerTick = econ.prod.oil / Math.max(1, econ.interval);
+  const lpb = Math.max(1, myCaps.liters_per_barrel || 159);
+  const barrelsPerCycle = Math.max(1, Number(state.config?.refining?.barrels_per_cycle || 50));
+  const maxBatchPerCycle = barrelsPerCycle * lpb;
+  const desiredRefinedPerCycle = maxRate > 0 ? (maxBatchPerCycle * maxRate) / 100 : 0;
+  const availOil = (myPlayer?.resources?.oil || 0) + econ.prod.oil;
+  const strategicReserve = 10 * lpb;
+  const refinableOil = Math.max(0, availOil - strategicReserve);
+  const actualRefinedPerCycle = Math.min(desiredRefinedPerCycle, refinableOil);
+  const refinedPerTick = actualRefinedPerCycle / Math.max(1, econ.interval);
   pairs.forEach(([labelKey, field, rateEl, pillEl]) => {
-    const f = formatRate(econ.netPerTick[field]);
+    const netTick = field === 'oil'
+      ? (crudePerTick - refinedPerTick) / lpb
+      : econ.netPerTick[field];
+    const f = formatRate(netTick);
     if (rateEl) { rateEl.textContent = f.text; rateEl.className = f.cls; }
     if (pillEl) {
-      pillEl.title = t('rateTip', {
-        name: t(field),
-        prod: fmtNum(econ.prod[field]),
-        upkeep: fmtNum(econ.upkeep[field]),
-        iv: formatEta(econ.interval),
-        net: f.text.replace('/h', ''),
-      });
+      if (field === 'oil') {
+        const extH = Math.round((crudePerTick / lpb) * 3600);
+        const refH = Math.round((refinedPerTick / lpb) * 3600);
+        pillEl.title = `Petróleo Bruto (clique para configurar refino)\nExtração: +${extH} bbl/h · Refinado: -${refH} bbl/h · Líquido: ${f.text}`;
+      } else {
+        pillEl.title = t('rateTip', {
+          name: t(field),
+          prod: fmtNum(econ.prod[field]),
+          upkeep: fmtNum(econ.upkeep[field]),
+          iv: formatEta(econ.interval),
+          net: f.text.replace('/h', ''),
+        });
+      }
     }
   });
+  const groundUpkeepTick = econ.upkeep.oil / Math.max(1, econ.interval);
+  const groundProdTick = maxRate > 0 && effG > 0 ? (refinedPerTick * myCaps.ground_pct * effG) / (100 * maxRate) : 0;
+  const airProdTick = maxRate > 0 && effA > 0 ? (refinedPerTick * myCaps.aviation_pct * effA) / (100 * maxRate) : 0;
+  const fgRate = formatRate(groundProdTick - groundUpkeepTick);
+  if ($('rFuelGroundRate')) { $('rFuelGroundRate').textContent = fgRate.text; $('rFuelGroundRate').className = fgRate.cls; }
+  const faRate = formatRate(airProdTick);
+  if ($('rFuelAirRate')) { $('rFuelAirRate').textContent = faRate.text; $('rFuelAirRate').className = faRate.cls; }
+  renderRefiningPopover();
+}
+
+let refiningDragging = false;
+let refiningLockUntil = 0;
+
+function syncRangeFill(el, pct) {
+  if (el) el.style.setProperty('--val', `${Math.max(0, Math.min(100, Number(pct) || 0))}%`);
+}
+
+function renderRefiningPopover() {
+  const pop = $('refiningPopover');
+  if (!pop || !pop.classList.contains('open') || !state) return;
+  const pl = state.players?.[me()];
+  if (!pl) return;
+  const caps = pl.refining_caps || {
+    can_aviation: false,
+    can_byproducts: false,
+    liters_per_barrel: state.config?.refining?.liters_per_barrel || 159,
+    ground_pct: state.config?.refining?.ground_fuel_pct || 72,
+    aviation_pct: state.config?.refining?.aviation_fuel_pct || 10,
+    byproducts_pct: state.config?.refining?.byproducts_pct || 18,
+    byproduct_bonus_pct: 0,
+  };
+  const ref = pl.refining || { auto_ground: true, auto_aviation: false, auto_byproducts: false, ground_rate_pct: 100, aviation_rate_pct: 0, byproducts_rate_pct: 0 };
+  const lpb = Math.max(1, caps.liters_per_barrel || 159);
+  const gL = Math.round((lpb * caps.ground_pct) / 100);
+  const aL = Math.round((lpb * caps.aviation_pct) / 100);
+  const bL = Math.round((lpb * caps.byproducts_pct) / 100);
+  if ($('refBarrelInfo')) $('refBarrelInfo').textContent = `1 bbl = ${lpb} L`;
+  if ($('refRatioSummary')) {
+    $('refRatioSummary').textContent = `Rendimento por barril (${lpb} L bruto): Gasolina/Diesel ${caps.ground_pct}% (${gL} L) · QAV ${caps.aviation_pct}% (${aL} L) · Outros ${caps.byproducts_pct}% (${bL} L)${caps.byproduct_bonus_pct > 0 ? ` (+${caps.byproduct_bonus_pct}%)` : ''}`;
+  }
+  if ($('refDescGround')) $('refDescGround').textContent = `Terra e Mar · ${caps.ground_pct}% (${gL} L/bbl)`;
+  if ($('refDescAviation')) $('refDescAviation').textContent = `Aeronaves · ${caps.aviation_pct}% (${aL} L/bbl)`;
+  if ($('refDescByproducts')) $('refDescByproducts').textContent = `Converte ${caps.byproducts_pct}% (${bL} L/bbl) em receita ($)`;
+
+  // Não sobrescreve os controles enquanto o jogador arrasta ou aguarda confirmação do servidor.
+  if (refiningDragging || performance.now() < refiningLockUntil) return;
+
+  const gPct = ref.auto_ground ? Number(ref.ground_rate_pct ?? 100) : 0;
+  const aPct = (ref.auto_aviation && caps.can_aviation) ? Number(ref.aviation_rate_pct ?? 100) : 0;
+  const bPct = (ref.auto_byproducts && caps.can_byproducts) ? Number(ref.byproducts_rate_pct ?? 100) : 0;
+
+  $('chkRefGround').checked = Boolean(ref.auto_ground);
+  if ($('rngRefGround')) { $('rngRefGround').value = String(gPct); syncRangeFill($('rngRefGround'), gPct); }
+  if ($('outRefGround')) $('outRefGround').textContent = `${gPct}%`;
+
+  $('chkRefAviation').checked = Boolean(ref.auto_aviation && caps.can_aviation);
+  $('chkRefAviation').disabled = !caps.can_aviation;
+  if ($('rngRefAviation')) { $('rngRefAviation').value = String(aPct); $('rngRefAviation').disabled = !caps.can_aviation; syncRangeFill($('rngRefAviation'), aPct); }
+  if ($('outRefAviation')) $('outRefAviation').textContent = `${aPct}%`;
+  $('refRowAviation')?.classList.toggle('disabled', !caps.can_aviation);
+  if ($('refHintAviation')) $('refHintAviation').style.display = caps.can_aviation ? 'none' : 'block';
+
+  $('chkRefByproducts').checked = Boolean(ref.auto_byproducts && caps.can_byproducts);
+  $('chkRefByproducts').disabled = !caps.can_byproducts;
+  if ($('rngRefByproducts')) { $('rngRefByproducts').value = String(bPct); $('rngRefByproducts').disabled = !caps.can_byproducts; syncRangeFill($('rngRefByproducts'), bPct); }
+  if ($('outRefByproducts')) $('outRefByproducts').textContent = `${bPct}%`;
+  $('refRowByproducts')?.classList.toggle('disabled', !caps.can_byproducts);
+  if ($('refHintByproducts')) $('refHintByproducts').style.display = caps.can_byproducts ? 'none' : 'block';
+}
+
+function sendRefiningSettings(fromCheckbox = false) {
+  refiningLockUntil = performance.now() + 700;
+  let gRate = Number($('rngRefGround')?.value || 0);
+  let aRate = $('rngRefAviation')?.disabled ? 0 : Number($('rngRefAviation')?.value || 0);
+  let bRate = $('rngRefByproducts')?.disabled ? 0 : Number($('rngRefByproducts')?.value || 0);
+  if (fromCheckbox) {
+    gRate = $('chkRefGround')?.checked ? (gRate || 100) : 0;
+    aRate = ($('chkRefAviation')?.checked && !$('chkRefAviation')?.disabled) ? (aRate || 100) : 0;
+    bRate = ($('chkRefByproducts')?.checked && !$('chkRefByproducts')?.disabled) ? (bRate || 100) : 0;
+  }
+  if ($('chkRefGround')) $('chkRefGround').checked = gRate > 0;
+  if ($('rngRefGround')) { $('rngRefGround').value = String(gRate); syncRangeFill($('rngRefGround'), gRate); }
+  if ($('outRefGround')) $('outRefGround').textContent = `${gRate}%`;
+  if ($('chkRefAviation') && !$('chkRefAviation').disabled) $('chkRefAviation').checked = aRate > 0;
+  if ($('rngRefAviation')) { $('rngRefAviation').value = String(aRate); syncRangeFill($('rngRefAviation'), aRate); }
+  if ($('outRefAviation')) $('outRefAviation').textContent = `${aRate}%`;
+  if ($('chkRefByproducts') && !$('chkRefByproducts').disabled) $('chkRefByproducts').checked = bRate > 0;
+  if ($('rngRefByproducts')) { $('rngRefByproducts').value = String(bRate); syncRangeFill($('rngRefByproducts'), bRate); }
+  if ($('outRefByproducts')) $('outRefByproducts').textContent = `${bRate}%`;
+  const nextRef = {
+    auto_ground: gRate > 0,
+    auto_aviation: aRate > 0,
+    auto_byproducts: bRate > 0,
+    ground_rate_pct: gRate,
+    aviation_rate_pct: aRate,
+    byproducts_rate_pct: bRate,
+  };
+  if (state?.players?.[me()]) state.players[me()].refining = nextRef;
+  send({ type: 'SetRefining', ...nextRef });
 }
 
 function updateOnboarding() {
@@ -5628,6 +5918,10 @@ function applyDelta(d) {
   const mePlayer = state.players[state.viewer];
   if (mePlayer) {
     if (d.my_resources) mePlayer.resources = d.my_resources;
+    if (d.my_fuel_ground !== undefined) mePlayer.fuel_ground = d.my_fuel_ground;
+    if (d.my_fuel_aviation !== undefined) mePlayer.fuel_aviation = d.my_fuel_aviation;
+    if (d.my_refining !== undefined) mePlayer.refining = d.my_refining;
+    if (d.my_refining_caps !== undefined) mePlayer.refining_caps = d.my_refining_caps;
     if (d.my_researched_techs !== undefined) mePlayer.researched_techs = d.my_researched_techs;
     if (d.my_active_research !== undefined) mePlayer.active_research = d.my_active_research;
     if (d.my_stability !== undefined) mePlayer.stability = d.my_stability;
@@ -10849,6 +11143,53 @@ document.querySelectorAll('#cmdTabs button').forEach(btn => {
 $('speedCtl')?.addEventListener('click', ev => {
   const b = ev.target.closest('button[data-speed]');
   if (b && !b.disabled) requestSpeed(b.dataset.speed);
+});
+['resOilPill', 'resFuelGroundPill', 'resFuelAirPill'].forEach(pid => {
+  $(pid)?.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const pop = $('refiningPopover');
+    if (!pop) return;
+    const willOpen = !pop.classList.contains('open');
+    pop.classList.toggle('open', willOpen);
+    if (willOpen) {
+      const rect = $(pid).getBoundingClientRect();
+      pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 352, rect.left))}px`;
+      renderRefiningPopover();
+    }
+  });
+});
+$('btnCloseRefining')?.addEventListener('click', () => $('refiningPopover')?.classList.remove('open'));
+$('chkRefGround')?.addEventListener('change', () => sendRefiningSettings(true));
+$('chkRefAviation')?.addEventListener('change', () => sendRefiningSettings(true));
+$('chkRefByproducts')?.addEventListener('change', () => sendRefiningSettings(true));
+['rngRefGround', 'rngRefAviation', 'rngRefByproducts'].forEach(rid => {
+  const el = $(rid);
+  if (!el) return;
+  el.addEventListener('pointerdown', () => { refiningDragging = true; });
+  el.addEventListener('input', () => {
+    refiningDragging = true;
+    const val = Number(el.value || 0);
+    const outId = rid.replace('rng', 'out');
+    const chkId = rid.replace('rng', 'chk');
+    if ($(outId)) $(outId).textContent = `${val}%`;
+    if ($(chkId) && !$(chkId).disabled) $(chkId).checked = val > 0;
+    syncRangeFill(el, val);
+  });
+  el.addEventListener('change', () => {
+    refiningDragging = false;
+    sendRefiningSettings(false);
+  });
+});
+window.addEventListener('pointerup', () => { refiningDragging = false; });
+$('btnOpenRefiningTech')?.addEventListener('click', () => {
+  $('refiningPopover')?.classList.remove('open');
+  openModal('modalResearch');
+});
+document.addEventListener('click', ev => {
+  const pop = $('refiningPopover');
+  if (pop?.classList.contains('open') && !pop.contains(ev.target)) {
+    pop.classList.remove('open');
+  }
 });
 // Clique fora do modal fecha os modais War Room
 ['modalResearch', 'modalDiplomacy', 'modalNewMatch', 'modalTurnLog', 'modalVictory', 'modalLobby', 'modalOob', 'modalQueue', 'modalComms', 'modalCommander'].forEach(mid => {

@@ -32,6 +32,15 @@
   "air_refuel_ticks": 300,
   "air_patrol_fuel_ticks": 3600,
   "aa_cooldown_ticks": 600,
+  "refining": {
+    "liters_per_barrel": 159,
+    "barrels_per_cycle": 50,
+    "ground_fuel_pct": 72,
+    "aviation_fuel_pct": 10,
+    "byproducts_pct": 18,
+    "byproduct_money_per_liter_milli": 500,
+    "max_fuel_yield_pct": 95
+  },
   "terrains": {
     "Plains": { "move_cost_percent": 100, "defense_bonus": 0 },
     "Forest": { "move_cost_percent": 125, "defense_bonus": 2 },

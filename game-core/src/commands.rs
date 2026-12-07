@@ -125,6 +125,18 @@ pub enum Command {
     BreakAlliance {
         target: PlayerId,
     },
+    /// Configura o refino automático e percentuais por derivado da nação.
+    SetRefining {
+        auto_ground: bool,
+        auto_aviation: bool,
+        auto_byproducts: bool,
+        #[serde(default)]
+        ground_rate_pct: Option<u8>,
+        #[serde(default)]
+        aviation_rate_pct: Option<u8>,
+        #[serde(default)]
+        byproducts_rate_pct: Option<u8>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -712,15 +724,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     total_km,
                     AirMissionKind::Ferry,
                 );
-                let resources = &mut state
+                let pl = state
                     .players
                     .get_mut(&player)
-                    .ok_or(CommandError::NotEnoughResources)?
-                    .resources;
-                if resources.oil < fuel_cost {
+                    .ok_or(CommandError::NotEnoughResources)?;
+                if pl.fuel_aviation < fuel_cost {
                     return Err(CommandError::NotEnoughResources);
                 }
-                resources.oil -= fuel_cost;
+                pl.fuel_aviation -= fuel_cost;
             }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
@@ -886,15 +897,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     total_km,
                     AirMissionKind::Ferry,
                 );
-                let resources = &mut state
+                let pl = state
                     .players
                     .get_mut(&player)
-                    .ok_or(CommandError::NotEnoughResources)?
-                    .resources;
-                if resources.oil < fuel_cost {
+                    .ok_or(CommandError::NotEnoughResources)?;
+                if pl.fuel_aviation < fuel_cost {
                     return Err(CommandError::NotEnoughResources);
                 }
-                resources.oil -= fuel_cost;
+                pl.fuel_aviation -= fuel_cost;
             }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
@@ -1391,15 +1401,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             let ticks = air_direct_ticks(state, player, from, target, &members)
                 .ok_or(CommandError::NoPath)?;
             let fuel_cost = air_mission_fuel_cost(state, &members, dist_km, mission);
-            let resources = &mut state
+            let pl = state
                 .players
                 .get_mut(&player)
-                .ok_or(CommandError::NotEnoughResources)?
-                .resources;
-            if resources.oil < fuel_cost {
+                .ok_or(CommandError::NotEnoughResources)?;
+            if pl.fuel_aviation < fuel_cost {
                 return Err(CommandError::NotEnoughResources);
             }
-            resources.oil -= fuel_cost;
+            pl.fuel_aviation -= fuel_cost;
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
                 a.paused = false;
@@ -1681,6 +1690,49 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !removed_ally && !removed_prop {
                 return Err(CommandError::NotAllied);
             }
+            Ok(())
+        }
+        Command::SetRefining {
+            auto_ground,
+            auto_aviation,
+            auto_byproducts,
+            ground_rate_pct,
+            aviation_rate_pct,
+            byproducts_rate_pct,
+        } => {
+            let can_aviation = state.player_has_aviation_use(player);
+            let can_byproducts = state.player_has_byproduct_use(player);
+            let pl = state
+                .players
+                .get_mut(&player)
+                .ok_or(CommandError::UnknownPlayer)?;
+            let g_rate = ground_rate_pct
+                .map(|v| v.min(100))
+                .unwrap_or(if auto_ground { 100 } else { 0 });
+            let a_rate = if can_aviation {
+                aviation_rate_pct
+                    .map(|v| v.min(100))
+                    .unwrap_or(if auto_aviation { 100 } else { 0 })
+            } else {
+                0
+            };
+            let b_rate = if can_byproducts {
+                byproducts_rate_pct
+                    .map(|v| v.min(100))
+                    .unwrap_or(if auto_byproducts { 100 } else { 0 })
+            } else {
+                0
+            };
+            pl.refining.auto_ground = auto_ground && g_rate > 0;
+            pl.refining.auto_aviation = auto_aviation && can_aviation && a_rate > 0;
+            pl.refining.auto_byproducts = auto_byproducts && can_byproducts && b_rate > 0;
+            pl.refining.ground_rate_pct = if pl.refining.auto_ground { g_rate } else { 0 };
+            pl.refining.aviation_rate_pct = if pl.refining.auto_aviation { a_rate } else { 0 };
+            pl.refining.byproducts_rate_pct = if pl.refining.auto_byproducts {
+                b_rate
+            } else {
+                0
+            };
             Ok(())
         }
     }

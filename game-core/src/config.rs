@@ -87,12 +87,98 @@ pub struct BuildingStats {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum TechEffect {
-    UnlockUnit { kind: UnitKind },
-    UnlockBuilding { kind: BuildingKind },
-    UnitAttackBonus { kind: UnitKind, percent: u32 },
-    UnitDefenseBonus { kind: UnitKind, bonus: i32 },
-    UnitSpeedBonus { kind: UnitKind, percent: u32 },
-    UnitVisionBonus { kind: UnitKind, bonus: u8 },
+    UnlockUnit {
+        kind: UnitKind,
+    },
+    UnlockBuilding {
+        kind: BuildingKind,
+    },
+    UnitAttackBonus {
+        kind: UnitKind,
+        percent: u32,
+    },
+    UnitDefenseBonus {
+        kind: UnitKind,
+        bonus: i32,
+    },
+    UnitSpeedBonus {
+        kind: UnitKind,
+        percent: u32,
+    },
+    UnitVisionBonus {
+        kind: UnitKind,
+        bonus: u8,
+    },
+    /// Otimização de refino de petróleo bruto (aumenta rendimento de Gasolina/Diesel, QAV e derivados).
+    RefiningEfficiency {
+        #[serde(default)]
+        ground_bonus_pct: u32,
+        #[serde(default)]
+        aviation_bonus_pct: u32,
+        #[serde(default)]
+        byproduct_bonus_pct: u32,
+    },
+}
+
+fn default_liters_per_barrel() -> u32 {
+    159
+}
+fn default_ground_fuel_pct() -> u32 {
+    72
+}
+fn default_aviation_fuel_pct() -> u32 {
+    10
+}
+fn default_byproducts_pct() -> u32 {
+    18
+}
+fn default_byproduct_money_per_liter_milli() -> u32 {
+    500
+}
+fn default_max_fuel_yield_pct() -> u32 {
+    95
+}
+fn default_barrels_per_cycle() -> u32 {
+    50
+}
+
+/// Parâmetros configuráveis de refino de petróleo bruto em derivados (1 barril = 159 L).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefiningConfig {
+    #[serde(default = "default_liters_per_barrel")]
+    pub liters_per_barrel: u32,
+    /// Capacidade máxima de refino direto do estoque de petróleo bruto por ciclo (em barris).
+    #[serde(default = "default_barrels_per_cycle")]
+    pub barrels_per_cycle: u32,
+    /// Fração base de Gasolina/Diesel extraída por barril (%, padrão 72 = 45% gasolina + 27% diesel).
+    #[serde(default = "default_ground_fuel_pct")]
+    pub ground_fuel_pct: u32,
+    /// Fração base de Querosene de Aviação (QAV) extraída por barril (%, padrão 10).
+    #[serde(default = "default_aviation_fuel_pct")]
+    pub aviation_fuel_pct: u32,
+    /// Fração base de Outros derivados (GLP, asfalto, petroquímicos) aproveitáveis (%, padrão 18).
+    #[serde(default = "default_byproducts_pct")]
+    pub byproducts_pct: u32,
+    /// Receita em dinheiro (milésimos de $ por litro) dos derivados petroquímicos quando habilitados.
+    #[serde(default = "default_byproduct_money_per_liter_milli")]
+    pub byproduct_money_per_liter_milli: u32,
+    /// Teto físico de rendimento combinado de combustíveis com craqueamento (%, padrão 95).
+    #[serde(default = "default_max_fuel_yield_pct")]
+    pub max_fuel_yield_pct: u32,
+}
+
+impl Default for RefiningConfig {
+    fn default() -> Self {
+        Self {
+            liters_per_barrel: default_liters_per_barrel(),
+            barrels_per_cycle: default_barrels_per_cycle(),
+            ground_fuel_pct: default_ground_fuel_pct(),
+            aviation_fuel_pct: default_aviation_fuel_pct(),
+            byproducts_pct: default_byproducts_pct(),
+            byproduct_money_per_liter_milli: default_byproduct_money_per_liter_milli(),
+            max_fuel_yield_pct: default_max_fuel_yield_pct(),
+        }
+    }
 }
 
 /// Definição de tecnologia na árvore de pesquisa (J6, orientada por dados em `data/techs.json`).
@@ -727,6 +813,9 @@ pub struct GameConfig {
     /// Fator de escala temporal de deslocamento (1 = padrão rápido; 3600 = ritmo Conflict of Nations em km/h a 1x).
     #[serde(default = "default_one_u32")]
     pub travel_time_scale: u32,
+    /// Configuração do sistema de refino de petróleo bruto em Gasolina/Diesel, QAV e derivados.
+    #[serde(default)]
+    pub refining: RefiningConfig,
     pub units: BTreeMap<UnitKind, UnitStats>,
     #[serde(default)]
     pub unit_definitions: BTreeMap<String, UnitDefinition>,
@@ -1085,6 +1174,7 @@ impl Default for GameConfig {
             base_heal_per_interval: default_base_heal_per_interval(),
             missile_hp: default_missile_hp(),
             travel_time_scale: default_one_u32(),
+            refining: RefiningConfig::default(),
             units,
             unit_definitions: BTreeMap::new(),
             terrains: default_terrains(),

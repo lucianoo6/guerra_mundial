@@ -8,11 +8,14 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 const TECH_PRIORITY: &[&str] = &[
     "field_logistics",
+    "refining_distillation",
     "composite_armor",
     "mechanized_doctrine",
+    "refining_cracking",
     "radar_network",
     "precision_ballistics",
     "air_defense_grid",
+    "refining_hydrocracking",
     "tactical_missiles",
 ];
 
@@ -27,6 +30,23 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
 
     let mut cmds = Vec::new();
     let mut res = me.resources;
+
+    // 0) Habilita automaticamente QAV e derivados quando a nação bot passa a ter uso real.
+    let want_air = state.player_has_aviation_use(player);
+    let want_by = state.player_has_byproduct_use(player);
+    if !me.refining.auto_ground
+        || me.refining.auto_aviation != want_air
+        || me.refining.auto_byproducts != want_by
+    {
+        cmds.push(Command::SetRefining {
+            auto_ground: true,
+            auto_aviation: want_air,
+            auto_byproducts: want_by,
+            ground_rate_pct: Some(100),
+            aviation_rate_pct: Some(if want_air { 100 } else { 0 }),
+            byproducts_rate_pct: Some(if want_by { 100 } else { 0 }),
+        });
+    }
 
     // 1) Coleta províncias terrestres próprias e forças por província (uma única passada).
     let mut my_provs: Vec<ProvinceId> = Vec::new();

@@ -508,11 +508,76 @@ impl Default for ResourceMultipliers {
     }
 }
 
+fn default_true_bool() -> bool {
+    true
+}
+
+fn default_pct_100_u8() -> u8 {
+    100
+}
+
+/// Preferências de refino automático de petróleo bruto de uma nação.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefiningSettings {
+    /// Refino automático de Gasolina/Diesel (unidades terrestres e navais).
+    #[serde(default = "default_true_bool")]
+    pub auto_ground: bool,
+    /// Refino automático de Querosene de Aviação — QAV (habilitável quando houver aviação/Base Aérea).
+    #[serde(default)]
+    pub auto_aviation: bool,
+    /// Aproveitamento automático de Outros derivados — GLP, asfalto e petroquímicos em receita ($).
+    #[serde(default)]
+    pub auto_byproducts: bool,
+    /// Percentual de intensidade de refino para Gasolina/Diesel (0..=100).
+    #[serde(default = "default_pct_100_u8")]
+    pub ground_rate_pct: u8,
+    /// Percentual de intensidade de refino para Querosene de Aviação (0..=100).
+    #[serde(default)]
+    pub aviation_rate_pct: u8,
+    /// Percentual de intensidade de aproveitamento de Outros derivados (0..=100).
+    #[serde(default)]
+    pub byproducts_rate_pct: u8,
+}
+
+impl Default for RefiningSettings {
+    fn default() -> Self {
+        Self {
+            auto_ground: true,
+            auto_aviation: false,
+            auto_byproducts: false,
+            ground_rate_pct: 100,
+            aviation_rate_pct: 0,
+            byproducts_rate_pct: 0,
+        }
+    }
+}
+
+/// Resumo das capacidades e taxas efetivas de refino de uma nação (enviado ao cliente).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefiningCapabilities {
+    pub can_aviation: bool,
+    pub can_byproducts: bool,
+    pub liters_per_barrel: u32,
+    pub ground_pct: u32,
+    pub aviation_pct: u32,
+    pub byproducts_pct: u32,
+    pub byproduct_bonus_pct: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: PlayerId,
     pub name: String,
     pub resources: Resources,
+    /// Estoque de Gasolina/Diesel refinados (em litros, consumido por terra e mar).
+    #[serde(default)]
+    pub fuel_ground: i64,
+    /// Estoque de Querosene de Aviação (QAV, em litros, consumido por aeronaves).
+    #[serde(default)]
+    pub fuel_aviation: i64,
+    /// Preferências de refino automático da nação.
+    #[serde(default)]
+    pub refining: RefiningSettings,
     #[serde(default)]
     pub core_provinces: BTreeSet<ProvinceId>,
     #[serde(default)]
@@ -790,6 +855,91 @@ impl GameState {
         bonus
     }
 
+    /// Retorna `(ground_bonus_pct, aviation_bonus_pct, byproduct_bonus_pct)` das pesquisas de refino.
+    pub fn tech_refining_bonuses(&self, owner: PlayerId) -> (u32, u32, u32) {
+        let Some(pl) = self.players.get(&owner) else {
+            return (0, 0, 0);
+        };
+        let mut g = 0u32;
+        let mut a = 0u32;
+        let mut b = 0u32;
+        for tid in &pl.researched_techs {
+            if let Some(td) = self.config.tech(tid) {
+                for eff in &td.effects {
+                    if let crate::config::TechEffect::RefiningEfficiency {
+                        ground_bonus_pct,
+                        aviation_bonus_pct,
+                        byproduct_bonus_pct,
+                    } = eff
+                    {
+                        g = g.saturating_add(*ground_bonus_pct);
+                        a = a.saturating_add(*aviation_bonus_pct);
+                        b = b.saturating_add(*byproduct_bonus_pct);
+                    }
+                }
+            }
+        }
+        (g, a, b)
+    }
+
+    /// Verdadeiro se a nação possui aviação ativa, na fila de produção ou Base Aérea operacional.
+    pub fn player_has_aviation_use(&self, owner: PlayerId) -> bool {
+        if self
+            .units
+            .values()
+            .any(|u| u.owner == owner && u.hp > 0 && u.kind == UnitKind::Aircraft)
+        {
+            return true;
+        }
+        if self
+            .production
+            .iter()
+            .any(|o| o.owner == owner && o.kind == UnitKind::Aircraft)
+        {
+            return true;
+        }
+        self.provinces
+            .values()
+            .any(|p| p.owner == Some(owner) && p.has_operational_building(BuildingKind::Airbase))
+    }
+
+    /// Verdadeiro se a nação possui infraestrutura industrial/logística para aproveitar derivados petroquímicos.
+    pub fn player_has_byproduct_use(&self, owner: PlayerId) -> bool {
+        if self.constructions.iter().any(|c| c.owner == owner) {
+            return true;
+        }
+        self.provinces.values().any(|p| {
+            p.owner == Some(owner)
+                && (p.has_operational_building(BuildingKind::Factory)
+                    || p.has_operational_building(BuildingKind::SupplyDepot))
+        })
+    }
+
+    /// Calcula as taxas efetivas e permissões de refino da nação `owner`.
+    pub fn refining_capabilities_for(&self, owner: PlayerId) -> RefiningCapabilities {
+        let cfg = &self.config.refining;
+        let (g_bonus, a_bonus, b_bonus) = self.tech_refining_bonuses(owner);
+        let max_total = cfg.max_fuel_yield_pct.clamp(10, 100);
+        let raw_g = cfg.ground_fuel_pct.saturating_add(g_bonus);
+        let raw_a = cfg.aviation_fuel_pct.saturating_add(a_bonus);
+        let (ground_pct, aviation_pct) = if raw_g.saturating_add(raw_a) > max_total {
+            let capped_a = raw_a.min(max_total / 3);
+            let capped_g = max_total.saturating_sub(capped_a);
+            (capped_g, capped_a)
+        } else {
+            (raw_g, raw_a)
+        };
+        RefiningCapabilities {
+            can_aviation: self.player_has_aviation_use(owner),
+            can_byproducts: self.player_has_byproduct_use(owner),
+            liters_per_barrel: cfg.liters_per_barrel.max(1),
+            ground_pct,
+            aviation_pct,
+            byproducts_pct: cfg.byproducts_pct,
+            byproduct_bonus_pct: b_bonus,
+        }
+    }
+
     fn seed_starting_buildings(prov: &mut Province, config: &GameConfig) {
         for kind in [BuildingKind::Barracks, BuildingKind::Factory] {
             let max_hp = config.building(kind).max_hp;
@@ -900,6 +1050,9 @@ impl GameState {
                         metal: 100,
                         oil: 100_000,
                     },
+                    fuel_ground: 72_000,
+                    fuel_aviation: 25_000,
+                    refining: RefiningSettings::default(),
                     core_provinces: BTreeSet::from([core]),
                     researched_techs: BTreeSet::new(),
                     active_research: None,
@@ -1093,6 +1246,9 @@ impl GameState {
                         metal: 100,
                         oil: 100_000,
                     },
+                    fuel_ground: 72_000,
+                    fuel_aviation: 25_000,
+                    refining: RefiningSettings::default(),
                     core_provinces: cores,
                     researched_techs,
                     active_research: None,
