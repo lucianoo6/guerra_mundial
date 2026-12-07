@@ -188,7 +188,7 @@ def classify_terrain(iso, country, cx, cy):
     }
     jungle_iso = {
         "COD", "COG", "GAB", "GNQ", "CMR", "CAF", "IDN", "MYS", "BRN", "PNG", "SLB", "VUT", "FJI",
-        "VNM", "LAO", "KHM", "MMR", "THA", "PHL", "LKA", "BGD", "SUR", "GUY", "COL", "VEN",
+        "VNM", "LAO", "KHM", "MMR", "THA", "PHL", "LKA", "BGD", "SUR", "GUY", "GUF", "COL", "VEN",
         "PAN", "CRI", "NIC", "HND", "GTM", "BLZ", "ECU", "MDG", "LBR", "SLE", "CIV", "GHA", "NGA",
         "BR-AM", "BR-PA", "BR-AC", "BR-RR", "BR-AP", "BR-RO", "BR-MA",
         "AR-N", "MX-TAB", "MX-CAM", "MX-ROO", "MX-VER", "MX-YUC",
@@ -229,8 +229,7 @@ def classify_terrain(iso, country, cx, cy):
     return "Plains"
 
 
-def make_item(f, iso, name, country):
-    polys = polygons(f["geometry"])
+def make_item_from_polys(polys, iso, name, country):
     if not polys:
         return None
     best = max(polys, key=lambda pg: ring_stats(pg[0])[0])
@@ -242,6 +241,60 @@ def make_item(f, iso, name, country):
             for pt in ring:
                 keys.add((round(pt[0] * GRID), round(pt[1] * GRID)))
     return dict(iso=iso, name=name, country=country, polys=polys, cx=cx, cy=cy, area=area, keys=keys)
+
+
+def make_item(f, iso, name, country):
+    return make_item_from_polys(polygons(f["geometry"]), iso, name, country)
+
+
+# Países europeus cujos territórios ultramarinos distantes no Natural Earth admin_0
+# gerariam fronteiras terrestres transoceânicas (ex.: França <-> Amapá/Suriname via Guiana Francesa)
+# ou ligações marítimas irreais de 7.000–13.000 km saindo da metrópole.
+TRIM_OVERSEAS_ISO = {"FRA", "NLD", "NOR"}
+OVERSEAS_MAX_KM = 2500.0
+
+
+def expand_country_items(f, iso, name):
+    """Retorna 1 ou mais itens de província para um país do admin_0.
+
+    Para a França (`FRA`), extrai a Guiana Francesa como província própria (`iso="GUF"`,
+    `country="FRA"`) e remove ilhas ultramarinas remotas da geometria metropolitana.
+    Para `NLD` e `NOR`, remove ilhas ultramarinas distantes (> 2500 km do polígono principal).
+    """
+    polys = polygons(f["geometry"])
+    if not polys:
+        return []
+    if iso not in TRIM_OVERSEAS_ISO:
+        it = make_item_from_polys(polys, iso, name, iso)
+        return [it] if it else []
+
+    out = []
+    remaining = polys
+    if iso == "FRA":
+        guf_polys, other_polys = [], []
+        for pg in polys:
+            _, pcx, pcy = ring_stats(pg[0])
+            if -56.0 <= pcx <= -50.0 and 1.0 <= pcy <= 7.0:
+                guf_polys.append(pg)
+            else:
+                other_polys.append(pg)
+        if guf_polys:
+            guf_item = make_item_from_polys(guf_polys, "GUF", "French Guiana", "FRA")
+            if guf_item:
+                out.append(guf_item)
+        remaining = other_polys
+
+    if remaining:
+        best = max(remaining, key=lambda pg: ring_stats(pg[0])[0])
+        _, bx, by = ring_stats(best[0])
+        main_polys = [
+            pg for pg in remaining
+            if haversine((bx, by), ring_stats(pg[0])[1:]) <= OVERSEAS_MAX_KM
+        ] or [best]
+        main_item = make_item_from_polys(main_polys, iso, name, iso)
+        if main_item:
+            out.append(main_item)
+    return out
 
 
 def point_in_ring(x, y, ring):
@@ -277,9 +330,8 @@ def sea_basin_name(cx, cy, row, col):
     return f"{basin} Z{row:02d}-{col:02d}"
 
 
-def build_sea_zones(items, simp_by_id, owners, adj, land_pairs, start_id, step=15):
-    """Gera grade oceânica automática (J7) e conecta províncias costeiras às zonas marítimas."""
-    # Índice espacial (células de 1°) dos polígonos terrestres simplificados para ponto-em-polígono rápido
+def make_water_probe(items, simp_by_id):
+    """Cria índice espacial dos polígonos terrestres e retorna `(is_land, water_probe)`."""
     land_index = defaultdict(list)
     for it in items:
         for pg in simp_by_id[it["id"]]:
@@ -308,6 +360,13 @@ def build_sea_zones(items, simp_by_id, owners, adj, land_pairs, start_id, step=1
             if -60 <= py < 75 and not is_land(px, py):
                 return (px, py)
         return None
+
+    return is_land, water_probe
+
+
+def build_sea_zones(items, simp_by_id, owners, adj, land_pairs, start_id, step=15):
+    """Gera grade oceânica automática (fallback quando não há marnet) e conecta províncias costeiras."""
+    is_land, water_probe = make_water_probe(items, simp_by_id)
 
     lat_bands = list(range(-60, 75, step))   # 9 faixas (-60..75)
     lon_cols = list(range(-180, 180, step))  # 24 colunas (-180..180)
@@ -461,9 +520,7 @@ def main():
         name = prop(p, "NAME", "name", "ADMIN", "admin")
         if not iso or not name or iso == "ATA" or not f.get("geometry") or iso in split_done:
             continue
-        it = make_item(f, iso, name, iso)
-        if it:
-            items.append(it)
+        items.extend(expand_country_items(f, iso, name))
 
     items.sort(key=lambda i: i["iso"])
     seen_codes = set()
@@ -517,23 +574,38 @@ def main():
         it["id"]: simplify_polygons(it["polys"], args.simplify, args.min_area)
         for it in items
     }
-    sea_list, coastal_count, coast_anchors = build_sea_zones(
-        items, simp_by_id, owners, adj, land_pairs, start_id=len(items) + 1
-    )
-    sea_by_id = {sc["id"]: sc for sc in sea_list}
-
-    sea_routes, dropped_routes = {}, 0
+    sea_routes, dropped_routes, sea_edge_km = {}, 0, {}
     if args.marnet and Path(args.marnet).exists():
-        from sea_routes import build_routes  # importado só quando há rede marítima
-        sea_routes, dropped_routes = build_routes(args.marnet, sea_list, coast_anchors, adj)
+        from sea_routes import build_marnet_sea_network
+        _, water_probe = make_water_probe(items, simp_by_id)
+        sea_list, coastal_count, coast_anchors, sea_routes, sea_edge_km = build_marnet_sea_network(
+            args.marnet,
+            items,
+            owners,
+            adj,
+            water_probe,
+            start_id=len(items) + 1,
+            grid_scale=GRID,
+            max_samples=COAST_MAX_SAMPLES,
+        )
     else:
-        print(f"Aviso: rede marítima {args.marnet} ausente; navios usarão linhas retas.")
+        print(f"Aviso: rede marítima {args.marnet} ausente; usando grade oceânica 15°.")
+        sea_list, coastal_count, coast_anchors = build_sea_zones(
+            items, simp_by_id, owners, adj, land_pairs, start_id=len(items) + 1
+        )
+    sea_by_id = {sc["id"]: sc for sc in sea_list}
 
     def any_pos(i):
         if i in by_id:
             return (by_id[i]["cx"], by_id[i]["cy"])
         sc = sea_by_id[i]
         return (sc["cx"], sc["cy"])
+
+    def edge_dist_km(a, b):
+        pair = (min(a, b), max(a, b))
+        if pair in sea_edge_km:
+            return sea_edge_km[pair]
+        return max(1, round(haversine(any_pos(a), any_pos(b))))
 
     biggest = max(i["area"] for i in items) or 1.0
     provinces, features = [], []
@@ -544,7 +616,7 @@ def main():
         neighbors = [
             {
                 "id": nid,
-                "km": max(1, round(haversine(any_pos(pid), any_pos(nid)))),
+                "km": edge_dist_km(pid, nid),
                 "sea": (nid in sea_by_id) or ((min(pid, nid), max(pid, nid)) not in land_pairs),
             }
             for nid in sorted(adj[pid])
@@ -571,7 +643,7 @@ def main():
         neighbors = [
             {
                 "id": nid,
-                "km": max(1, round(haversine(any_pos(sid), any_pos(nid)))),
+                "km": edge_dist_km(sid, nid),
                 "sea": True,
             }
             for nid in sorted(adj[sid])
@@ -587,6 +659,7 @@ def main():
             "type": "Feature",
             "properties": {"id": sid, "name": sc["name"], "iso": sc["iso"], "country": "SEA",
                            "terrain": "Sea", "is_sea": True,
+                           "sea_kind": sc.get("sea_kind", "ocean"),
                            "cx": sc["cx"], "cy": sc["cy"]},
             "geometry": {"type": "Polygon", "coordinates": [sc["ring"]]},
         })
@@ -600,26 +673,27 @@ def main():
         name = prop(p, "NAME", "name", "ADMIN", "admin")
         if not iso or not name or iso == "ATA" or not f.get("geometry") or iso in seen_countries:
             continue
-        it = make_item(f, iso, name, iso)
-        if not it:
+        expanded = expand_country_items(f, iso, name)
+        if not expanded:
             continue
         seen_countries.add(iso)
-        simp = simplify_polygons(it["polys"], args.simplify, args.min_area)
-        lines = [ring for pg in simp for ring in pg]
-        country_features.append({
-            "type": "Feature",
-            "properties": {
-                "iso": iso,
-                "name": name,
-                "cx": round(it["cx"], 3),
-                "cy": round(it["cy"], 3),
-                "area": round(it["area"], 3),
-            },
-            "geometry": {
-                "type": "MultiLineString",
-                "coordinates": lines,
-            },
-        })
+        for it in expanded:
+            simp = simplify_polygons(it["polys"], args.simplify, args.min_area)
+            lines = [ring for pg in simp for ring in pg]
+            country_features.append({
+                "type": "Feature",
+                "properties": {
+                    "iso": it["iso"],
+                    "name": it["name"],
+                    "cx": round(it["cx"], 3),
+                    "cy": round(it["cy"], 3),
+                    "area": round(it["area"], 3),
+                },
+                "geometry": {
+                    "type": "MultiLineString",
+                    "coordinates": lines,
+                },
+            })
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

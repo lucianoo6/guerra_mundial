@@ -4983,7 +4983,13 @@ async function init() {
     provVertices[p.id] = outerRingVertices(f.geometry);
     if (p.coast && typeof p.coast === 'object') provCoast[p.id] = p.coast;
     const isSea = Boolean(p.is_sea || p.terrain === 'Sea');
-    provMeta[p.id] = { name: p.name, country: p.country || p.iso, terrain: p.terrain || 'Plains', isSea };
+    provMeta[p.id] = {
+      name: p.name,
+      country: p.country || p.iso,
+      terrain: p.terrain || 'Plains',
+      isSea,
+      seaKind: isSea ? (p.sea_kind || 'ocean') : null,
+    };
     if (isSea) seaGeo.features.push(f);
     else landGeo.features.push(f);
   });
@@ -5048,14 +5054,14 @@ async function init() {
     map.addSource('prov', { type: 'geojson', data: landGeo, promoteId: 'id' });
     map.addSource('countries', { type: 'geojson', data: countriesGeo });
 
-    // 0) Zonas marítimas (J7) sutis sobre o satélite low-res
+    // 0) Waypoints marítimos (Abordagem C — nós costeiros, estreitos e alto-mar)
     map.addLayer({
       id: 'sea-fill',
       type: 'fill',
       source: 'sea',
       paint: {
-        'fill-color': ['case', ['boolean', ['feature-state', 'visible'], false], '#0a1c30', '#040910'],
-        'fill-opacity': ['case', ['boolean', ['feature-state', 'visible'], false], 0.10, 0.38],
+        'fill-color': ['case', ['boolean', ['feature-state', 'visible'], false], '#0ea5e9', '#0a1c30'],
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'visible'], false], 0.14, 0.24],
       },
     });
     map.addLayer({
@@ -5063,9 +5069,14 @@ async function init() {
       type: 'line',
       source: 'sea',
       paint: {
-        'line-color': 'rgba(56, 189, 248, 0.18)',
-        'line-width': 0.75,
-        'line-dasharray': [3, 3],
+        'line-color': [
+          'match', ['get', 'sea_kind'],
+          'choke', 'rgba(250, 204, 21, 0.55)',
+          'coastal', 'rgba(56, 189, 248, 0.34)',
+          'rgba(56, 189, 248, 0.20)',
+        ],
+        'line-width': ['match', ['get', 'sea_kind'], 'choke', 1.2, 0.75],
+        'line-dasharray': [2.5, 2.5],
       },
     });
     map.addLayer({
@@ -5190,9 +5201,26 @@ async function init() {
       source: 'countries',
       paint: { 'line-color': 'rgba(226, 232, 240, 0.62)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 0.8, 5, 1.4] },
     });
-    // 6.5) Silhueta da malha de rotas terrestres, costeiras (anfíbias) e rotas oceânicas
+    // 6.5) Silhueta da malha de rotas terrestres, costeiras (anfíbias) e rotas oceânicas reais (marnet)
     const netFeatures = [];
     const seenEdges = new Set();
+    const pushSplitLine = (pts, props) => {
+      let seg = [];
+      for (let i = 0; i < pts.length; i++) {
+        const pt = wrapLonLat(pts[i]);
+        if (seg.length && Math.abs(pt[0] - seg[seg.length - 1][0]) > 180) {
+          if (seg.length >= 2) {
+            netFeatures.push({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: seg } });
+          }
+          seg = [pt];
+        } else {
+          seg.push(pt);
+        }
+      }
+      if (seg.length >= 2) {
+        netFeatures.push({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: seg } });
+      }
+    };
     for (const rawId in worldGraph) {
       const a = Number(rawId);
       const cA = centroids[a];
@@ -5200,7 +5228,7 @@ async function init() {
       const aSea = Boolean(provMeta[a]?.isSea);
       netFeatures.push({
         type: 'Feature',
-        properties: { role: 'node', kind: aSea ? 'sea' : 'land' },
+        properties: { role: 'node', kind: aSea ? 'sea' : 'land', seaKind: provMeta[a]?.seaKind || '' },
         geometry: { type: 'Point', coordinates: cA },
       });
       const nbs = worldGraph[rawId] || [];
@@ -5208,16 +5236,35 @@ async function init() {
         if (a >= b) continue;
         const cB = centroids[b];
         if (!cB) continue;
-        // Evita linhas cruzando o globo no antimeridiano (±180°)
-        if (Math.abs(cA[0] - cB[0]) > 180) continue;
         const key = `${a}-${b}`;
         if (seenEdges.has(key)) continue;
         seenEdges.add(key);
         const bSea = Boolean(provMeta[b]?.isSea);
         const kind = (aSea && bSea) ? 'sea' : ((aSea || bSea) ? 'amphib' : 'land');
+        if (kind === 'sea' || kind === 'amphib') {
+          const routed = seaRouteBetween(a, b);
+          if (routed && routed.length >= 2) {
+            const isCoastalLane = kind === 'sea' && (
+              provMeta[a]?.seaKind !== 'ocean' || provMeta[b]?.seaKind !== 'ocean'
+            );
+            pushSplitLine(routed, { role: 'edge', kind, lane: isCoastalLane ? 'coastal' : 'ocean' });
+            continue;
+          }
+          if (kind === 'amphib') {
+            const landId = aSea ? b : a;
+            const seaId = aSea ? a : b;
+            const cp = coastPoint(landId, seaId);
+            if (cp && Math.abs(cp[0] - centroids[seaId][0]) <= 180) {
+              pushSplitLine([cp, centroids[seaId]], { role: 'edge', kind, lane: 'coastal' });
+              continue;
+            }
+          }
+        }
+        // Evita linhas retas cruzando o globo no antimeridiano (±180°)
+        if (Math.abs(cA[0] - cB[0]) > 180) continue;
         netFeatures.push({
           type: 'Feature',
-          properties: { role: 'edge', kind },
+          properties: { role: 'edge', kind, lane: 'ocean' },
           geometry: { type: 'LineString', coordinates: [cA, cB] },
         });
       }
@@ -5262,31 +5309,51 @@ async function init() {
         'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.4, 0.15, 2.6, 0.7, 4.5, 0.95],
       },
     });
-    // Rotas oceânicas / corredores marítimos (tracejado ciano sutil)
+    // Rotas oceânicas / corredores marítimos costeiros e oceânicos (marnet)
     map.addLayer({
       id: 'net-sea-line',
       type: 'line',
       source: 'world-network',
       filter: ['all', ['==', ['get', 'role'], 'edge'], ['==', ['get', 'kind'], 'sea']],
       paint: {
-        'line-color': 'rgba(56, 189, 248, 0.28)',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 1.2, 0.85, 5, 1.6],
-        'line-dasharray': [4, 4],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.2, 0.35, 2.8, 0.75, 5, 0.95],
+        'line-color': [
+          'case',
+          ['==', ['get', 'lane'], 'coastal'], 'rgba(56, 189, 248, 0.44)',
+          'rgba(56, 189, 248, 0.24)',
+        ],
+        'line-width': [
+          'interpolate', ['linear'], ['zoom'],
+          1.2, ['case', ['==', ['get', 'lane'], 'coastal'], 1.1, 0.8],
+          5, ['case', ['==', ['get', 'lane'], 'coastal'], 2.0, 1.4],
+        ],
+        'line-dasharray': [4, 3.5],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.2, 0.42, 2.8, 0.82, 5, 0.98],
       },
     });
-    // Nós sutis de entroncamento (estradas e rotas oceânicas)
+    // Nós sutis de entroncamento (estradas, rotas costeiras, estreitos e alto-mar)
     map.addLayer({
       id: 'net-nodes',
       type: 'circle',
       source: 'world-network',
       filter: ['==', ['get', 'role'], 'node'],
       paint: {
-        'circle-radius': ['case', ['==', ['get', 'kind'], 'sea'], 2.4, 1.8],
-        'circle-color': ['case', ['==', ['get', 'kind'], 'sea'], 'rgba(56, 189, 248, 0.45)', 'rgba(226, 232, 240, 0.36)'],
-        'circle-stroke-color': 'rgba(4, 9, 15, 0.65)',
-        'circle-stroke-width': 0.8,
-        'circle-opacity': ['interpolate', ['linear'], ['zoom'], 2.0, 0.0, 3.0, 0.7, 5, 0.95],
+        'circle-radius': [
+          'case',
+          ['==', ['get', 'seaKind'], 'choke'], 3.8,
+          ['==', ['get', 'seaKind'], 'coastal'], 2.8,
+          ['==', ['get', 'kind'], 'sea'], 2.4,
+          1.8,
+        ],
+        'circle-color': [
+          'case',
+          ['==', ['get', 'seaKind'], 'choke'], 'rgba(250, 204, 21, 0.85)',
+          ['==', ['get', 'seaKind'], 'coastal'], 'rgba(56, 189, 248, 0.72)',
+          ['==', ['get', 'kind'], 'sea'], 'rgba(56, 189, 248, 0.48)',
+          'rgba(226, 232, 240, 0.36)',
+        ],
+        'circle-stroke-color': 'rgba(4, 9, 15, 0.75)',
+        'circle-stroke-width': 0.9,
+        'circle-opacity': ['interpolate', ['linear'], ['zoom'], 1.6, ['case', ['==', ['get', 'kind'], 'sea'], 0.55, 0.0], 2.8, 0.85, 5, 0.98],
       },
     });
     // 7) Destaque do país selecionado e da província selecionada
@@ -5763,21 +5830,39 @@ function fillSlotSelect() {
   });
 }
 
+function savedMatchSession(mid) {
+  try {
+    const all = JSON.parse(localStorage.getItem('gw_saved_sessions') || '{}');
+    return all && typeof all === 'object' ? all[mid] || null : null;
+  } catch { return null; }
+}
+function saveMatchSession(mid, token, playerId) {
+  if (!mid || !token) return;
+  try {
+    const all = JSON.parse(localStorage.getItem('gw_saved_sessions') || '{}');
+    all[mid] = { token, playerId };
+    localStorage.setItem('gw_saved_sessions', JSON.stringify(all));
+  } catch {}
+}
+
 async function joinSelectedMatch() {
   const mid = $('matchSelect').value;
   const pid = Number($('slotSelect').value) || null;
+  const saved = savedMatchSession(mid);
+  const resumeToken = (mid === currentMatchId && matchToken) ? matchToken : (saved?.token || null);
   try {
     const res = await api(`/api/matches/${encodeURIComponent(mid)}/join`, {
       method: 'POST',
       body: JSON.stringify({
         player_id: pid,
-        token: mid === currentMatchId ? matchToken || null : null,
+        token: resumeToken,
       }),
     });
     currentMatchId = res.match_id;
     matchToken = res.token;
     sessionStorage.setItem('gw_match', currentMatchId);
     sessionStorage.setItem('gw_token', matchToken);
+    saveMatchSession(currentMatchId, matchToken, res.player_id);
     selProv = null;
     selArmy = null;
     selCountryIso = null;
@@ -9868,7 +9953,13 @@ function lobbyScenarioName(sc) {
   return opt ? opt.textContent.replace(/\s*\(.*\)\s*$/, '') : (sc || '—');
 }
 function lobbyIsMine(m, p) {
-  return Boolean(m && m.id === currentMatchId && matchToken && state && p.id === state.viewer);
+  if (!m || !p) return false;
+  if (m.id === currentMatchId && matchToken && state && p.id === state.viewer) return true;
+  const myAcc = accountProfile?.username;
+  if (myAcc && p.claimed && p.account && p.account.toLowerCase() === myAcc.toLowerCase()) return true;
+  const saved = savedMatchSession(m.id);
+  if (saved && saved.playerId === p.id && p.claimed) return true;
+  return false;
 }
 function lobbySlotState(m, p) {
   if (lobbyIsMine(m, p)) return { cls: 'free', tag: t('lobbyYouTag'), pick: true };
@@ -9902,7 +9993,7 @@ function renderLobby() {
     const spd = m.speed || Math.max(1, Math.round(1000 / (m.tick_ms || 1000)));
     const tags = [
       m.finished ? `<i class="tag done">${escHtml(t('lobbyDone'))}</i>` : `<i class="tag live">${escHtml(t('lobbyLive'))}</i>`,
-      m.id === currentMatchId && matchToken ? `<i class="tag me">${escHtml(t('lobbyMine'))}</i>` : '',
+      ((m.id === currentMatchId && matchToken) || (m.players || []).some(p => lobbyIsMine(m, p))) ? `<i class="tag me">${escHtml(t('lobbyMine'))}</i>` : '',
     ].join('');
     return `<button type="button" class="lobby-room${m.id === lobbySel ? ' selected' : ''}" data-room="${escHtml(m.id)}">
       <b>${escHtml(m.name)}</b><em>T:${m.tick}</em>

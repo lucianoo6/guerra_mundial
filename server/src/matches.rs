@@ -16,8 +16,9 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::{broadcast, Notify};
 use tokio::task::JoinHandle;
 
-/// Ticks sem conexão humana antes do bot temporário assumir a nação (padrão: 120 ticks = 2 min a 1x).
-pub const DEFAULT_BOT_TAKEOVER_IDLE_TICKS: u64 = 120;
+/// Tempo real (em segundos) sem conexão humana antes do bot temporário assumir em partidas
+/// multiplayer (estilo Conflict of Nations / Supremacy 1914: 48 horas reais, independente de 1x/10x/100x).
+pub const DEFAULT_BOT_TAKEOVER_IDLE_SECS: u64 = 48 * 3600;
 
 fn default_scenario_id() -> String {
     "south_america".to_string()
@@ -168,6 +169,9 @@ pub struct MatchRoom {
     pub auto_bot_players: Arc<Mutex<BTreeSet<PlayerId>>>,
     connected_players: Arc<Mutex<BTreeMap<PlayerId, usize>>>,
     last_human_seen: Arc<Mutex<BTreeMap<PlayerId, u64>>>,
+    last_human_seen_at: Arc<Mutex<BTreeMap<PlayerId, Instant>>>,
+    bot_takeover_idle_secs: AtomicU64,
+    /// Override opcional em ticks (0 = desativado, usa `bot_takeover_idle_secs` em tempo real).
     bot_takeover_idle_ticks: AtomicU64,
     last_attack_alert_tick: Arc<Mutex<BTreeMap<PlayerId, u64>>>,
     pub replay_commands: Arc<Mutex<Vec<RecordedCommand>>>,
@@ -182,9 +186,12 @@ impl MatchRoom {
     pub fn from_record(record: MatchRecord) -> Arc<Self> {
         let already_finished = record.state.finished;
         let current_tick = record.state.tick;
+        let now_instant = Instant::now();
         let mut last_seen = BTreeMap::new();
+        let mut last_seen_at = BTreeMap::new();
         for sess in record.tokens.values() {
             last_seen.insert(sess.player_id, current_tick);
+            last_seen_at.insert(sess.player_id, now_instant);
         }
         let (tx, _) = broadcast::channel(64);
         let tick_ms = record.tick_ms.max(1);
@@ -203,7 +210,9 @@ impl MatchRoom {
             auto_bot_players: Arc::new(Mutex::new(BTreeSet::new())),
             connected_players: Arc::new(Mutex::new(BTreeMap::new())),
             last_human_seen: Arc::new(Mutex::new(last_seen)),
-            bot_takeover_idle_ticks: AtomicU64::new(DEFAULT_BOT_TAKEOVER_IDLE_TICKS),
+            last_human_seen_at: Arc::new(Mutex::new(last_seen_at)),
+            bot_takeover_idle_secs: AtomicU64::new(DEFAULT_BOT_TAKEOVER_IDLE_SECS),
+            bot_takeover_idle_ticks: AtomicU64::new(0),
             last_attack_alert_tick: Arc::new(Mutex::new(BTreeMap::new())),
             replay_commands: Arc::new(Mutex::new(record.replay_commands)),
             vp_history: Mutex::new(vp_history),
@@ -232,13 +241,18 @@ impl MatchRoom {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(player_id, now_tick);
+        self.last_human_seen_at
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(player_id, Instant::now());
         self.auto_bot_players
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&player_id);
     }
 
-    /// Registra desconexão WebSocket; após `bot_takeover_idle_ticks` sem reconectar, um bot temporário assume.
+    /// Registra desconexão WebSocket; após `bot_takeover_idle_secs` (48h reais em multiplayer) sem
+    /// reconectar, um bot temporário assume. Em partida solo o humano nunca é substituído por IA.
     /// Seguro para chamada dentro de `Drop` (nunca dispara double-panic por poison).
     pub fn on_ws_disconnect(&self, player_id: PlayerId) {
         let now_tick = self.state.lock().unwrap_or_else(|e| e.into_inner()).tick;
@@ -257,6 +271,10 @@ impl MatchRoom {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(player_id, now_tick);
+        self.last_human_seen_at
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(player_id, Instant::now());
     }
 
     pub fn tick_ms(&self) -> u64 {
@@ -322,26 +340,39 @@ impl MatchRoom {
     /// Executa 1 tick autoritativo: avança simulação, gerencia auto-bot de ausentes e executa bots escalonados.
     /// Retorna `(winner_se_terminou, alertas_de_ataque_novos_para_humanos)`.
     pub fn step_tick(&self) -> (Option<Option<PlayerId>>, Vec<(PlayerId, String)>) {
-        let idle_limit = self.bot_takeover_idle_ticks.load(Ordering::SeqCst);
+        let idle_ticks_override = self.bot_takeover_idle_ticks.load(Ordering::SeqCst);
+        let idle_secs_limit = self.bot_takeover_idle_secs.load(Ordering::SeqCst);
         let mut g = self.state.lock().unwrap();
         tick(&mut g);
 
         if !g.finished {
-            // 1) Promove humanos ausentes para auto-bot temporário.
+            // 1) Promove humanos ausentes para auto-bot temporário (48h reais em multiplayer; nunca em solo).
             {
                 let tokens = self.tokens.lock().unwrap();
                 let conn = self.connected_players.lock().unwrap();
                 let last_seen = self.last_human_seen.lock().unwrap();
+                let last_seen_at = self.last_human_seen_at.lock().unwrap();
                 let mut auto_bots = self.auto_bot_players.lock().unwrap();
+                let is_multiplayer = tokens.len() >= 2;
                 for sess in tokens.values() {
                     let pid = sess.player_id;
                     let is_online = conn.get(&pid).copied().unwrap_or(0) > 0;
                     if is_online {
                         auto_bots.remove(&pid);
-                    } else if let Some(&seen) = last_seen.get(&pid) {
-                        if g.tick.saturating_sub(seen) >= idle_limit {
-                            auto_bots.insert(pid);
+                    } else if idle_ticks_override > 0 {
+                        if let Some(&seen) = last_seen.get(&pid) {
+                            if g.tick.saturating_sub(seen) >= idle_ticks_override {
+                                auto_bots.insert(pid);
+                            }
                         }
+                    } else if is_multiplayer {
+                        if let Some(&seen_at) = last_seen_at.get(&pid) {
+                            if seen_at.elapsed().as_secs() >= idle_secs_limit {
+                                auto_bots.insert(pid);
+                            }
+                        }
+                    } else {
+                        auto_bots.remove(&pid);
                     }
                 }
             }
@@ -739,6 +770,10 @@ impl MatchRoom {
             .lock()
             .unwrap()
             .insert(target_id, now_tick);
+        self.last_human_seen_at
+            .lock()
+            .unwrap()
+            .insert(target_id, Instant::now());
         Ok(JoinResponse {
             match_id: self.id.clone(),
             player_id: target_id,
@@ -1456,6 +1491,32 @@ mod tests {
             "ao reconectar, auto-bot deve devolver controle imediatamente"
         );
         assert!(room.authenticate(&joined.token).is_some());
+    }
+
+    #[test]
+    fn ausencia_curta_e_partida_solo_nao_ativam_auto_bot() {
+        let (w, sc) = test_world();
+        let mgr = MatchManager::new(
+            w,
+            sc,
+            GameConfig::default(),
+            Duration::from_secs(1),
+            None,
+            None,
+        );
+        let room = mgr
+            .create_match_full(Some("solo-away".into()), None, Some(1), None, true, false)
+            .unwrap();
+        let _p1 = room.join(Some(1), Some("solo".into()), None).unwrap();
+        room.on_ws_connect(1);
+        room.on_ws_disconnect(1);
+        for _ in 0..200 {
+            room.step_tick();
+        }
+        assert!(
+            !room.auto_bot_players.lock().unwrap().contains(&1),
+            "em partida solo, fechar o navegador não deve ativar auto-bot"
+        );
     }
 
     #[test]
