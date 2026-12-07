@@ -8,6 +8,80 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// Intervalo padrão de renda (também configurável via `GameConfig::income_interval`).
 pub const INCOME_INTERVAL: u64 = 10;
 
+fn force_edge_position(state: &GameState, army: &Army) -> Option<((ProvinceId, ProvinceId), u32)> {
+    let movement = army.movement.as_ref()?;
+    let next = *movement.path.front()?;
+    let edge_km = state.provinces.get(&army.location)?.neighbor(next)?.km;
+    let total = movement.ticks_total.max(1);
+    let elapsed = total.saturating_sub(movement.ticks_left.min(total));
+    let traveled = ((u64::from(edge_km) * u64::from(elapsed)) / u64::from(total)) as u32;
+    let edge = if army.location < next {
+        (army.location, next)
+    } else {
+        (next, army.location)
+    };
+    let from_first = if army.location == edge.0 {
+        traveled
+    } else {
+        edge_km.saturating_sub(traveled)
+    };
+    Some((edge, from_first))
+}
+
+fn force_position_anchors(state: &GameState, army: &Army) -> Vec<(ProvinceId, u32)> {
+    let Some(movement) = army.movement.as_ref() else {
+        return vec![(army.location, 0)];
+    };
+    let Some(&next) = movement.path.front() else {
+        return vec![(army.location, 0)];
+    };
+    let Some(edge_km) = state
+        .provinces
+        .get(&army.location)
+        .and_then(|province| province.neighbor(next))
+        .map(|neighbor| neighbor.km)
+    else {
+        return vec![(army.location, 0)];
+    };
+    let total = movement.ticks_total.max(1);
+    let elapsed = total.saturating_sub(movement.ticks_left.min(total));
+    let traveled = ((u64::from(edge_km) * u64::from(elapsed)) / u64::from(total)) as u32;
+    vec![
+        (army.location, traveled),
+        (next, edge_km.saturating_sub(traveled)),
+    ]
+}
+
+/// Distância entre as posições interpoladas de dois exércitos. No mesmo trecho,
+/// usa diretamente a diferença entre os marcadores; em trechos distintos, usa
+/// a menor combinação entre as extremidades e a malha de províncias.
+fn army_distance_km(state: &GameState, first: &Army, second: &Army) -> Option<u32> {
+    if let (Some((first_edge, first_pos)), Some((second_edge, second_pos))) = (
+        force_edge_position(state, first),
+        force_edge_position(state, second),
+    ) {
+        if first_edge == second_edge {
+            return Some(first_pos.abs_diff(second_pos));
+        }
+    }
+    force_position_anchors(state, first)
+        .into_iter()
+        .flat_map(|(first_anchor, first_offset)| {
+            force_position_anchors(state, second)
+                .into_iter()
+                .filter_map(move |(second_anchor, second_offset)| {
+                    shortest_distance_km(&state.provinces, first_anchor, second_anchor).map(
+                        |between| {
+                            first_offset
+                                .saturating_add(between)
+                                .saturating_add(second_offset)
+                        },
+                    )
+                })
+        })
+        .min()
+}
+
 /// Repara partidas antigas nas quais unidades terrestres, navais e aéreas foram
 /// gravadas dentro do mesmo exército. Cada domínio volta a ter um exército
 /// próprio, mantendo dono, posição e ordem de movimento.
@@ -1928,17 +2002,17 @@ fn combat(state: &mut GameState) {
         })
         .map(|army| army.owner)
         .collect();
-    let visible_hostiles: BTreeMap<PlayerId, BTreeSet<ProvinceId>> = ranged_owners
+    let visible_hostiles: BTreeMap<PlayerId, BTreeSet<UnitId>> = ranged_owners
         .into_iter()
         .map(|owner| {
-            let provinces = state
+            let units = state
                 .visible_for(owner)
                 .units
-                .values()
-                .filter(|unit| unit.hp > 0 && !state.are_allied(owner, unit.owner))
-                .map(|unit| unit.location)
+                .into_iter()
+                .filter(|(_, unit)| unit.hp > 0 && !state.are_allied(owner, unit.owner))
+                .map(|(unit_id, _)| unit_id)
                 .collect();
-            (owner, provinces)
+            (owner, units)
         })
         .collect();
     let auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = state
@@ -1964,12 +2038,24 @@ fn combat(state: &mut GameState) {
             if max_range == 0 {
                 return None;
             }
-            let visible = visible_hostiles.get(&army.owner)?;
-            let target = visible
+            let max_radar = army
+                .units
                 .iter()
-                .filter_map(|&province| {
-                    let distance = shortest_distance_km(&state.provinces, army.location, province)?;
-                    (distance <= max_range).then_some((distance, province))
+                .filter_map(|uid| state.units.get(uid))
+                .filter(|unit| unit.hp > 0)
+                .map(|unit| state.stats_for_unit(unit).effective_radar_range_km())
+                .max()
+                .unwrap_or(0);
+            let visible = visible_hostiles.get(&army.owner)?;
+            let target = state
+                .armies
+                .values()
+                .filter(|hostile| !state.are_allied(army.owner, hostile.owner))
+                .filter_map(|hostile| {
+                    let distance = army_distance_km(state, army, hostile)?;
+                    let already_visible = hostile.units.iter().any(|uid| visible.contains(uid));
+                    (distance <= max_range && (already_visible || distance <= max_radar))
+                        .then_some((distance, hostile.location))
                 })
                 .min();
             Some((army.id, target.map(|(_, province)| province)))
@@ -1993,7 +2079,27 @@ fn combat(state: &mut GameState) {
     let mut clear_bombard: Vec<ArmyId> = Vec::new();
     let mut naval_dmg: Vec<(UnitId, i32)> = Vec::new();
     for (aid, owner, loc, tgt, members) in bombardments {
-        let distance_km = shortest_distance_km(&state.provinces, loc, tgt);
+        let hostile_armies_in_range: Vec<(ArmyId, u32)> = state
+            .armies
+            .values()
+            .filter(|hostile| {
+                hostile.location == tgt
+                    && !state.are_allied(owner, hostile.owner)
+                    && hostile
+                        .units
+                        .iter()
+                        .any(|uid| state.units.get(uid).is_some_and(|unit| unit.hp > 0))
+            })
+            .filter_map(|hostile| {
+                let attacker = state.armies.get(&aid)?;
+                army_distance_km(state, attacker, hostile).map(|distance| (hostile.id, distance))
+            })
+            .collect();
+        let distance_km = hostile_armies_in_range
+            .iter()
+            .map(|(_, distance)| *distance)
+            .min()
+            .or_else(|| shortest_distance_km(&state.provinces, loc, tgt));
         let max_range = members
             .iter()
             .filter_map(|uid| state.units.get(uid))
@@ -2020,11 +2126,17 @@ fn combat(state: &mut GameState) {
             clear_bombard.push(aid);
             continue;
         }
+        let hostile_army_ids: BTreeSet<ArmyId> = hostile_armies_in_range
+            .iter()
+            .filter(|(_, distance)| *distance <= max_range)
+            .map(|(army_id, _)| *army_id)
+            .collect();
         let hostile_ids: Vec<UnitId> = state
-            .units
+            .armies
             .values()
-            .filter(|u| u.hp > 0 && u.location == tgt && !state.are_allied(u.owner, owner))
-            .map(|u| u.id)
+            .filter(|army| hostile_army_ids.contains(&army.id))
+            .flat_map(|army| army.units.iter().copied())
+            .filter(|uid| state.units.get(uid).is_some_and(|unit| unit.hp > 0))
             .collect();
         if !hostile_ids.is_empty() {
             let cnt = (hostile_ids.len() as i64).max(1);
@@ -2933,6 +3045,67 @@ mod tests {
         assert_eq!(s.armies[&artillery].bombard_target, Some(2));
         assert!(s.units[&707].hp < 200);
         assert_eq!(s.armies[&artillery].location, 1);
+    }
+
+    #[test]
+    fn alcance_na_estrada_usa_distancia_entre_marcadores() {
+        let mut s = GameState::demo();
+        let stats = s.config.units.get_mut(&UnitKind::Artillery).unwrap();
+        stats.attack_range_km = 150;
+        stats.radar_range_km = 150;
+        let artillery = s.spawn_army_for_unit(Unit {
+            id: 708,
+            owner: 1,
+            kind: UnitKind::Artillery,
+            hp: 90,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 709,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        let artillery_move = Movement {
+            path: VecDeque::from([2]),
+            ticks_left: 200,
+            ticks_total: 400,
+            retreating: false,
+            stop: None,
+        };
+        let enemy_move = Movement {
+            path: VecDeque::from([1]),
+            ticks_left: 300,
+            ticks_total: 400,
+            retreating: false,
+            stop: None,
+        };
+        s.armies.get_mut(&artillery).unwrap().movement = Some(artillery_move.clone());
+        s.armies.get_mut(&artillery).unwrap().paused = true;
+        s.units.get_mut(&708).unwrap().movement = Some(artillery_move);
+        s.armies.get_mut(&enemy).unwrap().movement = Some(enemy_move.clone());
+        s.units.get_mut(&709).unwrap().movement = Some(enemy_move);
+
+        assert_eq!(
+            shortest_distance_km(&s.provinces, 1, 2),
+            Some(400),
+            "os centros continuam separados por 400 km"
+        );
+        assert_eq!(
+            army_distance_km(&s, &s.armies[&artillery], &s.armies[&enemy]),
+            Some(100),
+            "os marcadores na estrada estão separados por somente 100 km"
+        );
+
+        tick(&mut s);
+
+        assert_eq!(s.armies[&artillery].bombard_target, Some(2));
+        assert!(s.units[&709].hp < 200);
     }
 
     #[test]
