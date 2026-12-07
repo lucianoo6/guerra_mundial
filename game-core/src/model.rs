@@ -412,6 +412,9 @@ pub struct Army {
     /// Missão aérea ativa com retorno obrigatório (J7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air_mission: Option<AirMission>,
+    /// Alvo de ataque aéreo repetido após pouso e reabastecimento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_air_strike_target: Option<ProvinceId>,
     /// Província costeira alvo de bombardeio naval contínuo (J7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard_target: Option<ProvinceId>,
@@ -573,6 +576,7 @@ impl GameState {
                 attack_target: None,
                 home_base: is_air.then_some(location),
                 air_mission: None,
+                repeat_air_strike_target: None,
                 bombard_target: None,
                 amphibious: AmphibiousState::OnLand,
                 embark_canceling: false,
@@ -1061,6 +1065,7 @@ impl GameState {
                             attack_target: None,
                             home_base: None,
                             air_mission: None,
+                            repeat_air_strike_target: None,
                             bombard_target: None,
                             amphibious: AmphibiousState::OnLand,
                             embark_canceling: false,

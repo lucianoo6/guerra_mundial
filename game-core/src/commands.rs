@@ -177,6 +177,31 @@ fn army_unit_kinds(state: &GameState, unit_ids: &[UnitId]) -> Vec<UnitKind> {
         .collect()
 }
 
+fn army_max_attack_range_km(state: &GameState, unit_ids: &[UnitId]) -> u32 {
+    unit_ids
+        .iter()
+        .filter_map(|uid| state.units.get(uid))
+        .map(|unit| state.stats_for_unit(unit).attack_range_km)
+        .max()
+        .unwrap_or(0)
+}
+
+fn has_visible_hostile_at(state: &GameState, player: PlayerId, target: ProvinceId) -> bool {
+    let visible_in_view = state.visible_for(player).units.values().any(|unit| {
+        unit.location == target && unit.hp > 0 && !state.are_allied(unit.owner, player)
+    });
+    let recon_active = state
+        .players
+        .get(&player)
+        .and_then(|p| p.recon_reveals.get(&target))
+        .is_some_and(|until| *until > state.tick);
+    visible_in_view
+        || (recon_active
+            && state.units.values().any(|unit| {
+                unit.location == target && unit.hp > 0 && !state.are_allied(unit.owner, player)
+            }))
+}
+
 fn player_resource_is_empty(state: &GameState, player: PlayerId, resource: &str) -> bool {
     state.players.get(&player).is_none_or(|pl| match resource {
         "oil" => pl.resources.oil <= 0,
@@ -499,6 +524,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     attack_target: None,
                     home_base: all_air.then_some(location),
                     air_mission: None,
+                    repeat_air_strike_target: None,
                     bombard_target: None,
                     amphibious: AmphibiousState::OnLand,
                     embark_canceling: false,
@@ -572,6 +598,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                         None
                     },
                     air_mission: None,
+                    repeat_air_strike_target: None,
                     bombard_target: None,
                     amphibious: AmphibiousState::OnLand,
                     embark_canceling: false,
@@ -942,15 +969,48 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 )
             };
             if is_air_mission {
-                // Aeronaves não podem parar no ar. A ordem cancela a ação no alvo e
-                // transforma o restante do voo em retorno seguro à base de origem.
+                // Aeronaves não podem parar no ar. Parar/Recuar inverte o voo
+                // imediatamente, sem obrigar o esquadrão a alcançar o alvo antigo.
+                let (mut mission, return_movement) = {
+                    let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+                    let mission = a.air_mission.clone().ok_or(CommandError::InvalidTarget)?;
+                    let movement = if mission.returning {
+                        a.movement.clone()
+                    } else if let Some(outbound) = a.movement.as_ref() {
+                        let elapsed = outbound
+                            .ticks_total
+                            .saturating_sub(outbound.ticks_left)
+                            .max(1);
+                        Some(Movement::new(
+                            VecDeque::from([mission.home_base]),
+                            elapsed,
+                            false,
+                        ))
+                    } else {
+                        let ticks = air_direct_ticks(
+                            state,
+                            player,
+                            a.location,
+                            mission.home_base,
+                            &a.units,
+                        )
+                        .unwrap_or(1);
+                        Some(Movement::new(
+                            VecDeque::from([mission.home_base]),
+                            ticks.max(1),
+                            false,
+                        ))
+                    };
+                    (mission, movement)
+                };
+                mission.returning = true;
+                mission.patrol_fuel_ticks = 0;
                 if let Some(a) = state.armies.get_mut(&army) {
                     a.paused = false;
-                    if let Some(mission) = a.air_mission.as_mut() {
-                        mission.kind = AirMissionKind::Patrol;
-                        mission.patrol_fuel_ticks = 0;
-                    }
+                    a.repeat_air_strike_target = None;
+                    a.air_mission = Some(mission);
                 }
+                set_army_movement(state, army, return_movement);
                 return Ok(());
             }
             if let Some(a) = state.armies.get_mut(&army) {
@@ -959,6 +1019,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 a.paused = !is_embarking && a.movement.is_some();
                 a.attack_target = None;
                 a.air_mission = None;
+                a.repeat_air_strike_target = None;
                 a.bombard_target = None;
                 if !is_embarking {
                     if let Some(movement) = a.movement.as_mut() {
@@ -991,7 +1052,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !state.provinces.contains_key(&target) {
                 return Err(CommandError::UnknownProvince);
             }
-            let (from, kinds, current_movement) = {
+            let (from, kinds, members, current_movement) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -1012,10 +1073,30 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if ks.contains(&UnitKind::Aircraft) {
                     return Err(CommandError::InvalidTarget);
                 }
-                (a.location, ks, a.movement.clone())
+                (a.location, ks, a.units.clone(), a.movement.clone())
             };
             if player_resource_is_empty(state, player, "metal") {
                 return Err(CommandError::NotEnoughResources);
+            }
+            let ranged_km = army_max_attack_range_km(state, &members);
+            if ranged_km > 0 {
+                if !has_visible_hostile_at(state, player, target) {
+                    return Err(CommandError::InvalidTarget);
+                }
+                let distance = shortest_distance_km(&state.provinces, from, target)
+                    .ok_or(CommandError::NoPath)?;
+                if distance > ranged_km {
+                    return Err(CommandError::OutOfRange);
+                }
+                if let Some(a) = state.armies.get_mut(&army) {
+                    a.stance = ArmyStance::Normal;
+                    a.paused = false;
+                    a.attack_target = None;
+                    a.air_mission = None;
+                    a.bombard_target = Some(target);
+                }
+                set_army_movement(state, army, None);
+                return Ok(());
             }
             let current_next = current_movement
                 .as_ref()
@@ -1284,6 +1365,15 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if dist_km > max_km {
                 return Err(CommandError::OutOfRange);
             }
+            if mission == AirMissionKind::Strike {
+                let attack_range = army_max_attack_range_km(state, &members);
+                if attack_range == 0 || dist_km > attack_range {
+                    return Err(CommandError::OutOfRange);
+                }
+                if !has_visible_hostile_at(state, player, target) {
+                    return Err(CommandError::InvalidTarget);
+                }
+            }
             // O voo é direto: a aeronave não percorre os nós da malha terrestre.
             let path = VecDeque::from([target]);
             let ticks = air_direct_ticks(state, player, from, target, &members)
@@ -1315,6 +1405,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                         0
                     },
                 });
+                a.repeat_air_strike_target = (mission == AirMissionKind::Strike).then_some(target);
             }
             set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
             Ok(())
@@ -1323,14 +1414,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if player_resource_is_empty(state, player, "metal") {
                 return Err(CommandError::NotEnoughResources);
             }
-            let target_prov = state
-                .provinces
-                .get(&target)
-                .ok_or(CommandError::UnknownProvince)?;
-            if target_prov.is_sea {
-                return Err(CommandError::InvalidSeaTarget);
-            }
-            let from = {
+            let (from, members) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -1339,7 +1423,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if !ks.contains(&UnitKind::Navy) {
                     return Err(CommandError::NavalUnitRequired);
                 }
-                a.location
+                (a.location, a.units.clone())
             };
             let sea_prov = state
                 .provinces
@@ -1348,8 +1432,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if !sea_prov.is_sea {
                 return Err(CommandError::NotInSeaZone);
             }
-            if sea_prov.neighbor(target).is_none() {
-                return Err(CommandError::NotAdjacent);
+            let range = army_max_attack_range_km(state, &members);
+            let distance =
+                shortest_distance_km(&state.provinces, from, target).ok_or(CommandError::NoPath)?;
+            if range == 0 || distance > range {
+                return Err(CommandError::OutOfRange);
+            }
+            if !has_visible_hostile_at(state, player, target) {
+                return Err(CommandError::InvalidTarget);
             }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;

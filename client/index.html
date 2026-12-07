@@ -7531,10 +7531,11 @@ function renderArmies() {
     if (isAlliedOrSelf(a.owner)) {
       const visionRange = units.reduce((range, unit) => {
         const definitionId = state.unit_definitions?.[unit.id];
-        const base = state.config?.unit_definitions?.[definitionId]?.stats?.vision_range ?? state.config?.units?.[unit.kind]?.vision_range ?? 0;
+        const stats = state.config?.unit_definitions?.[definitionId]?.stats ?? state.config?.units?.[unit.kind] ?? {};
+        const base = stats.radar_range_km ?? ((stats.vision_range ?? 0) * VISION_KM_PER_LEVEL);
         return Math.max(range, base);
       }, 0);
-      const radiusKm = Math.max(1, visionRange) * VISION_KM_PER_LEVEL;
+      const radiusKm = Math.max(1, visionRange);
       const aircraft = units.every(unit => unit.kind === 'Aircraft');
       if (!aircraft || aircraftInFlight) {
         const sensorType = aircraft ? 'aircraft' : 'unit';
@@ -7972,7 +7973,7 @@ function updateArmyActionButtons() {
 
   $('btnCancelMove').disabled = !isMoving && !airActive;
 
-  $('btnRetreat').disabled = !isOwnArmy || (isAircraftArmy && !airActive);
+  $('btnRetreat').disabled = !isOwnArmy || (isAircraftArmy && !airActive && !curArmy?.repeat_air_strike_target);
   $('btnRetreat').classList.toggle('active-mode', orderMode === 'retreat');
 
   // Reconhecimento aéreo permanece uma missão própria; ataques usam o botão Atacar.
@@ -8692,7 +8693,7 @@ $('btnRetreat').onclick = () => {
   const units = (army?.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
   const isAircraftArmy = units.length > 0 && units.every(unit => unit.kind === 'Aircraft');
   if (isAircraftArmy) {
-    if (!army?.air_mission) return;
+    if (!army?.air_mission && !army?.repeat_air_strike_target) return;
     orderMode = 'idle';
     routeWaypoints = [];
     clearOrderPreview();
@@ -8818,7 +8819,7 @@ function syncWarHud() {
   const airActive = Boolean(curArmy?.air_mission);
   if ($('waPause')) { $('waPause').disabled = !isMoving && !airPatrolling; $('waPause').classList.toggle('active-mode', Boolean(curArmy?.paused || airPatrolling)); }
   if ($('waStop')) $('waStop').disabled = !isMoving && !airActive;
-  if ($('waRetreat')) { $('waRetreat').disabled = !isOwnArmy || (isAircraftArmy && !airActive); $('waRetreat').classList.toggle('active-mode', orderMode === 'retreat'); }
+  if ($('waRetreat')) { $('waRetreat').disabled = !isOwnArmy || (isAircraftArmy && !airActive && !curArmy?.repeat_air_strike_target); $('waRetreat').classList.toggle('active-mode', orderMode === 'retreat'); }
 
   // Badge de propostas diplomáticas pendentes
   const pendingProps = (state.alliance_proposals || []).filter(([, to]) => to === myId).length;

@@ -1,6 +1,6 @@
 use crate::commands::{
-    air_direct_ticks, army_edge_ticks_for_player, edge_ticks, embark_ticks_for,
-    shortest_distance_km,
+    air_direct_ticks, apply, army_edge_ticks_for_player, edge_ticks, embark_ticks_for,
+    shortest_distance_km, Command, CommandError,
 };
 use crate::model::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -592,6 +592,48 @@ fn movement(state: &mut GameState) {
         }
     }
 
+    // Ataques aéreos repetidos: pousa, conclui o reabastecimento e decola
+    // novamente. A ordem é descartada se o contato deixar de ser válido.
+    let repeat_strikes: Vec<(ArmyId, PlayerId, ProvinceId)> = state
+        .armies
+        .values()
+        .filter_map(|army| {
+            (army.refuel_ticks_left == 0 && army.air_mission.is_none() && army.movement.is_none())
+                .then_some((army.id, army.owner, army.repeat_air_strike_target?))
+        })
+        .collect();
+    for (army, owner, target) in repeat_strikes {
+        let target_still_exists = state.units.values().any(|unit| {
+            unit.location == target && unit.hp > 0 && !state.are_allied(owner, unit.owner)
+        });
+        if target_still_exists {
+            // A missão repetida mantém o contato original durante o ciclo de
+            // pouso/reabastecimento; não exige que outro radar o redescubra.
+            if let Some(player) = state.players.get_mut(&owner) {
+                player.recon_reveals.insert(target, state.tick + 2);
+            }
+        } else {
+            if let Some(army) = state.armies.get_mut(&army) {
+                army.repeat_air_strike_target = None;
+            }
+            continue;
+        }
+        let result = apply(
+            state,
+            owner,
+            Command::LaunchAirMission {
+                army,
+                target,
+                mission: AirMissionKind::Strike,
+            },
+        );
+        if result.is_err() && !matches!(result, Err(CommandError::NotEnoughResources)) {
+            if let Some(army) = state.armies.get_mut(&army) {
+                army.repeat_air_strike_target = None;
+            }
+        }
+    }
+
     // Saves anteriores à fusão no pouso podem conter vários esquadrões de uma
     // aeronave já reabastecendo na mesma base. Trata-os como recém-chegados para
     // formar um único exército aéreo real. Depois do reabastecimento, uma divisão
@@ -858,11 +900,16 @@ fn movement(state: &mut GameState) {
             {
                 continue;
             }
-            if crossing_intercepts.contains_key(&aid) {
+            let intercept_at_current_location = crossing_intercepts
+                .get(&aid)
+                .is_some_and(|battle_province| *battle_province == loc);
+            if crossing_intercepts.contains_key(&aid) && !intercept_at_current_location {
                 // O encontro aconteceu no interior da estrada neste tick.
                 mv.ticks_left = 1;
             }
-            mv.ticks_left = mv.ticks_left.saturating_sub(1);
+            if !intercept_at_current_location {
+                mv.ticks_left = mv.ticks_left.saturating_sub(1);
+            }
             let reached_scheduled_stop = mv.stop.as_ref().is_some_and(|stop| {
                 stop.from == loc
                     && mv.path.front().copied() == Some(stop.to)
@@ -878,8 +925,24 @@ fn movement(state: &mut GameState) {
                     army.previous_location = Some(loc);
                     army.location = battle_province;
                     new_loc = battle_province;
-                    army.movement = None;
-                    finished_march = true;
+                    mv.stop = None;
+                    match mv.path.front().copied() {
+                        Some(_) => match next_leg_ticks {
+                            Some(t) => {
+                                let t = t.max(1);
+                                mv.ticks_left = t;
+                                mv.ticks_total = t;
+                            }
+                            None => {
+                                army.movement = None;
+                                finished_march = true;
+                            }
+                        },
+                        None => {
+                            army.movement = None;
+                            finished_march = true;
+                        }
+                    }
                 } else {
                     match mv.path.pop_front() {
                         Some(next) => {
@@ -1319,6 +1382,14 @@ fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mission: AirM
                 true,
                 format!("Ataque aéreo executado sobre {target_name}; retornando à base."),
             );
+            // Mantém o contato conhecido durante o reabastecimento, permitindo
+            // que a ordem automática repita a missão se ainda houver inimigos.
+            if let Some(player) = state.players.get_mut(&owner) {
+                player.recon_reveals.insert(
+                    target,
+                    state.tick + u64::from(state.config.air_refuel_ticks.max(1)) + 1,
+                );
+            }
         }
     }
 
@@ -1840,7 +1911,7 @@ fn combat(state: &mut GameState) {
         }
     }
 
-    // J7: Bombardeio naval a partir de zonas marítimas contra províncias costeiras adjacentes.
+    // Ataques à distância de artilharia e forças navais contra contatos visíveis.
     let bombardments: Vec<(ArmyId, PlayerId, ProvinceId, ProvinceId, Vec<UnitId>)> = state
         .armies
         .values()
@@ -1852,24 +1923,30 @@ fn combat(state: &mut GameState) {
     let mut clear_bombard: Vec<ArmyId> = Vec::new();
     let mut naval_dmg: Vec<(UnitId, i32)> = Vec::new();
     for (aid, owner, loc, tgt, members) in bombardments {
-        let valid_pos = state
-            .provinces
-            .get(&loc)
-            .is_some_and(|p| p.is_sea && p.neighbor(tgt).is_some());
+        let distance_km = shortest_distance_km(&state.provinces, loc, tgt);
+        let max_range = members
+            .iter()
+            .filter_map(|uid| state.units.get(uid))
+            .map(|unit| state.stats_for_unit(unit).attack_range_km)
+            .max()
+            .unwrap_or(0);
+        let valid_pos = distance_km.is_some_and(|distance| max_range > 0 && distance <= max_range);
         if !valid_pos {
             clear_bombard.push(aid);
             continue;
         }
-        let navy_members: Vec<UnitId> = members
+        let ranged_members: Vec<UnitId> = members
             .into_iter()
             .filter(|uid| {
-                state
-                    .units
-                    .get(uid)
-                    .is_some_and(|u| u.kind == UnitKind::Navy && u.hp > 0)
+                state.units.get(uid).is_some_and(|unit| {
+                    unit.hp > 0
+                        && distance_km.is_some_and(|distance| {
+                            state.stats_for_unit(unit).attack_range_km >= distance
+                        })
+                })
             })
             .collect();
-        if navy_members.is_empty() {
+        if ranged_members.is_empty() {
             clear_bombard.push(aid);
             continue;
         }
@@ -1879,22 +1956,24 @@ fn combat(state: &mut GameState) {
             .filter(|u| u.hp > 0 && u.location == tgt && !state.are_allied(u.owner, owner))
             .map(|u| u.id)
             .collect();
-        let tech_att = 100i64 + state.tech_attack_bonus_percent(owner, UnitKind::Navy) as i64;
         if !hostile_ids.is_empty() {
             let cnt = (hostile_ids.len() as i64).max(1);
             for &hid in &hostile_ids {
                 let h = &state.units[&hid];
                 let mut total_eff: i64 = 0;
-                for &nid in &navy_members {
-                    let navy = &state.units[&nid];
-                    let navy_stats = state.stats_for_unit(navy);
-                    let bonus = navy_stats.bonus_against(h.kind) as i64;
-                    let sup = if navy.supplied {
+                for &attacker_id in &ranged_members {
+                    let attacker = &state.units[&attacker_id];
+                    let attacker_stats = state.stats_for_unit(attacker);
+                    let bonus = attacker_stats.bonus_against(h.kind) as i64;
+                    let sup = if attacker.supplied {
                         100i64
                     } else {
                         state.config.unsupplied_attack_percent as i64
                     };
-                    total_eff += (navy_stats.attack as i64 * bonus * sup * tech_att) / 1_000_000;
+                    let tech_att =
+                        100i64 + state.tech_attack_bonus_percent(owner, attacker.kind) as i64;
+                    total_eff +=
+                        (attacker_stats.attack as i64 * bonus * sup * tech_att) / 1_000_000;
                 }
                 let inc = ((total_eff + cnt / 2) / cnt) as i32;
                 let def =
@@ -1927,7 +2006,7 @@ fn combat(state: &mut GameState) {
                         tgt,
                         "Alerta de Ataque",
                         false,
-                        format!("{pname} está sob bombardeio naval inimigo!"),
+                        format!("{pname} está sob ataque inimigo à distância!"),
                     );
                 }
             }
@@ -2666,6 +2745,56 @@ mod tests {
 
         assert_eq!(s.armies[&army].location, 2);
         assert_eq!(s.players[&1].resources.oil, 10_000 - (400 * 7));
+    }
+
+    #[test]
+    fn artilharia_ataca_contato_visivel_sem_entrar_na_provincia() {
+        let mut s = GameState::demo();
+        s.config
+            .units
+            .get_mut(&UnitKind::Artillery)
+            .unwrap()
+            .attack_range_km = 500;
+        s.config
+            .units
+            .get_mut(&UnitKind::Artillery)
+            .unwrap()
+            .radar_range_km = 500;
+        let artillery = s.spawn_army_for_unit(Unit {
+            id: 704,
+            owner: 1,
+            kind: UnitKind::Artillery,
+            hp: 90,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.spawn_army_for_unit(Unit {
+            id: 705,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        apply(
+            &mut s,
+            1,
+            Command::AttackProvince {
+                army: artillery,
+                target: 2,
+            },
+        )
+        .unwrap();
+        assert_eq!(s.armies[&artillery].location, 1);
+        assert!(s.armies[&artillery].movement.is_none());
+        assert_eq!(s.armies[&artillery].bombard_target, Some(2));
+
+        tick(&mut s);
+        assert!(s.units[&705].hp < 200);
+        assert_eq!(s.armies[&artillery].location, 1);
     }
 
     #[test]
@@ -3694,6 +3823,90 @@ mod tests {
     }
 
     #[test]
+    fn ataque_aereo_reabastece_repete_e_parar_ordena_retorno() {
+        let mut s = GameState::demo();
+        s.config.victory_control_percent = 100;
+        s.config.air_mission_max_km = 2_000;
+        s.config.air_refuel_ticks = 2;
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Airbase,
+            BuildingInstance {
+                kind: BuildingKind::Airbase,
+                hp: 140,
+                max_hp: 140,
+            },
+        );
+        let air = s.spawn_army_for_unit(Unit {
+            id: 811,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 120,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.spawn_army_for_unit(Unit {
+            id: 812,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 2_000,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+        s.players
+            .get_mut(&1)
+            .unwrap()
+            .recon_reveals
+            .insert(2, 10_000);
+
+        apply(
+            &mut s,
+            1,
+            Command::LaunchAirMission {
+                army: air,
+                target: 2,
+                mission: AirMissionKind::Strike,
+            },
+        )
+        .unwrap();
+        assert_eq!(s.armies[&air].repeat_air_strike_target, Some(2));
+
+        for _ in 0..30 {
+            tick(&mut s);
+            if s.armies[&air].air_mission.is_none() && s.armies[&air].refuel_ticks_left > 0 {
+                break;
+            }
+        }
+        assert!(s.armies[&air].refuel_ticks_left > 0);
+        for _ in 0..4 {
+            tick(&mut s);
+            if s.armies[&air].air_mission.is_some() {
+                break;
+            }
+        }
+        assert!(
+            s.armies[&air].air_mission.is_some(),
+            "deve decolar novamente depois de reabastecer"
+        );
+
+        apply(&mut s, 1, Command::CancelArmyMove { army: air }).unwrap();
+        assert_eq!(s.armies[&air].repeat_air_strike_target, None);
+        assert!(s.armies[&air]
+            .air_mission
+            .as_ref()
+            .is_some_and(|mission| mission.returning));
+        for _ in 0..10 {
+            tick(&mut s);
+            if s.armies[&air].air_mission.is_none() {
+                break;
+            }
+        }
+        assert_eq!(s.armies[&air].location, 1);
+        assert!(s.armies[&air].air_mission.is_none());
+    }
+
+    #[test]
     fn j8_ocupacao_moral_recuperacao_e_revolta() {
         let mut s = GameState::demo();
         s.config.victory_control_percent = 100;
@@ -4169,7 +4382,7 @@ mod tests {
 
         assert_eq!(s.armies[&a1].location, s.armies[&a2].location);
         assert!(s.armies[&a1].movement.is_none());
-        assert!(s.armies[&a2].movement.is_none());
+        assert!(s.armies[&a2].movement.is_some());
         assert!(s.units[&901].hp < 100 || s.units[&902].hp < 100);
     }
 
@@ -4208,7 +4421,7 @@ mod tests {
 
         assert_eq!(s.armies[&a1].location, s.armies[&a2].location);
         assert!(s.armies[&a1].movement.is_none());
-        assert!(s.armies[&a2].movement.is_none());
+        assert!(s.armies[&a2].movement.is_some());
     }
 
     #[test]
@@ -4536,7 +4749,8 @@ mod tests {
         .unwrap();
         apply(&mut s, 1, Command::CancelArmyMove { army: air_army }).unwrap();
         let canceled = s.armies[&air_army].air_mission.as_ref().unwrap();
-        assert_eq!(canceled.kind, AirMissionKind::Patrol);
+        assert_eq!(canceled.kind, AirMissionKind::Recon);
+        assert!(canceled.returning);
         assert_eq!(canceled.patrol_fuel_ticks, 0);
         assert_eq!(
             apply(&mut s, 1, Command::FortifyArmy { army: air_army }),

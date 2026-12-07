@@ -326,15 +326,26 @@ impl GameState {
         // só, todas as forças inimigas presentes no local.
         let mut unit_vision_best: BTreeMap<ProvinceId, u32> = BTreeMap::new();
         let mut unit_vision_queue: VecDeque<(ProvinceId, u32)> = VecDeque::new();
+        let active_air_units: BTreeSet<UnitId> = self
+            .armies
+            .values()
+            .filter(|army| army.air_mission.is_some() || army.movement.is_some())
+            .flat_map(|army| army.units.iter().copied())
+            .collect();
         for unit in self.units.values() {
             if !friendly_owners.contains(&unit.owner) {
                 continue;
             }
-            let range = u32::from(
-                self.stats_for_unit(unit)
-                    .vision_range
-                    .saturating_add(self.tech_vision_bonus(unit.owner, unit.kind)),
-            ) * VISION_KM_PER_LEVEL;
+            if unit.kind == UnitKind::Aircraft && !active_air_units.contains(&unit.id) {
+                continue;
+            }
+            let range = self
+                .stats_for_unit(unit)
+                .effective_radar_range_km()
+                .saturating_add(
+                    u32::from(self.tech_vision_bonus(unit.owner, unit.kind))
+                        .saturating_mul(VISION_KM_PER_LEVEL),
+                );
             for (anchor, distance_to_anchor) in
                 force_position_anchors(&self.provinces, unit.location, unit.movement.as_ref())
             {
@@ -617,11 +628,16 @@ impl GameState {
                     UnitKind::Aircraft | UnitKind::Navy | UnitKind::AntiAir
                 )
             {
-                let range_km = if u.kind == UnitKind::AntiAir {
-                    2 * VISION_KM_PER_LEVEL
-                } else {
-                    3 * VISION_KM_PER_LEVEL
-                };
+                if u.kind == UnitKind::Aircraft {
+                    let active = self.armies.values().any(|army| {
+                        army.units.contains(&u.id)
+                            && (army.air_mission.is_some() || army.movement.is_some())
+                    });
+                    if !active {
+                        continue;
+                    }
+                }
+                let range_km = self.stats_for_unit(u).effective_radar_range_km();
                 seeds
                     .entry(u.location)
                     .and_modify(|range| *range = (*range).max(range_km))

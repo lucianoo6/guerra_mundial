@@ -479,6 +479,12 @@ pub struct UnitStats {
     /// Consumo de combustível durante deslocamento, em litros por quilômetro.
     #[serde(default)]
     pub fuel_liters_per_km: u32,
+    /// Alcance máximo de ataque à distância em quilômetros. Zero desativa.
+    #[serde(default)]
+    pub attack_range_km: u32,
+    /// Alcance de detecção da unidade em quilômetros.
+    #[serde(default)]
+    pub radar_range_km: u32,
     pub max_hp: i32,
     pub attack: i32,
     pub defense: i32,
@@ -524,6 +530,14 @@ impl UnitStats {
             self.fuel_liters_per_km
         } else {
             self.upkeep.oil.max(0) as u32
+        }
+    }
+
+    pub fn effective_radar_range_km(&self) -> u32 {
+        if self.radar_range_km > 0 {
+            self.radar_range_km
+        } else {
+            u32::from(self.vision_range).saturating_mul(112)
         }
     }
 
@@ -814,6 +828,8 @@ impl Default for GameConfig {
                     oil: 1,
                 },
                 fuel_liters_per_km: 1,
+                attack_range_km: 0,
+                radar_range_km: 112,
                 max_hp: 100,
                 attack: 10,
                 defense: 3,
@@ -841,6 +857,8 @@ impl Default for GameConfig {
                     oil: 2,
                 },
                 fuel_liters_per_km: 4,
+                attack_range_km: 0,
+                radar_range_km: 112,
                 max_hp: 150,
                 attack: 20,
                 defense: 6,
@@ -872,6 +890,8 @@ impl Default for GameConfig {
                     oil: 3,
                 },
                 fuel_liters_per_km: 7,
+                attack_range_km: 0,
+                radar_range_km: 112,
                 max_hp: 200,
                 attack: 28,
                 defense: 8,
@@ -903,6 +923,8 @@ impl Default for GameConfig {
                     oil: 1,
                 },
                 fuel_liters_per_km: 4,
+                attack_range_km: 250,
+                radar_range_km: 250,
                 max_hp: 90,
                 attack: 32,
                 defense: 2,
@@ -934,6 +956,8 @@ impl Default for GameConfig {
                     oil: 2,
                 },
                 fuel_liters_per_km: 4,
+                attack_range_km: 0,
+                radar_range_km: 224,
                 max_hp: 110,
                 attack: 22,
                 defense: 5,
@@ -961,6 +985,8 @@ impl Default for GameConfig {
                     oil: 6,
                 },
                 fuel_liters_per_km: 5,
+                attack_range_km: 900,
+                radar_range_km: 900,
                 max_hp: 120,
                 attack: 34,
                 defense: 4,
@@ -992,6 +1018,8 @@ impl Default for GameConfig {
                     oil: 5,
                 },
                 fuel_liters_per_km: 40,
+                attack_range_km: 450,
+                radar_range_km: 450,
                 max_hp: 260,
                 attack: 30,
                 defense: 10,

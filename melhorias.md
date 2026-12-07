@@ -272,3 +272,15 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - As velocidades foram padronizadas como **km/h** em toda a configuração e na interface. As distâncias continuam sendo calculadas geograficamente entre os centroides das regiões, e o tempo usa `distância ÷ velocidade × 3600`, convertido em ticks conforme a escala da partida.
 - As aeronaves personalizadas receberam velocidades operacionais baseadas nos modelos reais: F‑16 a 929 km/h, Rafale C a 1.480 km/h, F‑22 a 1.950 km/h e as versões UH‑15/AH‑15B Super Cougar a 262 km/h.
 - Partidas restauradas agora recarregam as definições atuais das unidades cadastradas, garantindo que correções de velocidade também sejam aplicadas às aeronaves já existentes em saves antigos.
+
+## 06/12/2026 — Alcance de ataque e radar em quilômetros
+
+- O painel de tropas passou a configurar separadamente **alcance de ataque (km)** e **alcance de radar/visão (km)** para cada modelo de unidade.
+- Definir o alcance de ataque como `0` desativa o ataque à distância, mantendo infantaria, tanques e outros veículos comuns no combate por encontro.
+- Artilharias e navios podem atacar um contato inimigo visível sem entrar na província do alvo, desde que ele esteja dentro do alcance configurado.
+- Aeronaves só iniciam ataque contra contatos visíveis dentro do alcance configurado; elas voam diretamente ao alvo e retornam à base após a missão.
+- Depois do ataque, aeronaves retornam, reabastecem e repetem automaticamente a missão enquanto o contato continuar válido; o ciclo é cancelado quando o alvo desaparece ou deixa de ser atacável.
+- O botão **Parar** cancela o ciclo automático e ordena que aeronaves em voo retornem imediatamente à base; elas nunca ficam paradas no ar.
+- O círculo de detecção exibido no mapa agora usa diretamente o alcance em quilômetros configurado no painel.
+- Aeronaves paradas na base não revelam inimigos nem exibem radar; a detecção aérea é ativada durante o voo.
+- Ao ocorrer um combate no meio de uma rota, o exército sobrevivente preserva o restante do trajeto e continua rumo ao destino após vencer, sem voltar para a província de origem.

@@ -2,7 +2,7 @@
   const categoryKinds={infantry:'Infantry',mechanized:'Mechanized',tank:'Tank',artillery:'Artillery',antiair:'AntiAir',aircraft:'Aircraft',navy:'Navy'};
   const categoryLabels={infantry:'Infantaria',mechanized:'Mecanizada',tank:'Tanque',artillery:'Artilharia',antiair:'Antiaérea',aircraft:'Aeronave',navy:'Marinha'};
   const buildings=['','Barracks','Factory','Airbase','Port','SupplyDepot','Fortification','RadarStation'];
-  const numberFields=[['max_hp','Vida máxima'],['attack','Ataque'],['defense','Defesa'],['build_ticks','Tempo de produção'],['speed_km_per_hour','Velocidade (km/h)'],['fuel_liters_per_km','Combustível (L/km)'],['sea_speed_percent','Velocidade no mar (%)'],['vision_range','Alcance de visão']];
+  const numberFields=[['max_hp','Vida máxima'],['attack','Ataque'],['defense','Defesa'],['build_ticks','Tempo de produção'],['speed_km_per_hour','Velocidade (km/h)'],['fuel_liters_per_km','Combustível (L/km)'],['attack_range_km','Ataque à distância (km; 0 desativa)'],['radar_range_km','Radar/visão (km)'],['sea_speed_percent','Velocidade no mar (%)'],['vision_range','Visão antiga (compatibilidade)']];
   let troops=[],baseUnits={},technologies=[];
   const status=(message,error=false)=>{const el=document.querySelector('#configStatus');el.textContent=message;el.className='status '+(error?'error':'success')};
   const num=(card,name)=>Number(card.querySelector(`[name="${name}"]`).value);
