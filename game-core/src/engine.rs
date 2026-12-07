@@ -3,7 +3,8 @@ use crate::commands::{
     shortest_distance_km, Command, CommandError,
 };
 use crate::model::*;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 /// Intervalo padrão de renda (também configurável via `GameConfig::income_interval`).
 pub const INCOME_INTERVAL: u64 = 10;
@@ -55,6 +56,39 @@ fn force_position_anchors(state: &GameState, army: &Army) -> Vec<(ProvinceId, u3
 /// Distância entre as posições interpoladas de dois exércitos. No mesmo trecho,
 /// usa diretamente a diferença entre os marcadores; em trechos distintos, usa
 /// a menor combinação entre as extremidades e a malha de províncias.
+/// Dijkstra limitado a `max_km` a partir das âncoras `(província, distância_inicial)`.
+/// Evita percorrer o mapa inteiro (738 províncias) para alcance curto de artilharia/marinha.
+fn distances_within_km(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    starts: &[(ProvinceId, u32)],
+    max_km: u32,
+) -> BTreeMap<ProvinceId, u32> {
+    let mut best: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+    let mut heap: BinaryHeap<Reverse<(u32, ProvinceId)>> = BinaryHeap::new();
+    for &(anchor, offset) in starts {
+        if offset <= max_km && best.get(&anchor).is_none_or(|&prev| offset < prev) {
+            best.insert(anchor, offset);
+            heap.push(Reverse((offset, anchor)));
+        }
+    }
+    while let Some(Reverse((dist, cur))) = heap.pop() {
+        if dist > *best.get(&cur).unwrap_or(&u32::MAX) {
+            continue;
+        }
+        let Some(prov) = provinces.get(&cur) else {
+            continue;
+        };
+        for nb in &prov.neighbors {
+            let next_dist = dist.saturating_add(nb.km);
+            if next_dist <= max_km && best.get(&nb.id).is_none_or(|&prev| next_dist < prev) {
+                best.insert(nb.id, next_dist);
+                heap.push(Reverse((next_dist, nb.id)));
+            }
+        }
+    }
+    best
+}
+
 fn army_distance_km(state: &GameState, first: &Army, second: &Army) -> Option<u32> {
     if let (Some((first_edge, first_pos)), Some((second_edge, second_pos))) = (
         force_edge_position(state, first),
@@ -2107,80 +2141,129 @@ fn combat(state: &mut GameState) {
 
     // Aquisição automática: artilharia e forças navais paradas escolhem o
     // contato hostil visível mais próximo que esteja dentro do alcance.
-    let ranged_owners: BTreeSet<PlayerId> = state
-        .armies
-        .values()
-        .filter(|army| army.movement.is_none() || army.paused)
-        .filter(|army| {
-            army.units.iter().any(|uid| {
-                state.units.get(uid).is_some_and(|unit| {
-                    unit.hp > 0
-                        && unit.kind != UnitKind::Aircraft
-                        && state.stats_for_unit(unit).attack_range_km > 0
-                })
-            })
-        })
-        .map(|army| army.owner)
-        .collect();
-    let visible_hostiles: BTreeMap<PlayerId, BTreeSet<UnitId>> = ranged_owners
-        .into_iter()
-        .map(|owner| {
-            let units = state
-                .visible_for(owner)
-                .units
-                .into_iter()
-                .filter(|(_, unit)| unit.hp > 0 && !state.are_allied(owner, unit.owner))
-                .map(|(unit_id, _)| unit_id)
-                .collect();
-            (owner, units)
-        })
-        .collect();
-    let auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = state
-        .armies
-        .values()
-        .filter(|army| army.movement.is_none() || army.paused)
-        .filter_map(|army| {
-            if state
-                .players
-                .get(&army.owner)
-                .is_none_or(|player| player.resources.metal <= 0)
+    // Pré-indexa exércitos por âncora (1 passada O(N)) para evitar O(N² × Dijkstra) com 50 nações.
+    let mut armies_by_anchor: BTreeMap<ProvinceId, Vec<ArmyId>> = BTreeMap::new();
+    let mut army_anchors_cache: BTreeMap<ArmyId, Vec<(ProvinceId, u32)>> = BTreeMap::new();
+    for army in state.armies.values() {
+        let anchors = force_position_anchors(state, army);
+        for &(anchor, _) in &anchors {
+            armies_by_anchor.entry(anchor).or_default().push(army.id);
+        }
+        army_anchors_cache.insert(army.id, anchors);
+    }
+    let mut visible_hostiles_cache: BTreeMap<PlayerId, BTreeSet<UnitId>> = BTreeMap::new();
+    let mut auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = Vec::new();
+    for army in state.armies.values() {
+        if !(army.movement.is_none() || army.paused) {
+            continue;
+        }
+        let max_range = army
+            .units
+            .iter()
+            .filter_map(|uid| state.units.get(uid))
+            .filter(|unit| unit.hp > 0 && unit.kind != UnitKind::Aircraft)
+            .map(|unit| state.stats_for_unit(unit).attack_range_km)
+            .max()
+            .unwrap_or(0);
+        if max_range == 0 {
+            continue;
+        }
+        if state
+            .players
+            .get(&army.owner)
+            .is_none_or(|player| player.resources.metal <= 0)
+        {
+            auto_targets.push((army.id, None));
+            continue;
+        }
+        let max_radar = army
+            .units
+            .iter()
+            .filter_map(|uid| state.units.get(uid))
+            .filter(|unit| unit.hp > 0)
+            .map(|unit| state.stats_for_unit(unit).effective_radar_range_km())
+            .max()
+            .unwrap_or(0);
+        let Some(attacker_anchors) = army_anchors_cache.get(&army.id) else {
+            continue;
+        };
+        let dist_map = distances_within_km(&state.provinces, attacker_anchors, max_range);
+        let attacker_edge = force_edge_position(state, army);
+        let mut candidates: BTreeSet<ArmyId> = BTreeSet::new();
+        for &prov_id in dist_map
+            .keys()
+            .chain(attacker_anchors.iter().map(|(anchor, _)| anchor))
+        {
+            if let Some(list) = armies_by_anchor.get(&prov_id) {
+                for &cand_id in list {
+                    if cand_id != army.id {
+                        candidates.insert(cand_id);
+                    }
+                }
+            }
+        }
+        let mut best_target: Option<(u32, ProvinceId)> = None;
+        for cand_id in candidates {
+            let Some(hostile) = state.armies.get(&cand_id) else {
+                continue;
+            };
+            if state.are_allied(army.owner, hostile.owner) {
+                continue;
+            }
+            let distance = if let (Some((fe, fp)), Some((se, sp))) =
+                (attacker_edge, force_edge_position(state, hostile))
             {
-                return Some((army.id, None));
-            }
-            let max_range = army
-                .units
-                .iter()
-                .filter_map(|uid| state.units.get(uid))
-                .filter(|unit| unit.hp > 0 && unit.kind != UnitKind::Aircraft)
-                .map(|unit| state.stats_for_unit(unit).attack_range_km)
-                .max()
-                .unwrap_or(0);
-            if max_range == 0 {
-                return None;
-            }
-            let max_radar = army
-                .units
-                .iter()
-                .filter_map(|uid| state.units.get(uid))
-                .filter(|unit| unit.hp > 0)
-                .map(|unit| state.stats_for_unit(unit).effective_radar_range_km())
-                .max()
-                .unwrap_or(0);
-            let visible = visible_hostiles.get(&army.owner)?;
-            let target = state
-                .armies
-                .values()
-                .filter(|hostile| !state.are_allied(army.owner, hostile.owner))
-                .filter_map(|hostile| {
-                    let distance = army_distance_km(state, army, hostile)?;
-                    let already_visible = hostile.units.iter().any(|uid| visible.contains(uid));
-                    (distance <= max_range && (already_visible || distance <= max_radar))
-                        .then_some((distance, hostile.location))
+                if fe == se {
+                    Some(fp.abs_diff(sp))
+                } else {
+                    army_anchors_cache.get(&cand_id).and_then(|h_anchors| {
+                        h_anchors
+                            .iter()
+                            .filter_map(|&(ha, ho)| {
+                                dist_map.get(&ha).map(|&d| d.saturating_add(ho))
+                            })
+                            .min()
+                    })
+                }
+            } else {
+                army_anchors_cache.get(&cand_id).and_then(|h_anchors| {
+                    h_anchors
+                        .iter()
+                        .filter_map(|&(ha, ho)| dist_map.get(&ha).map(|&d| d.saturating_add(ho)))
+                        .min()
                 })
-                .min();
-            Some((army.id, target.map(|(_, province)| province)))
-        })
-        .collect();
+            };
+            let Some(distance) = distance else {
+                continue;
+            };
+            if distance > max_range {
+                continue;
+            }
+            let visible_ok = if distance <= max_radar {
+                true
+            } else {
+                let visible = visible_hostiles_cache.entry(army.owner).or_insert_with(|| {
+                    state
+                        .visible_for(army.owner)
+                        .units
+                        .into_iter()
+                        .filter(|(_, unit)| {
+                            unit.hp > 0 && !state.are_allied(army.owner, unit.owner)
+                        })
+                        .map(|(unit_id, _)| unit_id)
+                        .collect()
+                });
+                hostile.units.iter().any(|uid| visible.contains(uid))
+            };
+            if visible_ok {
+                let cand = (distance, hostile.location);
+                if best_target.is_none_or(|cur| cand < cur) {
+                    best_target = Some(cand);
+                }
+            }
+        }
+        auto_targets.push((army.id, best_target.map(|(_, province)| province)));
+    }
     for (army_id, target) in auto_targets {
         if let Some(army) = state.armies.get_mut(&army_id) {
             army.bombard_target = target;
