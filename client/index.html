@@ -5613,7 +5613,10 @@ function connectWs() {
     } else if (m.type === 'Speed' && m.speed) {
       onSpeedChanged(m.speed);
     } else if (m.error) {
-      logMsg(commandErrorText(m.error), true);
+      const errorText = commandErrorText(m.error);
+      logMsg(errorText, true);
+      showShortcutFeedback(errorText);
+      if ($('mapHud')) $('mapHud').textContent = errorText;
     } else if (m.ok) {
       logMsg(t('evOrderOk'));
     }
@@ -6455,7 +6458,6 @@ function armyAirMissionRangeKm(army, isStrike = false) {
 function hasVisibleHostileAtClient(provinceId) {
   const p = state?.provinces?.[provinceId];
   if (!p) return false;
-  if (p.owner != null && !isAlliedOrSelf(p.owner)) return true;
   return Object.values(state?.units || {}).some(u =>
     u.location === provinceId && !isAlliedOrSelf(u.owner)
   );
@@ -8790,7 +8792,10 @@ function onProvince(id) {
           else send({ type: 'AttackProvince', army: armyId, target: id });
         });
         if (unavailableAircraft > 0) {
-          logMsg(`${unavailableAircraft} aeronave(s) indisponível(is) foram ignoradas.`, true);
+          const msg = `${unavailableAircraft} aeronave(s) indisponível(is): em missão, reabastecendo ou sem Base Aérea operacional.`;
+          logMsg(msg, true);
+          showShortcutFeedback(msg);
+          if ($('mapHud')) $('mapHud').textContent = msg;
         }
       } else if (orderMode === 'move') {
         if (armyIsPureAir(cur) && !provinceHasAlliedAirbase(id)) {
@@ -9075,6 +9080,13 @@ $('btnAttackMode').onclick = () => {
   if (selArmy == null) return;
   orderMode = orderMode === 'attack' ? 'idle' : 'attack';
   routeWaypoints = [];
+  if (orderMode === 'attack') {
+    const army = state?.armies?.[selArmy];
+    if (armyIsPureAir(army)) {
+      const range = armyAirMissionRangeKm(army, true);
+      showShortcutFeedback(`Ataque aéreo: clique numa tropa inimiga visível dentro de ${range} km.`);
+    }
+  }
   render();
 };
 $('btnFortify').onclick = () => {
