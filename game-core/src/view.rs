@@ -120,6 +120,18 @@ pub struct ProvinceView {
     /// Ticks restantes de ocupação (visível apenas fora da Névoa de Guerra).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupation_ticks: Option<u32>,
+    /// Cobertura real de radar do jogador nesta província (bits `RADAR_COVERAGE_*`).
+    /// O cliente pinta a área a partir disto, em vez de um círculo aproximado.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub radar: u8,
+}
+
+pub const RADAR_COVERAGE_GROUND: u8 = 1;
+pub const RADAR_COVERAGE_NAVAL: u8 = 2;
+pub const RADAR_COVERAGE_AIR: u8 = 4;
+
+fn is_zero_u8(value: &u8) -> bool {
+    *value == 0
 }
 
 /// Contato de radar não identificado detectado além do alcance visual direto.
@@ -127,6 +139,12 @@ pub struct ProvinceView {
 pub struct RadarContact {
     pub province: ProvinceId,
     pub signature: DetectionSignature,
+    /// Próxima província do trecho atual quando o contato está em movimento (sem revelar rota futura).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_province: Option<ProvinceId>,
+    /// Progresso atual no trecho `province -> next_province` em milésimos (`0..=1000`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_milli: Option<u16>,
 }
 
 /// Snapshot completo filtrado pela Fog of War de `viewer`.
@@ -425,7 +443,14 @@ impl GameState {
         }
 
         // Só calcula alcance de visão de unidades + radar se ainda houver alvos não resolvidos.
-        let radar_set = self.radar_provinces_for(viewer);
+        let radar_by_signature: BTreeMap<DetectionSignature, BTreeSet<ProvinceId>> = unresolved
+            .iter()
+            .map(|unit| unit.kind.detection_signature())
+            .filter(|sig| *sig != DetectionSignature::VisualOnly)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(|sig| (sig, self.radar_provinces_for_signature(viewer, sig)))
+            .collect();
         let max_pid = self.provinces.keys().next_back().copied().unwrap_or(0) as usize;
         let mut unit_vision_best = vec![0u32; max_pid + 1];
         let mut unit_vision_seen = vec![false; max_pid + 1];
@@ -443,13 +468,16 @@ impl GameState {
             if unit.kind == UnitKind::Aircraft && !active_air_units.contains(&unit.id) {
                 continue;
             }
-            let range = self
-                .stats_for_unit(unit)
-                .effective_radar_range_km()
-                .saturating_add(
-                    u32::from(self.tech_vision_bonus(unit.owner, unit.kind))
-                        .saturating_mul(VISION_KM_PER_LEVEL),
-                );
+            let base_sight = if unit.kind == UnitKind::Aircraft {
+                u32::from(self.stats_for_unit(unit).vision_range)
+                    .saturating_mul(VISION_KM_PER_LEVEL)
+            } else {
+                self.stats_for_unit(unit).effective_radar_range_km()
+            };
+            let range = base_sight.saturating_add(
+                u32::from(self.tech_vision_bonus(unit.owner, unit.kind))
+                    .saturating_mul(VISION_KM_PER_LEVEL),
+            );
             for (anchor, distance_to_anchor) in
                 force_position_anchors(&self.provinces, unit.location, unit.movement.as_ref())
             {
@@ -498,18 +526,12 @@ impl GameState {
                 visible.insert(unit.id);
                 continue;
             }
-            let detected_location = unit
-                .movement
-                .as_ref()
-                .and_then(|movement| {
-                    let crossed_border =
-                        movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
-                    crossed_border
-                        .then(|| movement.path.front().copied())
-                        .flatten()
-                })
-                .unwrap_or(unit.location);
-            if radar_set.contains(&detected_location) {
+            // Contato de radar (blip) também é alvejável, mas só pelo sensor do
+            // domínio certo: o radar antiaéreo não marca tropas terrestres.
+            let Some(coverage) = radar_by_signature.get(&unit.kind.detection_signature()) else {
+                continue;
+            };
+            if anchors.iter().any(|(anchor, _)| coverage.contains(anchor)) {
                 visible.insert(unit.id);
             }
         }
@@ -520,7 +542,11 @@ impl GameState {
     /// Gera a visão completa filtrada por Fog of War para o jogador `viewer`.
     pub fn visible_for(&self, viewer: PlayerId) -> PlayerView {
         let visible_set = self.visible_provinces_for(viewer);
-        let radar_set = self.radar_provinces_for(viewer);
+        let radar_ground =
+            self.radar_provinces_for_signature(viewer, DetectionSignature::GroundRadar);
+        let radar_naval =
+            self.radar_provinces_for_signature(viewer, DetectionSignature::NavalSonar);
+        let radar_air = self.radar_provinces_for_signature(viewer, DetectionSignature::AirRadar);
         let mut friendly_owners = self.allies_of(viewer);
         friendly_owners.insert(viewer);
 
@@ -542,13 +568,16 @@ impl GameState {
             if unit.kind == UnitKind::Aircraft && !active_air_units.contains(&unit.id) {
                 continue;
             }
-            let range = self
-                .stats_for_unit(unit)
-                .effective_radar_range_km()
-                .saturating_add(
-                    u32::from(self.tech_vision_bonus(unit.owner, unit.kind))
-                        .saturating_mul(VISION_KM_PER_LEVEL),
-                );
+            let base_sight = if unit.kind == UnitKind::Aircraft {
+                u32::from(self.stats_for_unit(unit).vision_range)
+                    .saturating_mul(VISION_KM_PER_LEVEL)
+            } else {
+                self.stats_for_unit(unit).effective_radar_range_km()
+            };
+            let range = base_sight.saturating_add(
+                u32::from(self.tech_vision_bonus(unit.owner, unit.kind))
+                    .saturating_mul(VISION_KM_PER_LEVEL),
+            );
             for (anchor, distance_to_anchor) in
                 force_position_anchors(&self.provinces, unit.location, unit.movement.as_ref())
             {
@@ -618,8 +647,8 @@ impl GameState {
                 return true;
             }
 
-            // Em território hostil ou desconhecido, a força é identificada
-            // quando entra no alcance visual real de alguma unidade amiga.
+            // Em território hostil ou desconhecido, a força é identificada visualmente
+            // quando entra no alcance visual real de alguma unidade amiga ou sob reconhecimento ativo.
             let force_anchors = force_position_anchors(&self.provinces, location, movement);
             if force_anchors.iter().any(|(anchor, distance)| {
                 unit_vision_best
@@ -628,16 +657,14 @@ impl GameState {
             }) {
                 return true;
             }
-            let detected_location = movement
-                .and_then(|movement| {
-                    let crossed_border =
-                        movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
-                    crossed_border
-                        .then(|| movement.path.front().copied())
-                        .flatten()
-                })
-                .unwrap_or(location);
-            if radar_set.contains(&detected_location) {
+            // Reconhecimento aéreo/espionagem ativo identifica forças na província alvo.
+            let recon_active = friendly_owners.iter().any(|fid| {
+                self.players
+                    .get(fid)
+                    .and_then(|pl| pl.recon_reveals.get(&location))
+                    .is_some_and(|until| *until > self.tick)
+            });
+            if recon_active {
                 return true;
             }
 
@@ -710,6 +737,14 @@ impl GameState {
                         },
                         morale: (vis && !p.is_sea).then_some(p.morale),
                         occupation_ticks: (vis && !p.is_sea).then_some(p.occupation_ticks),
+                        radar: [
+                            (&radar_ground, RADAR_COVERAGE_GROUND),
+                            (&radar_naval, RADAR_COVERAGE_NAVAL),
+                            (&radar_air, RADAR_COVERAGE_AIR),
+                        ]
+                        .into_iter()
+                        .filter(|(set, _)| set.contains(&p.id))
+                        .fold(0, |mask, (_, bit)| mask | bit),
                     },
                 )
             })
@@ -808,24 +843,48 @@ impl GameState {
             ((total_vp as u64 * self.config.victory_control_percent as u64).div_ceil(100)) as u32
         });
 
-        // Contatos de radar (alcance de radar > visual): RadarStation (alcance +4 saltos) e Navy/Aircraft (+3 saltos)
-        // detectam assinaturas não identificadas fora da visão direta sem revelar quantidade nem composição exata.
+        // Contatos de radar estilo Conflict of Nations:
+        // Qualquer unidade hostil NÃO furtiva e NÃO identificada visualmente que entre na cobertura
+        // de radar do seu domínio (Ground / Naval / Air) aparece como blip anônimo de assinatura,
+        // sem revelar quantidade, tipo exato, HP ou dono.
         let mut radar_contacts_set: BTreeSet<RadarContact> = BTreeSet::new();
         for u in self.units.values() {
+            if self.are_allied(u.owner, viewer)
+                || self.unit_is_stealth(u)
+                || units.contains_key(&u.id)
+            {
+                continue;
+            }
+            let sig = u.kind.detection_signature();
+            let domain_radar = match sig {
+                DetectionSignature::GroundRadar => &radar_ground,
+                DetectionSignature::NavalSonar => &radar_naval,
+                DetectionSignature::AirRadar => &radar_air,
+                DetectionSignature::VisualOnly => continue,
+            };
             let radar_location =
                 force_position_anchors(&self.provinces, u.location, u.movement.as_ref())
                     .into_iter()
-                    .filter(|(anchor, _)| radar_set.contains(anchor))
+                    .filter(|(anchor, _)| domain_radar.contains(anchor))
                     .min_by_key(|(_, distance)| *distance)
                     .map(|(anchor, _)| anchor);
-            if !self.are_allied(u.owner, viewer)
-                && !self.unit_is_stealth(u)
-                && !visible_set.contains(&u.location)
-                && radar_location.is_some()
-            {
+            if let Some(prov) = radar_location {
+                let (contact_prov, next_province, progress_milli) = match u.movement.as_ref() {
+                    Some(mv) if !mv.path.is_empty() => {
+                        let next = mv.path.front().copied();
+                        let total = mv.ticks_total.max(1);
+                        let elapsed = total.saturating_sub(mv.ticks_left.min(total));
+                        let milli =
+                            ((u64::from(elapsed) * 1000) / u64::from(total)).min(1000) as u16;
+                        (u.location, next, Some(milli))
+                    }
+                    _ => (prov, None, None),
+                };
                 radar_contacts_set.insert(RadarContact {
-                    province: radar_location.unwrap_or(u.location),
-                    signature: u.kind.detection_signature(),
+                    province: contact_prov,
+                    signature: sig,
+                    next_province,
+                    progress_milli,
                 });
             }
         }
@@ -852,10 +911,22 @@ impl GameState {
         }
     }
 
-    /// Províncias cobertas por sensores de radar (alcance maior que visão visual direta).
-    pub fn radar_provinces_for(&self, viewer: PlayerId) -> BTreeSet<ProvinceId> {
+    /// Províncias cobertas por sensores de radar para uma assinatura específica (Ground / Naval / Air).
+    /// - `RadarStation`: cobre Terra, Mar e Ar (`config.radar_station_range_km`).
+    /// - `Aircraft` (em voo/missão): cobre Terra, Mar e Ar.
+    /// - `Navy`: cobre Mar e Ar.
+    /// - `AntiAir`: radar de longa distância dedicado a Ar.
+    pub fn radar_provinces_for_signature(
+        &self,
+        viewer: PlayerId,
+        signature: DetectionSignature,
+    ) -> BTreeSet<ProvinceId> {
         let mut friendly = self.allies_of(viewer);
         friendly.insert(viewer);
+        let station_range = self
+            .config
+            .radar_station_range_km
+            .max(RADAR_STATION_RANGE_KM);
         let mut seeds: BTreeMap<ProvinceId, u32> = BTreeMap::new();
         for p in self.provinces.values() {
             if p.owner.is_some_and(|o| friendly.contains(&o))
@@ -863,49 +934,70 @@ impl GameState {
             {
                 seeds
                     .entry(p.id)
-                    .and_modify(|range| *range = (*range).max(RADAR_STATION_RANGE_KM))
-                    .or_insert(RADAR_STATION_RANGE_KM);
+                    .and_modify(|range| *range = (*range).max(station_range))
+                    .or_insert(station_range);
             }
         }
         for u in self.units.values() {
-            if friendly.contains(&u.owner)
-                && matches!(
-                    u.kind,
-                    UnitKind::Aircraft | UnitKind::Navy | UnitKind::AntiAir
-                )
-            {
-                if u.kind == UnitKind::Aircraft {
-                    let active = self.armies.values().any(|army| {
-                        army.units.contains(&u.id)
-                            && (army.air_mission.is_some() || army.movement.is_some())
-                    });
-                    if !active {
-                        continue;
-                    }
+            if !friendly.contains(&u.owner) {
+                continue;
+            }
+            let detects = match (u.kind, signature) {
+                (UnitKind::Aircraft, DetectionSignature::VisualOnly) => false,
+                (UnitKind::Aircraft, _) => true,
+                (UnitKind::Navy, DetectionSignature::NavalSonar | DetectionSignature::AirRadar) => {
+                    true
                 }
-                let range_km = self.stats_for_unit(u).effective_radar_range_km();
-                for (anchor, distance_to_anchor) in
-                    force_position_anchors(&self.provinces, u.location, u.movement.as_ref())
-                {
-                    if distance_to_anchor > range_km {
-                        continue;
-                    }
-                    let remaining = range_km - distance_to_anchor;
-                    seeds
-                        .entry(anchor)
-                        .and_modify(|range| *range = (*range).max(remaining))
-                        .or_insert(remaining);
+                (UnitKind::AntiAir, DetectionSignature::AirRadar) => true,
+                _ => false,
+            };
+            if !detects {
+                continue;
+            }
+            if u.kind == UnitKind::Aircraft {
+                let active = self.armies.values().any(|army| {
+                    army.units.contains(&u.id)
+                        && (army.air_mission.is_some() || army.movement.is_some())
+                });
+                if !active {
+                    continue;
                 }
             }
+            // Mesmo bônus de tecnologia (ex.: Radar Network) que o cliente soma ao anel.
+            let range_km = self
+                .stats_for_unit(u)
+                .effective_radar_range_km()
+                .saturating_add(
+                    u32::from(self.tech_vision_bonus(u.owner, u.kind))
+                        .saturating_mul(VISION_KM_PER_LEVEL),
+                );
+            for (anchor, distance_to_anchor) in
+                force_position_anchors(&self.provinces, u.location, u.movement.as_ref())
+            {
+                if distance_to_anchor > range_km {
+                    continue;
+                }
+                let remaining = range_km - distance_to_anchor;
+                seeds
+                    .entry(anchor)
+                    .and_modify(|range| *range = (*range).max(remaining))
+                    .or_insert(remaining);
+            }
         }
+        let max_id = self.provinces.keys().next_back().copied().unwrap_or(0) as usize;
+        let mut best_rem = vec![0u32; max_id + 1];
+        let mut seen = vec![false; max_id + 1];
         let mut covered = BTreeSet::new();
-        let mut best_rem: BTreeMap<ProvinceId, u32> = BTreeMap::new();
         let mut queue: VecDeque<(ProvinceId, u32)> = VecDeque::new();
         for (pid, range_km) in seeds {
-            covered.insert(pid);
-            best_rem.insert(pid, range_km);
-            if range_km > 0 {
-                queue.push_back((pid, range_km));
+            let idx = pid as usize;
+            if idx <= max_id {
+                seen[idx] = true;
+                best_rem[idx] = range_km;
+                covered.insert(pid);
+                if range_km > 0 {
+                    queue.push_back((pid, range_km));
+                }
             }
         }
         while let Some((cur, remaining_km)) = queue.pop_front() {
@@ -917,13 +1009,25 @@ impl GameState {
                     continue;
                 }
                 let next_remaining = remaining_km - nb.km;
-                covered.insert(nb.id);
-                if best_rem.get(&nb.id).copied().unwrap_or(0) < next_remaining {
-                    best_rem.insert(nb.id, next_remaining);
-                    queue.push_back((nb.id, next_remaining));
+                let idx = nb.id as usize;
+                if idx <= max_id && (!seen[idx] || best_rem[idx] < next_remaining) {
+                    seen[idx] = true;
+                    best_rem[idx] = next_remaining;
+                    covered.insert(nb.id);
+                    if next_remaining > 0 {
+                        queue.push_back((nb.id, next_remaining));
+                    }
                 }
             }
         }
+        covered
+    }
+
+    /// Províncias cobertas por sensores de radar (união de todos os domínios).
+    pub fn radar_provinces_for(&self, viewer: PlayerId) -> BTreeSet<ProvinceId> {
+        let mut covered = self.radar_provinces_for_signature(viewer, DetectionSignature::AirRadar);
+        covered.extend(self.radar_provinces_for_signature(viewer, DetectionSignature::GroundRadar));
+        covered.extend(self.radar_provinces_for_signature(viewer, DetectionSignature::NavalSonar));
         covered
     }
 }
@@ -1441,6 +1545,76 @@ mod tests {
         assert!(!covered.contains(&3));
     }
 
+    fn aircraft_flying_from_1_to_2(s: &mut GameState, radar_km: u32) {
+        let stats = s.config.units.get_mut(&UnitKind::Aircraft).unwrap();
+        stats.radar_range_km = radar_km;
+        stats.vision_range = 0;
+        let aircraft = s.spawn_army_for_unit(Unit {
+            id: 10_020,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        // 75% do trecho de 400 km: a aeronave está a 100 km da província 2.
+        let movement = Movement {
+            path: VecDeque::from([2]),
+            ticks_left: 25,
+            ticks_total: 100,
+            retreating: false,
+            stop: None,
+        };
+        s.armies.get_mut(&aircraft).unwrap().movement = Some(movement.clone());
+        s.units.get_mut(&10_020).unwrap().movement = Some(movement);
+    }
+
+    #[test]
+    fn bonus_de_tecnologia_amplia_cobertura_de_radar_da_aeronave() {
+        let mut s = GameState::demo();
+        aircraft_flying_from_1_to_2(&mut s, 450);
+        let air = DetectionSignature::AirRadar;
+        assert!(!s.radar_provinces_for_signature(1, air).contains(&3));
+
+        s.players
+            .get_mut(&1)
+            .unwrap()
+            .researched_techs
+            .insert("radar_network".into());
+
+        // 450 + 112 (Rede de Radar) - 100 até a província 2 = 462 km >= 400 até a 3.
+        assert!(s.radar_provinces_for_signature(1, air).contains(&3));
+    }
+
+    #[test]
+    fn visao_envia_cobertura_real_de_radar_por_dominio() {
+        let mut s = GameState::demo();
+        s.spawn_army_for_unit(Unit {
+            id: 10_030,
+            owner: 1,
+            kind: UnitKind::AntiAir,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+
+        let view = s.visible_for(1);
+
+        // Antiaérea só cobre o domínio aéreo, e só até seus 224 km.
+        assert_eq!(view.provinces[&1].radar, RADAR_COVERAGE_AIR);
+        assert_eq!(view.provinces[&2].radar, 0);
+
+        aircraft_flying_from_1_to_2(&mut s, 450);
+        let view = s.visible_for(1);
+        assert_eq!(
+            view.provinces[&2].radar,
+            RADAR_COVERAGE_GROUND | RADAR_COVERAGE_NAVAL | RADAR_COVERAGE_AIR
+        );
+        assert_eq!(view.provinces[&3].radar, 0);
+    }
+
     #[test]
     fn invasor_aparece_ao_cruzar_fronteira_antes_do_ponto_de_conquista() {
         let mut s = GameState::demo();
@@ -1676,5 +1850,82 @@ mod tests {
         let v1_aa = s.visible_for(1);
         assert!(v1_aa.units.contains_key(&99));
         assert!(v1_aa.armies.contains_key(&99));
+    }
+
+    #[test]
+    fn radar_station_detecta_blip_anonimo_sem_revelar_composicao_estilo_con() {
+        let mut s = GameState::demo();
+        // RadarStation na província 1 do jogador 1 (alcance padrão 450 km).
+        s.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::RadarStation,
+            BuildingInstance {
+                kind: BuildingKind::RadarStation,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+        // Tanque inimigo na província 2 (300 km de distância: dentro do radar 450 km, fora da visão direta).
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 77,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        let v1 = s.visible_for(1);
+        // Estilo Conflict of Nations: NÃO revela composição/HP do exército, apenas blip anônimo Ground!
+        assert!(!v1.armies.contains_key(&enemy));
+        assert!(!v1.units.contains_key(&77));
+        assert!(v1.radar_contacts.contains(&RadarContact {
+            province: 2,
+            signature: DetectionSignature::GroundRadar,
+            next_province: None,
+            progress_milli: None,
+        }));
+    }
+
+    #[test]
+    fn aeronave_em_voo_mostra_blip_no_radar_e_so_identifica_na_visao_curta() {
+        let mut s = GameState::demo();
+        // Aeronave do jogador 1 em patrulha na província 1 (visão visual 224 km, radar 900 km).
+        let air_id = s.spawn_army_for_unit(Unit {
+            id: 88,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 120,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        s.armies.get_mut(&air_id).unwrap().air_mission = Some(AirMission {
+            kind: AirMissionKind::Patrol,
+            target: 1,
+            home_base: 1,
+            returning: false,
+            patrol_fuel_ticks: 20,
+        });
+        // Tanque inimigo na província 2 (300 km: fora da visão visual de 224 km, dentro do radar aéreo de 900 km).
+        let enemy = s.spawn_army_for_unit(Unit {
+            id: 89,
+            owner: 2,
+            kind: UnitKind::Tank,
+            hp: 200,
+            location: 2,
+            movement: None,
+            supplied: true,
+        });
+
+        let v1 = s.visible_for(1);
+        assert!(!v1.armies.contains_key(&enemy));
+        assert!(!v1.units.contains_key(&89));
+        assert!(v1.radar_contacts.contains(&RadarContact {
+            province: 2,
+            signature: DetectionSignature::GroundRadar,
+            next_province: None,
+            progress_milli: None,
+        }));
     }
 }

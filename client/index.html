@@ -1578,7 +1578,8 @@
     body.hud-hidden #mapHud,
     body.hud-hidden #mapCoords,
     body.hud-hidden #btnLegendToggle,
-    body.hud-hidden #refiningPopover {
+    body.hud-hidden #refiningPopover,
+    body.hud-hidden #radarContactCard {
       display: none !important;
     }
     #btnToggleHud.active {
@@ -1646,6 +1647,79 @@
     #warLayersPanel.collapsed {
       padding-bottom: 6px;
     }
+    /* Blips anônimos de radar (estilo Conflict of Nations) */
+    .radar-blip {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    .radar-blip .rb-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid var(--rb-color, #4ade80);
+      opacity: 0.7;
+      animation: rbPulse 2.2s cubic-bezier(0.2, 0.7, 0.4, 1) infinite;
+    }
+    .radar-blip .rb-core {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fff 0%, var(--rb-color, #4ade80) 48%, rgba(4, 12, 18, 0.9) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow: 0 0 10px var(--rb-color, #4ade80), 0 0 2px #000;
+      display: grid;
+      place-items: center;
+      font: 700 8px/1 var(--font-mono);
+      color: #041017;
+    }
+    .radar-blip.sig-GroundRadar { --rb-color: #4ade80; }
+    .radar-blip.sig-NavalSonar  { --rb-color: #38bdf8; }
+    .radar-blip.sig-AirRadar    { --rb-color: #facc15; }
+    @keyframes rbPulse {
+      0% { transform: scale(0.55); opacity: 0.9; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    #radarContactCard {
+      display: none;
+      position: absolute;
+      left: 14px;
+      bottom: 84px;
+      z-index: 26;
+      width: 286px;
+      background: rgba(11, 16, 23, 0.94);
+      border: 1px solid rgba(74, 222, 128, 0.42);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(10px);
+      border-radius: 3px;
+      overflow: hidden;
+      font-size: 11.5px;
+    }
+    #radarContactCard.open { display: block; }
+    .rc-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: rgba(18, 28, 36, 0.92);
+      border-bottom: 1px solid rgba(74, 222, 128, 0.24);
+      font-family: var(--font-display);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #86efac;
+    }
+    .rc-body { padding: 9px 10px; display: grid; gap: 6px; color: #cbd5e1; }
+    .rc-row { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+    .rc-row small { color: var(--muted); text-transform: uppercase; font-size: 9.5px; }
+    .rc-note { font-size: 10.5px; color: #94a3b8; line-height: 1.38; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 6px; }
+    .rc-acts { display: flex; gap: 6px; padding-top: 2px; }
+    .rc-acts button { flex: 1; font-size: 10px; padding: 5px 7px; }
     .side-tabs {
       background: rgba(12, 16, 22, 0.9);
       border-radius: 2px;
@@ -2856,6 +2930,22 @@
     </div>
 
     <button id="btnLegendToggle" class="sm" type="button" data-i18n="btnLegend">Terrenos</button>
+    <div id="radarContactCard" role="dialog" aria-label="Contato de radar desconhecido">
+      <div class="rc-hdr">
+        <span id="rcTitle">Contato de Radar</span>
+        <button type="button" class="hud-win-btn" id="btnCloseRadarCard" title="Fechar">×</button>
+      </div>
+      <div class="rc-body">
+        <div class="rc-row"><small>Assinatura</small><b id="rcSig">---</b></div>
+        <div class="rc-row"><small>Localização</small><b id="rcProv">---</b></div>
+        <div class="rc-row"><small>Estado</small><b id="rcMove">---</b></div>
+        <div class="rc-note" id="rcNote">Composição, quantidade e nação desconhecidas. Aproxime uma unidade ou envie Reconhecimento aéreo para identificar.</div>
+        <div class="rc-acts">
+          <button type="button" class="sm" id="btnRcInspect">Ver província</button>
+          <button type="button" class="sm primary" id="btnRcCenter">Centralizar</button>
+        </div>
+      </div>
+    </div>
     <button id="btnRestoreHud" type="button" title="Mostrar janelas [F2]">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
       <span>Mostrar janelas [F2]</span>
@@ -5220,6 +5310,19 @@ async function init() {
         'fill-opacity': ['coalesce', ['feature-state', 'fogOpacity'], 0.0],
       },
     });
+    // 4b) Cobertura real de radar enviada pelo servidor (`province.radar`), província a província.
+    const radarCoverageOpacity = 0.12;
+    for (const radarSource of ['prov', 'sea']) {
+      map.addLayer({
+        id: `${radarSource}-radar`,
+        type: 'fill',
+        source: radarSource,
+        paint: {
+          'fill-color': '#34d399',
+          'fill-opacity': ['case', ['>', ['coalesce', ['feature-state', 'radar'], 0], 0], radarCoverageOpacity, 0],
+        },
+      });
+    }
 
     // Halo de visão das tropas que avançam em território hostil/desconhecido (com degradê radial + brilho suave).
     map.addSource('unit-radar', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -5249,11 +5352,30 @@ async function init() {
       id: 'unit-radar-line',
       type: 'line',
       source: 'unit-radar',
-      filter: ['any', ['==', ['get', 'role'], 'rim'], ['==', ['get', 'sensor'], 'aircraft-ring']],
+      filter: ['any',
+        ['all', ['==', ['get', 'role'], 'rim'], ['!=', ['get', 'sensor'], 'station']],
+        ['==', ['get', 'sensor'], 'aircraft-ring'],
+      ],
       paint: {
-        'line-color': ['match', ['get', 'sensor'], 'station', '#fde68a', 'aircraft', '#86efac', 'aircraft-ring', '#86efac', 'air-range', '#e0f2fe', '#bae6fd'],
+        'line-color': ['match', ['get', 'sensor'], 'aircraft', '#86efac', 'aircraft-ring', '#86efac', 'air-range', '#e0f2fe', '#bae6fd'],
         'line-width': ['match', ['get', 'sensor'], 'air-range', 1.8, 'aircraft-ring', 0.8, 1.3],
         'line-opacity': ['match', ['get', 'sensor'], 'air-range', 0.88, 'aircraft-ring', 0.34, 'aircraft', 0.88, 0.78],
+      },
+    });
+    // Estação de Radar: anel dourado tracejado (distingue claramente zona de blips de radar vs. visão visual sólida)
+    map.addLayer({
+      id: 'unit-radar-station-line',
+      type: 'line',
+      source: 'unit-radar',
+      filter: ['any',
+        ['all', ['==', ['get', 'role'], 'rim'], ['==', ['get', 'sensor'], 'station']],
+        ['==', ['get', 'sensor'], 'station-ring'],
+      ],
+      paint: {
+        'line-color': '#fde68a',
+        'line-width': ['match', ['get', 'sensor'], 'station-ring', 0.8, 1.5],
+        'line-dasharray': [5, 4],
+        'line-opacity': ['match', ['get', 'sensor'], 'station-ring', 0.36, 0.85],
       },
     });
     map.addSource('air-radar-sweep', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -5970,6 +6092,9 @@ async function joinSelectedMatch() {
     updateEventBadges();
     armyMarkers.forEach(m => m.marker.remove());
     armyMarkers.clear();
+    radarBlipMarkers.forEach(m => m.marker.remove());
+    radarBlipMarkers.clear();
+    armyMarkers.clear();
     logMsg(t('evConnected', { name: res.player_name, id: res.match_id }));
     hasCenteredOnMatch = false;
     lastAttackAlertTick = 0;
@@ -6027,6 +6152,7 @@ function connectWs() {
       state.armies ||= {};
       state.constructions ||= [];
       state.missiles ||= [];
+      state.radar_contacts ||= [];
       if (m.tick_ms) matchTickMs = Math.max(1, Number(m.tick_ms));
       matchPaused = Boolean(m.paused);
       lastTickAt = performance.now();
@@ -6131,6 +6257,7 @@ function applyDelta(d) {
   if (d.production !== undefined) state.production = d.production;
   if (d.constructions !== undefined) state.constructions = d.constructions;
   if (d.missiles !== undefined) state.missiles = d.missiles;
+  if (d.radar_contacts !== undefined) state.radar_contacts = d.radar_contacts;
   if (d.alliances !== undefined) state.alliances = d.alliances;
   if (d.alliance_proposals !== undefined) state.alliance_proposals = d.alliance_proposals;
   if (d.player_vps) {
@@ -7849,9 +7976,9 @@ function ensurePropLayer() {
     minzoom: PROP_MIN_ZOOM,
     layout: {
       'icon-image': ['step', ['zoom'], ['get', 'iconLo'], PROP_HIRES_ZOOM, ['get', 'iconHi']],
-      'icon-size': ['*', ['coalesce', ['get', 'scale'], 1], ['interpolate', ['exponential', 2], ['zoom'],
-        4, (PROP_REF_PX / PROP_IMAGE_PX) / Math.pow(2, PROP_REF_ZOOM - 4),
-        PROP_REF_ZOOM, PROP_REF_PX / PROP_IMAGE_PX]],
+      'icon-size': ['interpolate', ['exponential', 2], ['zoom'],
+        4, ['*', ['coalesce', ['get', 'scale'], 1], (PROP_REF_PX / PROP_IMAGE_PX) / Math.pow(2, PROP_REF_ZOOM - 4)],
+        PROP_REF_ZOOM, ['*', ['coalesce', ['get', 'scale'], 1], PROP_REF_PX / PROP_IMAGE_PX]],
       'icon-offset': ['get', 'offset'],
       'icon-rotate': ['get', 'rotate'],
       'icon-anchor': 'center',
@@ -8412,13 +8539,24 @@ function renderArmies() {
   const posById = new Map();
   const radarFeatures = [];
   const unitSensorByPosition = new Map();
-  for (const province of Object.values(state.provinces || {})) {
-    const station = province.buildings?.RadarStation;
-    const center = centroids[province.id];
-    if (station?.hp > 0 && center && province.owner != null && isAlliedOrSelf(province.owner)) {
-      radarFeatures.push(...sensorGradientFeatures(center, RADAR_STATION_RANGE_KM, 'station', province.id));
+  // A área das Estações de Radar vem pronta do servidor (`province.radar`, camadas *-radar).
+  const techVisionBonusFor = (ownerId, kind) => {
+    const researched = state?.players?.[ownerId]?.researched_techs;
+    const techs = state?.config?.techs;
+    if (!Array.isArray(researched) || !techs) return 0;
+    let bonus = 0;
+    for (const tid of researched) {
+      const tech = Array.isArray(techs) ? techs.find(x => x.id === tid) : techs[tid];
+      for (const eff of (tech?.effects || [])) {
+        if (eff?.VisionBonus && (eff.VisionBonus.unit == null || eff.VisionBonus.unit === kind)) {
+          bonus += Number(eff.VisionBonus.bonus || 0);
+        } else if (eff?.kind === 'VisionBonus' && (eff.unit == null || eff.unit === kind)) {
+          bonus += Number(eff.bonus || 0);
+        }
+      }
     }
-  }
+    return bonus;
+  };
   const groupBuckets = new Map(); // groupKey -> { key, slotKey, moving, owner, armies: [] }
   for (const a of armies) {
     const units = (a.units || []).map(uid => state.units[uid]).filter(Boolean);
@@ -8432,8 +8570,9 @@ function renderArmies() {
       const visionRange = units.reduce((range, unit) => {
         const definitionId = state.unit_definitions?.[unit.id];
         const stats = state.config?.unit_definitions?.[definitionId]?.stats ?? state.config?.units?.[unit.kind] ?? {};
-        const base = stats.radar_range_km ?? ((stats.vision_range ?? 0) * VISION_KM_PER_LEVEL);
-        return Math.max(range, base);
+        const base = (stats.radar_range_km > 0 ? stats.radar_range_km : ((stats.vision_range ?? 0) * VISION_KM_PER_LEVEL));
+        const techExtra = techVisionBonusFor(a.owner, unit.kind) * VISION_KM_PER_LEVEL;
+        return Math.max(range, base + techExtra);
       }, 0);
       const radiusKm = Math.max(1, visionRange);
       const aircraft = units.every(unit => unit.kind === 'Aircraft');
@@ -8467,11 +8606,13 @@ function renderArmies() {
     g.armies.push(a);
   }
   for (const sensor of unitSensorByPosition.values()) {
-    radarFeatures.push(...sensorGradientFeatures(sensor.pos, sensor.radiusKm, sensor.sensor, sensor.id));
     if (sensor.sensor === 'aircraft') {
-      radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm * 0.5, 'aircraft-ring', `${sensor.id}-inner`, { role: 'ring', fillOpacity: 0 }));
-      radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm * 0.75, 'aircraft-ring', `${sensor.id}-middle`));
+      // A área de radar real vem do servidor por província; aqui fica só o anel de visão
+      // (a varredura animada continua como indicação de radar ativo).
+      radarFeatures.push(sensorCircleFeature(sensor.pos, Math.min(sensor.radiusKm, 2 * VISION_KM_PER_LEVEL), 'unit', `${sensor.id}-sight`, { role: 'rim', fillOpacity: 0 }));
+      continue;
     }
+    radarFeatures.push(...sensorGradientFeatures(sensor.pos, sensor.radiusKm, sensor.sensor, sensor.id));
   }
   activeAirRadarSensors = Array.from(unitSensorByPosition.values()).filter(sensor => sensor.sensor === 'aircraft');
   if (!activeAirRadarSensors.length) map.getSource('air-radar-sweep')?.setData({ type:'FeatureCollection', features:[] });
@@ -8716,9 +8857,109 @@ function renderArmies() {
   if (radarSource) {
     radarSource.setData({ type: 'FeatureCollection', features: radarFeatures });
   }
+  renderRadarBlips();
 
   const anyMoving = updateRoutesAndPositions(now);
   if (anyMoving) ensureMoveAnimation();
+}
+
+const radarBlipMarkers = new Map();
+let activeRadarContact = null;
+function radarBlipPosition(c) {
+  if (c.next_province != null && c.progress_milli != null) {
+    const leg = armyLeg(c.province, c.next_province, c.signature === 'NavalSonar');
+    if (leg && leg.length >= 2) {
+      const t = Math.max(0, Math.min(1, c.progress_milli / 1000));
+      return wrapLonLat(alongLine(leg, t).pos);
+    }
+  }
+  return centroids[c.province] || null;
+}
+function openRadarContactCard(c, pos) {
+  activeRadarContact = { contact: c, pos };
+  const sigNames = {
+    GroundRadar: currentLang === 'en' ? '● Ground signature' : '● Assinatura Terrestre',
+    NavalSonar:  currentLang === 'en' ? '◆ Naval signature' : '◆ Assinatura Naval',
+    AirRadar:    currentLang === 'en' ? '▲ Air signature' : '▲ Assinatura Aérea',
+  };
+  const provName = state?.provinces?.[c.province]?.name || `#${c.province}`;
+  const nextName = c.next_province != null ? (state?.provinces?.[c.next_province]?.name || `#${c.next_province}`) : null;
+  $('rcTitle').textContent = currentLang === 'en' ? 'Unidentified Radar Contact' : 'Contato de Radar Desconhecido';
+  $('rcSig').textContent = sigNames[c.signature] || sigNames.GroundRadar;
+  $('rcProv').textContent = nextName ? `${provName} → ${nextName}` : provName;
+  $('rcMove').textContent = nextName
+    ? (currentLang === 'en' ? 'Moving' : 'Em movimento')
+    : (currentLang === 'en' ? 'Stationary' : 'Estacionário');
+  $('radarContactCard')?.classList.add('open');
+}
+$('btnCloseRadarCard')?.addEventListener('click', () => {
+  activeRadarContact = null;
+  $('radarContactCard')?.classList.remove('open');
+});
+$('btnRcInspect')?.addEventListener('click', () => {
+  if (!activeRadarContact) return;
+  const pid = activeRadarContact.contact.province;
+  $('radarContactCard')?.classList.remove('open');
+  onProvince(pid);
+});
+$('btnRcCenter')?.addEventListener('click', () => {
+  if (!activeRadarContact?.pos || !mapReady || !map) return;
+  map.easeTo({ center: activeRadarContact.pos, zoom: Math.max(map.getZoom(), 3.6), duration: 400 });
+});
+
+function renderRadarBlips() {
+  if (!mapReady || !map || !state) return;
+  const contacts = Array.isArray(state.radar_contacts) ? state.radar_contacts : [];
+  const seen = new Set();
+  const sigMeta = {
+    GroundRadar: { glyph: '●', label: currentLang === 'en' ? 'Ground' : 'Terrestre', offset: [0, 0] },
+    NavalSonar:  { glyph: '◆', label: currentLang === 'en' ? 'Naval' : 'Naval', offset: [10, -8] },
+    AirRadar:    { glyph: '▲', label: currentLang === 'en' ? 'Air' : 'Aérea', offset: [-10, -10] },
+  };
+  for (const c of contacts) {
+    const pos = radarBlipPosition(c);
+    if (!pos) continue;
+    const key = `${c.province}|${c.next_province ?? ''}|${c.signature}`;
+    seen.add(key);
+    const meta = sigMeta[c.signature] || sigMeta.GroundRadar;
+    const provName = state.provinces?.[c.province]?.name || `#${c.province}`;
+    const tip = currentLang === 'en'
+      ? `RADAR CONTACT (${meta.label}) · ${provName} · Unidentified force (click for details)`
+      : `CONTATO DE RADAR (${meta.label}) · ${provName} · Força não identificada (clique para detalhes)`;
+    let rec = radarBlipMarkers.get(key);
+    if (!rec) {
+      const el = document.createElement('div');
+      el.className = `radar-blip sig-${c.signature}`;
+      el.innerHTML = `<span class="rb-ring"></span><span class="rb-core">${meta.glyph}</span>`;
+      el.title = tip;
+      el.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const cur = rec.contact || c;
+        const curPos = rec.pos || pos;
+        if (selArmy != null && orderMode !== 'idle') {
+          onProvince(cur.province);
+        } else {
+          openRadarContactCard(cur, curPos);
+        }
+      });
+      const marker = new maplibregl.Marker({ element: el, anchor: 'center', offset: meta.offset })
+        .setLngLat(pos)
+        .addTo(map);
+      rec = { marker, el, contact: c, pos };
+      radarBlipMarkers.set(key, rec);
+    } else {
+      rec.contact = c;
+      rec.pos = pos;
+      rec.el.title = tip;
+      rec.marker.setLngLat(pos);
+    }
+  }
+  for (const [key, rec] of radarBlipMarkers) {
+    if (!seen.has(key)) {
+      rec.marker.remove();
+      radarBlipMarkers.delete(key);
+    }
+  }
 }
 
 function onArmyClick(armyId, groupIds = [armyId]) {
@@ -9069,9 +9310,10 @@ function render() {
     const myIso = playerIso3(myId);
     Object.values(state.provinces).forEach(pr => {
       if (pr.is_sea) {
-        const skey = `sea|${pr.visible}`;
+        const radar = pr.radar || 0;
+        const skey = `sea|${pr.visible}|${radar}`;
         if (appliedVisual.get(pr.id) !== skey) {
-          map.setFeatureState({ source: 'sea', id: pr.id }, { visible: pr.visible });
+          map.setFeatureState({ source: 'sea', id: pr.id }, { visible: pr.visible, radar });
           appliedVisual.set(pr.id, skey);
         }
         return;
@@ -9114,10 +9356,12 @@ function render() {
           ownerOpacity = 0.58;
         }
       }
-      const fogOpacity = pr.visible ? 0.0 : 0.78;
-      const key = `${mapLayerMode}|${c}|${ownerOpacity}|${fogOpacity}`;
+      const radar = pr.radar || 0;
+      // Sob cobertura de radar a névoa fica um pouco mais clara para a área ser legível.
+      const fogOpacity = pr.visible ? 0.0 : (radar ? 0.62 : 0.78);
+      const key = `${mapLayerMode}|${c}|${ownerOpacity}|${fogOpacity}|${radar}`;
       if (appliedVisual.get(pr.id) !== key) {
-        map.setFeatureState({ source: 'prov', id: pr.id }, { color: c, ownerOpacity, fogOpacity });
+        map.setFeatureState({ source: 'prov', id: pr.id }, { color: c, ownerOpacity, fogOpacity, radar });
         appliedVisual.set(pr.id, key);
       }
     });

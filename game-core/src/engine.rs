@@ -5922,8 +5922,8 @@ mod tests {
         });
         let view = s.visible_for(1);
         assert!(
-            view.units.contains_key(&9),
-            "unidade dentro da cobertura do radar deve ser revelada"
+            !view.units.contains_key(&9),
+            "estilo Conflict of Nations: RadarStation não revela composição exata fora da visão visual"
         );
         assert!(
             view.radar_contacts
