@@ -221,6 +221,14 @@ fn default_radar_station_range_km() -> u32 {
     450
 }
 
+fn default_air_intercept_radius_km() -> u32 {
+    300
+}
+
+fn default_air_intercept_cooldown_ticks() -> u32 {
+    5
+}
+
 fn default_air_recon_duration_ticks() -> u32 {
     15
 }
@@ -737,6 +745,12 @@ pub struct GameConfig {
     pub air_mission_max_km: u32,
     #[serde(default = "default_radar_station_range_km")]
     pub radar_station_range_km: u32,
+    /// Raio (km) em que caças em patrulha interceptam aeronaves hostis (0 desliga).
+    #[serde(default = "default_air_intercept_radius_km")]
+    pub air_intercept_radius_km: u32,
+    /// Ticks entre duas interceptações da mesma patrulha.
+    #[serde(default = "default_air_intercept_cooldown_ticks")]
+    pub air_intercept_cooldown_ticks: u32,
     /// Duração (ticks) da revelação de reconhecimento aéreo sobre a província alvo (J7).
     #[serde(default = "default_air_recon_duration_ticks")]
     pub air_recon_duration_ticks: u32,
@@ -1163,6 +1177,8 @@ impl Default for GameConfig {
             building_combat_damage: default_building_combat_damage(),
             air_mission_max_km: default_air_mission_max_km(),
             radar_station_range_km: default_radar_station_range_km(),
+            air_intercept_radius_km: default_air_intercept_radius_km(),
+            air_intercept_cooldown_ticks: default_air_intercept_cooldown_ticks(),
             air_recon_duration_ticks: default_air_recon_duration_ticks(),
             naval_bombard_building_damage: default_naval_bombard_building_damage(),
             conquest_initial_morale: default_conquest_initial_morale(),

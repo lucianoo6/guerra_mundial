@@ -6,6 +6,8 @@ use crate::model::*;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
+mod air_intercept;
+
 /// Intervalo padrão de renda (também configurável via `GameConfig::income_interval`).
 pub const INCOME_INTERVAL: u64 = 10;
 
@@ -746,6 +748,7 @@ fn movement(state: &mut GameState) {
     let mut air_arrivals: Vec<(ArmyId, AirMission)> = Vec::new();
 
     // 0) Atualiza timers de reabastecimento aéreo, cooldown AA, cancelamento de embarque e patrulhas aéreas.
+    air_intercept::tick_intercept_cooldowns(state);
     let mut patrol_returns: Vec<(ArmyId, AirMission)> = Vec::new();
     for a in state.armies.values_mut() {
         a.refuel_ticks_left = a.refuel_ticks_left.saturating_sub(1);
@@ -1218,6 +1221,8 @@ fn movement(state: &mut GameState) {
 
     // 1b) Defesa AA passiva dispara contra aeronaves que entraram no envelope AA antes da resolução do alvo.
     passive_aa_defense(state);
+    // 1b') Caças em patrulha interceptam aeronaves hostis dentro do raio de patrulha.
+    air_intercept::air_patrol_interception(state);
 
     // 1c) J7: Resolução de missões aéreas (ataque/reconhecimento/patrulha/ferry) e retorno obrigatório à base.
     for (aid, mission) in air_arrivals {
@@ -1686,6 +1691,7 @@ fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, mission: AirMis
                 target: mission.target,
                 returning: true,
                 patrol_fuel_ticks: 0,
+                intercept_cooldown_ticks: 0,
             });
         }
         for uid in surviving_members {
@@ -2708,6 +2714,7 @@ mod tests {
                 target: 2,
                 returning: true,
                 patrol_fuel_ticks: 0,
+                intercept_cooldown_ticks: 0,
             });
             s.units.get_mut(&uid).unwrap().movement = Some(movement);
         }

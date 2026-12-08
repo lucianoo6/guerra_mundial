@@ -90,30 +90,6 @@ pub enum AmphibiousState {
     },
 }
 
-/// Estado detalhado de missão aérea (patrulha, reabastecimento, retorno).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "state")]
-pub enum AirMissionState {
-    Idle {
-        base_node_id: ProvinceId,
-    },
-    FlyingToTarget {
-        target: ProvinceId,
-        kind: AirMissionKind,
-    },
-    Patrolling {
-        center: ProvinceId,
-        remaining_fuel_ticks: u32,
-    },
-    ReturningToBase {
-        base_node_id: ProvinceId,
-    },
-    Refueling {
-        base_node_id: ProvinceId,
-        remaining_ticks: u32,
-    },
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resources {
     pub money: i64,
@@ -236,6 +212,9 @@ pub struct AirMission {
     /// Ticks restantes de combustível em patrulha aérea.
     #[serde(default)]
     pub patrol_fuel_ticks: u32,
+    /// Ticks até a patrulha poder interceptar de novo (0 = pronta).
+    #[serde(default)]
+    pub intercept_cooldown_ticks: u32,
 }
 
 /// Tipo de operação de espionagem (J8).

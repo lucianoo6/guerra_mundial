@@ -826,6 +826,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     target: to,
                     returning: false,
                     patrol_fuel_ticks: 0,
+                    intercept_cooldown_ticks: 0,
                 });
                 if aircraft_transfer {
                     a.home_base = Some(from);
@@ -1008,6 +1009,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     target: route_target,
                     returning: false,
                     patrol_fuel_ticks: 0,
+                    intercept_cooldown_ticks: 0,
                 });
                 if aircraft_transfer {
                     a.home_base = Some(from);
@@ -1534,6 +1536,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     } else {
                         0
                     },
+                    intercept_cooldown_ticks: 0,
                 });
                 a.repeat_air_strike_target = (mission == AirMissionKind::Strike).then_some(target);
             }

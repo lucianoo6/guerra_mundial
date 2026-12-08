@@ -1924,6 +1924,7 @@ mod tests {
             home_base: 1,
             returning: false,
             patrol_fuel_ticks: 20,
+            intercept_cooldown_ticks: 0,
         });
         // Tanque inimigo na província 2 (300 km: fora da visão visual de 224 km, dentro do radar aéreo de 900 km).
         let enemy = s.spawn_army_for_unit(Unit {
