@@ -616,6 +616,20 @@
     overflow: hidden;
   }
   .army-group.selected { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35); }
+  /* Estado de interceptação de patrulhas/interceptadores aéreos (painel da tropa). */
+  .air-intercept-status {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 8px 4px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.5px;
+    border-left: 2px solid #38bdf8;
+    color: #38bdf8;
+  }
+  .air-intercept-status.cooldown { border-left-color: #f59e0b; color: #f59e0b; }
+  .air-intercept-status .muted { color: #9aa5b4; }
   .army-group-hdr {
     display: flex;
     align-items: center;
@@ -3768,6 +3782,9 @@ const I18N = {
     airPatrolLbl: 'Patrulha Aérea',
     airReconLbl: 'Recon Aéreo',
     returningBase: 'Retornando à base',
+    interceptReady: 'Interceptação pronta',
+    interceptCooldown: 'Recarga {n}t',
+    orbitFuel: 'Órbita {n}t',
     headingTo: 'Rumo a {p}',
     bombarding: 'Bombardeando {p}',
     defShort: 'Def',
@@ -4035,6 +4052,9 @@ const I18N = {
     airPatrolLbl: 'Air Patrol',
     airReconLbl: 'Air Recon',
     returningBase: 'Returning to base',
+    interceptReady: 'Intercept ready',
+    interceptCooldown: 'Reloading {n}t',
+    orbitFuel: 'Orbit {n}t',
     headingTo: 'Heading to {p}',
     bombarding: 'Bombarding {p}',
     defShort: 'Def',
@@ -7114,6 +7134,28 @@ function armyIsPureNavy(army) {
 function airMissionLoiters(mission) {
   return mission?.kind === 'Patrol' || mission?.kind === 'Intercept';
 }
+/** Estado de interceptação de uma patrulha/interceptador em missão, ou `null`. */
+function airInterceptStatus(army) {
+  const mission = army?.air_mission;
+  const radiusKm = state?.config?.air_intercept_radius_km ?? 0;
+  if (!airMissionLoiters(mission) || mission.returning || radiusKm <= 0) return null;
+  const cooldown = Number(mission.intercept_cooldown_ticks || 0);
+  return {
+    ready: cooldown === 0,
+    label: cooldown === 0 ? t('interceptReady') : t('interceptCooldown', { n: cooldown }),
+    detail: `${fmtNum(radiusKm)} km · ${t('orbitFuel', { n: Number(mission.patrol_fuel_ticks || 0) })}`,
+  };
+}
+function paintAirInterceptStatus(el, status) {
+  el.classList.toggle('cooldown', !status.ready);
+  el.replaceChildren();
+  const label = document.createElement('span');
+  label.textContent = status.label;
+  const detail = document.createElement('span');
+  detail.className = 'muted';
+  detail.textContent = status.detail;
+  el.append(label, detail);
+}
 function armyIsPureAir(army) {
   const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
   return us.length > 0 && us.every(u => u.kind === 'Aircraft');
@@ -9222,6 +9264,7 @@ function renderRoster() {
       a.attack_target,
       a.movement ? [a.movement.path[a.movement.path.length - 1], a.movement.retreating] : null,
       (a.units || []).map(uid => [uid, state.units[uid]?.hp]),
+      Boolean(airInterceptStatus(a)),
     ]),
   ]);
   if (sig === lastRosterSig) {
@@ -9235,6 +9278,9 @@ function renderRoster() {
         const verb = army.paused ? `${t('paused')} → ` : army.movement.retreating ? `${t('retreating')} → ` : army.attack_target != null ? `${t('assault')} → ` : '→ ';
         el.textContent = `${verb}${destName} (${formatEta(estimateArmyEtaTicks(army))})`;
       }
+      const interceptEl = box.querySelector(`[data-intercept-status="${army.id}"]`);
+      const interceptStatus = interceptEl && airInterceptStatus(army);
+      if (interceptStatus) paintAirInterceptStatus(interceptEl, interceptStatus);
     });
     updateArmyActionButtons();
     return;
@@ -9284,6 +9330,14 @@ function renderRoster() {
       }
     };
     grp.appendChild(hdr);
+    const interceptStatus = isOwn ? airInterceptStatus(army) : null;
+    if (interceptStatus) {
+      const statusEl = document.createElement('div');
+      statusEl.className = 'air-intercept-status';
+      statusEl.dataset.interceptStatus = String(army.id);
+      paintAirInterceptStatus(statusEl, interceptStatus);
+      grp.appendChild(statusEl);
+    }
 
     units.forEach(u => {
       const item = document.createElement('div');
@@ -9483,7 +9537,9 @@ function render() {
     if (a.air_mission) {
       const mKind = { Strike: t('airStrikeLbl'), Intercept: t('airInterceptLbl'), Patrol: t('airPatrolLbl') }[a.air_mission.kind] || t('airReconLbl');
       const phase = a.air_mission.returning ? t('returningBase') : t('headingTo', { p: state.provinces[a.air_mission.target]?.name || '?' });
-      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${mKind}: ${phase}`);
+      const intercept = airInterceptStatus(a);
+      const interceptTxt = intercept ? ` · ${intercept.label}` : '';
+      parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${mKind}: ${phase}${interceptTxt}`);
     } else if (a.bombard_target != null) {
       parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${t('bombarding', { p: state.provinces[a.bombard_target]?.name || '?' })}`);
     } else if (moving) {
