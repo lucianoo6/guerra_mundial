@@ -11,7 +11,7 @@
 //! hostil detectado pelo radar aéreo mais próximo dentro de
 //! `config.air_intercept_pursuit_km`, gastando combustível de órbita.
 
-use super::{army_distance_km, prune_dead_units_and_empty_armies, provinces_in_army_range};
+use super::{army_distance_km, provinces_in_army_range, prune_dead_units_and_empty_armies};
 use crate::commands::{air_direct_ticks, set_army_movement, shortest_distance_km};
 use crate::model::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,7 +118,8 @@ fn pursue_contacts(state: &mut GameState, engaged: &BTreeSet<ArmyId>) {
         let radar = air_radar
             .entry(owner)
             .or_insert_with(|| state.radar_coverage_for(owner).air);
-        let Some((from, to, members)) = nearest_detected_contact(state, hunter_id, radar, pursuit_km)
+        let Some((from, to, members)) =
+            nearest_detected_contact(state, hunter_id, radar, pursuit_km)
         else {
             continue;
         };
@@ -410,7 +411,11 @@ mod tests {
         raider
     }
 
-    fn launch_intercept(s: &mut GameState, army: ArmyId, target: ProvinceId) -> Result<(), crate::commands::CommandError> {
+    fn launch_intercept(
+        s: &mut GameState,
+        army: ArmyId,
+        target: ProvinceId,
+    ) -> Result<(), crate::commands::CommandError> {
         crate::commands::apply(
             s,
             1,
@@ -429,13 +434,22 @@ mod tests {
         let fighter = spawn_aircraft(&mut s, 800, 1, 1);
 
         hostile_raider_at(&mut s, 2);
-        assert!(launch_intercept(&mut s, fighter, 2).is_err(), "sem radar, não há contato");
+        assert!(
+            launch_intercept(&mut s, fighter, 2).is_err(),
+            "sem radar, não há contato"
+        );
 
         airbase(&mut s, 1, BuildingKind::RadarStation); // 450 km cobre a província 2
-        assert!(launch_intercept(&mut s, fighter, 3).is_err(), "nenhum contato em 3");
+        assert!(
+            launch_intercept(&mut s, fighter, 3).is_err(),
+            "nenhum contato em 3"
+        );
         launch_intercept(&mut s, fighter, 2).unwrap();
         let army = &s.armies[&fighter];
-        assert_eq!(army.air_mission.as_ref().unwrap().kind, AirMissionKind::Intercept);
+        assert_eq!(
+            army.air_mission.as_ref().unwrap().kind,
+            AirMissionKind::Intercept
+        );
         assert!(army.air_mission.as_ref().unwrap().patrol_fuel_ticks > 0);
     }
 
