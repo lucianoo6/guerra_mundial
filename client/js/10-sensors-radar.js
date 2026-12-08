@@ -195,6 +195,7 @@ function renderArmies() {
       slotKey = `M:${a.location}->${to}:${bucket}`;
       groupKey = `${slotKey}|O:${a.owner}|D:${armyDomain(a)}`;
     }
+    if (armyUsesTransport(a)) groupKey += '|transport';
     let g = groupBuckets.get(groupKey);
     if (!g) {
       g = { key: groupKey, slotKey, moving, owner: a.owner, armies: [] };
@@ -345,9 +346,11 @@ function renderArmies() {
       armyMarkers.set(army.id, m);
     }
 
-    if (m.lastKind !== primary.kind) {
-      m.symSpan.innerHTML = UNIT_SYMBOLS[primary.kind] || '';
-      m.lastKind = primary.kind;
+    const transporting = armyUsesTransport(army);
+    const displayKind = transporting ? 'Navy' : primary.kind;
+    if (m.lastKind !== displayKind) {
+      m.symSpan.innerHTML = UNIT_SYMBOLS[displayKind] || '';
+      m.lastKind = displayKind;
     }
     if (m.lastOwner !== army.owner) {
       const fHtml = flagHtmlForIso3(playerIso3(army.owner), 'xs');
@@ -367,7 +370,7 @@ function renderArmies() {
     const isAir = primary.kind === 'Aircraft';
     m.wrap.dataset.groupArmyIds = groupArmies.map(a => a.id).join(',');
     const isAirborne = isAir && (moving || Boolean(army.air_mission));
-    const sprite = spriteZoom ? resolveArmySprite(army, primary.kind, fac, m, scale, spritePx) : null;
+    const sprite = spriteZoom || transporting ? resolveArmySprite(army, displayKind, fac, m, scale, spritePx) : null;
     m.wrap.classList.toggle('sprite-mode', Boolean(sprite));
     m.wrap.classList.toggle('is-air', isAir);
     if (sprite) {
@@ -424,7 +427,13 @@ function renderArmies() {
     }
 
     const etaTicks = moving ? estimateArmyEtaTicks(army) : 0;
-    if (moving) {
+    const loading = ['Embarking', 'Disembarking'].includes(army.amphibious?.state);
+    if (loading) {
+      const remaining = army.amphibious.total_ticks - army.amphibious.progress_ticks;
+      const phase = army.amphibious.state === 'Embarking' ? 'transportEmbarking' : 'transportDisembarking';
+      m.etaEl.style.display = 'block';
+      m.etaEl.textContent = `${t(phase)} · ${formatEta(remaining)}`;
+    } else if (moving) {
       m.etaEl.style.display = 'block';
       m.etaEl.textContent = army.paused ? `${t('paused').toUpperCase()} (${formatEta(etaTicks)})` : formatEta(etaTicks);
     } else {

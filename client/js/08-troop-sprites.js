@@ -63,7 +63,7 @@ function armyScreenDirection(army, now = performance.now()) {
     return SPRITE_DIRECTIONS[Math.round(deg / 45) % 8];
   }
   if (!mv || !mv.path || !mv.path.length) return null;
-  const navy = isNavyArmy(army);
+  const navy = usesSeaMovementLine(army);
   let from = armyAnchor(army.location, mv.path[0], navy);
   let to = armyAnchor(mv.path[0], army.location, navy);
   if (!from || !to) return null;
@@ -183,8 +183,9 @@ function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
   const small = displayPx * scale * (window.devicePixelRatio || 1) <= SPRITE_HIRES_DEVICE_PX;
   const { key, entry } = requestTintedSprite(troop, dir, small, fac.color);
   if (entry.status !== 'ready') {
-    // Enquanto carrega, reaproveita o último sprite desenhado neste marcador.
-    return m.spriteKey ? { key: m.spriteKey, canvas: null, transform: m.spriteTransform } : null;
+    // Reaproveita apenas outro ângulo do mesmo veículo enquanto carrega.
+    return m.spriteKey?.startsWith(`${troop.id}|`)
+      ? { key: m.spriteKey, canvas: null, transform: m.spriteTransform } : null;
   }
   const raw = troop.transforms ? troop.transforms[dir] : '';
   const transform = SPRITE_SAFE_TRANSFORMS.has(raw) ? raw : '';

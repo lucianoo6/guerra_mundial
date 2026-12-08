@@ -3548,6 +3548,7 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
     )
     .unwrap();
     assert_eq!(s.armies[&land_army].amphibious, AmphibiousState::OnLand);
+    let ticks_before = s.armies[&land_army].movement.as_ref().unwrap().ticks_left;
     tick(&mut s);
     assert!(
         matches!(
@@ -3562,6 +3563,14 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
     assert_eq!(s.armies[&land_army].location, 1, "imóvel durante Embarking");
 
     run(&mut s, 3);
+    assert_eq!(
+        s.armies[&land_army].movement.as_ref().unwrap().ticks_left,
+        ticks_before
+    );
+    assert!(s.players[&1]
+        .intel_reports
+        .iter()
+        .any(|report| report.category == "Embarque"));
     assert_eq!(
         s.armies[&land_army].amphibious,
         AmphibiousState::TransportShip,

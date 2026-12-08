@@ -301,6 +301,8 @@ pub(super) fn movement(state: &mut GameState) {
                                     a.amphibious = AmphibiousState::TransportShip;
                                 }
                             }
+                            state.push_intel_report(owner, loc, "Embarque", true,
+                                format!("Exército #{aid} iniciou embarque no RFA Lyme Bay ({total} ticks)."));
                             continue;
                         }
                     }
@@ -473,6 +475,13 @@ pub(super) fn movement(state: &mut GameState) {
                     total_ticks: total,
                 };
             }
+            state.push_intel_report(
+                owner,
+                new_loc,
+                "Desembarque",
+                true,
+                format!("Exército #{aid} iniciou desembarque do RFA Lyme Bay ({total} ticks)."),
+            );
         }
 
         for uid in members {

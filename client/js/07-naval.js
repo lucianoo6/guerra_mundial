@@ -338,7 +338,16 @@ function setMapCursorClass(cls) {
   }
 }
 
+let maritimePreviewArmyId = null;
+
+function setMaritimePreviewArmy(id) {
+  if (maritimePreviewArmyId === id) return;
+  maritimePreviewArmyId = id;
+  updateRoutesAndPositions(performance.now());
+}
+
 function clearOrderPreview() {
+  setMaritimePreviewArmy(null);
   hoverProvId = null;
   hoverPoint = null;
   const tip = $('orderPreviewTip');
@@ -638,6 +647,30 @@ function amphibiousPathLine(path) {
   return unwrapLine(coords.filter(Boolean));
 }
 
+function activeAmphibiousLine(army, position, now) {
+  const movement = army.movement;
+  const coords = [position];
+  let from = army.location;
+  for (const [index, to] of movement.path.entries()) {
+    const bySea = isSeaProvince(from) || isSeaProvince(to);
+    const leg = armyLeg(from, to, bySea);
+    if (!leg) break;
+    const at = index === 0 ? armyMoveFraction(army, now) : 0;
+    const current = alongLine(leg, at);
+    const stop = movement.stop;
+    if (stop?.from === from && stop.to === to) {
+      const end = alongLine(leg, stop.progress_per_mille / 1000);
+      if (end && current) coords.push(...leg.slice(leg.length - current.rest.length, leg.length - end.rest.length), end.pos);
+      break;
+    }
+    const remaining = index === 0 ? current?.rest : leg;
+    if (remaining) coords.push(...remaining);
+    if (bySea && !isSeaProvince(to) && centroids[to]) coords.push(centroids[to]);
+    from = to;
+  }
+  return unwrapLine(coords);
+}
+
 function updateOrderPreview(targetId, pt) {
   const tip = $('orderPreviewTip');
   const src = map && mapReady ? map.getSource('preview-route') : null;
@@ -648,6 +681,7 @@ function updateOrderPreview(targetId, pt) {
   const freeMovePreview = army && army.owner === me() && orderMode === 'idle' && !armyHasOnlyAircraft(army) && !isNavyArmy(army);
   const activeFriendly = army && army.owner === me() && (orderMode !== 'idle' || freeMovePreview);
   if (!isMissile && !activeFriendly) {
+    setMaritimePreviewArmy(null);
     if (tip) tip.style.display = 'none';
     src.setData({ type: 'FeatureCollection', features: [] });
     return false;
@@ -658,6 +692,7 @@ function updateOrderPreview(targetId, pt) {
     const road = roadUnderCursor(pt);
     const plan = road && previewRoadFromArmy(army, road);
     if (plan) {
+      setMaritimePreviewArmy(null);
       if (tip) tip.style.display = 'none';
       src.setData({ type: 'FeatureCollection', features: [{
         type: 'Feature',
@@ -697,6 +732,7 @@ function updateOrderPreview(targetId, pt) {
   let blockedReason = '';
   let currentNext = null;
   let reverseCurrent = false;
+  let maritimeOrder = false;
 
   if (isMissile) {
     modeKey = 'missile';
@@ -831,6 +867,7 @@ function updateOrderPreview(targetId, pt) {
         actionLabel = isAttack ? '🎯 ATACAR' : '➔ CONTINUAR NESTA ROTA';
         metaText = 'Clique em qualquer ponto do tracejado para parar antes da província.';
       } else if (targetId === startId) {
+        setMaritimePreviewArmy(null);
         if (tip) tip.style.display = 'none';
         src.setData({ type: 'FeatureCollection', features: [] });
         setMapCursorClass(cursorCls);
@@ -845,6 +882,7 @@ function updateOrderPreview(targetId, pt) {
             ? t('noPortRoute') : 'Sem rota disponível';
           if (startCoord && dstCoord) coords = [startCoord, dstCoord];
         } else {
+          maritimeOrder = res.amphibious || Boolean(pv?.is_sea);
           coords = isNavyArmy(army) ? navyPathLine(res.path)
             : res.amphibious ? amphibiousPathLine(res.path)
             : res.path.map(pid => armyAnchor(pid, null, false)).filter(Boolean);
@@ -885,7 +923,7 @@ function updateOrderPreview(targetId, pt) {
       type: 'Feature',
       properties: {
         role: 'path', color, freeStop: routePointSelectable, armyId: army?.id ?? -1, targetId,
-        seaDestination: Boolean(pv?.is_sea),
+        seaDestination: maritimeOrder || Boolean(pv?.is_sea),
         isAttack, reversePreview: reverseCurrent, rawCurrentProgress,
         currentProgress: army?.movement
           ? (reverseCurrent ? 0 : rawCurrentProgress)
@@ -904,6 +942,7 @@ function updateOrderPreview(targetId, pt) {
   }
   src.setData({ type: 'FeatureCollection', features });
   setMapCursorClass(cursorCls);
+  setMaritimePreviewArmy(maritimeOrder && !blockedReason ? army?.id ?? null : null);
 
   if (tip && pt) {
     tip.className = tipCls;
@@ -950,9 +989,13 @@ function updateRoutesAndPositions(now) {
 
     const m = armyMarkers.get(army.id);
     if (m) m.marker.setLngLat(pos);
+    if (army.id === maritimePreviewArmyId) continue;
 
     let coords = [pos];
-    if (usesSeaMovementLine(army)) {
+    if (!isNavyArmy(army) && !armyHasOnlyAircraft(army)
+        && (armyUsesTransport(army) || mv.path.some(isSeaProvince))) {
+      coords = activeAmphibiousLine(army, pos, now);
+    } else if (usesSeaMovementLine(army)) {
       // Navio: o resto do trecho atual pelo traçado marítimo e depois os trechos seguintes.
       const leg = armyLeg(army.location, mv.path[0], true);
       const at = leg ? alongLine(leg, armyMoveFraction(army, now)) : null;
