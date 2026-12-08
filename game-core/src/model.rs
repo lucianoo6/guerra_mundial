@@ -199,6 +199,15 @@ pub enum AirMissionKind {
     Recon,
     Patrol,
     Ferry,
+    /// Decola contra um contato aéreo hostil: engaja em voo, persegue e orbita.
+    Intercept,
+}
+
+impl AirMissionKind {
+    /// Missões que permanecem em órbita sobre o alvo consumindo `patrol_fuel_ticks`.
+    pub fn loiters(self) -> bool {
+        matches!(self, AirMissionKind::Patrol | AirMissionKind::Intercept)
+    }
 }
 
 /// Missão aérea ativa com retorno obrigatório à base de origem (J7).
@@ -357,6 +366,10 @@ pub struct Movement {
     /// Ponto intermediário no qual a marcha deve pausar (0..=1000 do trecho).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<MovementStop>,
+    /// Comprimento (km) do voo direto quando o destino não é vizinho da origem.
+    /// Permite interpolar a posição de aeronaves fora da malha de vizinhos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_km: Option<u32>,
 }
 
 impl Movement {
@@ -368,7 +381,26 @@ impl Movement {
             ticks_total: t,
             retreating,
             stop: None,
+            direct_km: None,
         }
+    }
+
+    /// Voo direto até `target` (aeronaves), com o comprimento real do trecho.
+    pub fn direct(target: ProvinceId, ticks: u32, km: u32) -> Self {
+        Self {
+            direct_km: Some(km),
+            ..Self::new(VecDeque::from([target]), ticks, false)
+        }
+    }
+
+    /// Comprimento do trecho atual: aresta da malha ou, se não houver, o voo direto.
+    pub fn leg_km(&self, provinces: &BTreeMap<ProvinceId, Province>, from: ProvinceId) -> Option<u32> {
+        let next = *self.path.front()?;
+        provinces
+            .get(&from)
+            .and_then(|province| province.neighbor(next))
+            .map(|neighbor| neighbor.km)
+            .or(self.direct_km)
     }
 }
 

@@ -5,9 +5,16 @@
 //! `config.air_intercept_radius_km`. Os dois lados trocam fogo uma vez; a
 //! patrulha só volta a interceptar após `config.air_intercept_cooldown_ticks`.
 //! Aeronaves furtivas não são detectadas pela patrulha.
+//!
+//! A missão `Intercept` (ordem "Interceptar" sobre um contato aéreo) engaja
+//! também durante o voo e, quando fica sem alvo no raio, persegue o contato
+//! hostil detectado pelo radar aéreo mais próximo dentro de
+//! `config.air_intercept_pursuit_km`, gastando combustível de órbita.
 
 use super::{army_distance_km, prune_dead_units_and_empty_armies, provinces_in_army_range};
+use crate::commands::{air_direct_ticks, set_army_movement, shortest_distance_km};
 use crate::model::*;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Fração (%) do poder aéreo com que o alvo interceptado revida.
 const RETURN_FIRE_PERCENT: i64 = 50;
@@ -37,10 +44,14 @@ pub(super) fn air_patrol_interception(state: &mut GameState) {
     let ready_patrols: Vec<ArmyId> = state
         .armies
         .values()
-        .filter(|army| army.movement.is_none())
         .filter(|army| {
             army.air_mission.as_ref().is_some_and(|mission| {
-                mission.kind == AirMissionKind::Patrol
+                let on_station_or_intercepting = match mission.kind {
+                    AirMissionKind::Patrol => army.movement.is_none(),
+                    AirMissionKind::Intercept => true,
+                    _ => false,
+                };
+                on_station_or_intercepting
                     && !mission.returning
                     && mission.intercept_cooldown_ticks == 0
             })
@@ -52,6 +63,8 @@ pub(super) fn air_patrol_interception(state: &mut GameState) {
         .into_iter()
         .filter_map(|patrol| plan_engagement(state, patrol, radius_km))
         .collect();
+    let engaged: BTreeSet<ArmyId> = engagements.iter().map(|e| e.patrol).collect();
+    pursue_contacts(state, &engaged);
     if engagements.is_empty() {
         return;
     }
@@ -75,6 +88,92 @@ pub(super) fn air_patrol_interception(state: &mut GameState) {
         report(state, &engagement);
     }
     prune_dead_units_and_empty_armies(state);
+}
+
+/// Interceptadores em órbita sem alvo no raio voam até o contato aéreo hostil
+/// detectado mais próximo (dentro de `air_intercept_pursuit_km`).
+fn pursue_contacts(state: &mut GameState, engaged: &BTreeSet<ArmyId>) {
+    let pursuit_km = state.config.air_intercept_pursuit_km;
+    if pursuit_km == 0 {
+        return;
+    }
+    let hunters: Vec<ArmyId> = state
+        .armies
+        .values()
+        .filter(|army| army.movement.is_none() && !engaged.contains(&army.id))
+        .filter(|army| {
+            army.air_mission.as_ref().is_some_and(|mission| {
+                mission.kind == AirMissionKind::Intercept
+                    && !mission.returning
+                    && mission.patrol_fuel_ticks > 0
+            })
+        })
+        .map(|army| army.id)
+        .collect();
+    let mut air_radar: BTreeMap<PlayerId, BTreeSet<ProvinceId>> = BTreeMap::new();
+    for hunter_id in hunters {
+        let Some(owner) = state.armies.get(&hunter_id).map(|army| army.owner) else {
+            continue;
+        };
+        let radar = air_radar
+            .entry(owner)
+            .or_insert_with(|| state.radar_coverage_for(owner).air);
+        let Some((from, to, members)) = nearest_detected_contact(state, hunter_id, radar, pursuit_km)
+        else {
+            continue;
+        };
+        let Some(ticks) = air_direct_ticks(state, owner, from, to, &members) else {
+            continue;
+        };
+        let km = shortest_distance_km(&state.provinces, from, to).unwrap_or(0);
+        let Some(mission) = state
+            .armies
+            .get_mut(&hunter_id)
+            .and_then(|army| army.air_mission.as_mut())
+        else {
+            continue;
+        };
+        if mission.patrol_fuel_ticks <= ticks {
+            continue; // sem combustível para a perseguição e a volta
+        }
+        mission.patrol_fuel_ticks -= ticks;
+        mission.target = to;
+        set_army_movement(
+            state,
+            hunter_id,
+            Some(Movement::direct(to, ticks.max(1), km)),
+        );
+    }
+}
+
+/// `(origem, destino, membros)` da perseguição ao contato detectado mais próximo.
+fn nearest_detected_contact(
+    state: &GameState,
+    hunter_id: ArmyId,
+    air_radar: &BTreeSet<ProvinceId>,
+    pursuit_km: u32,
+) -> Option<(ProvinceId, ProvinceId, Vec<UnitId>)> {
+    let hunter = state.armies.get(&hunter_id)?;
+    let (_, destination) = state
+        .armies
+        .values()
+        .filter(|hostile| hostile.air_mission.is_some())
+        .filter(|hostile| !state.are_allied(hostile.owner, hunter.owner))
+        .filter(|hostile| !state.army_is_stealth(hostile))
+        .filter_map(|hostile| {
+            // Mira no ponto para onde o contato está indo, não de onde saiu.
+            let heading = hostile
+                .movement
+                .as_ref()
+                .and_then(|movement| movement.path.front().copied())
+                .unwrap_or(hostile.location);
+            let detected = air_radar.contains(&hostile.location) || air_radar.contains(&heading);
+            let distance = army_distance_km(state, hunter, hostile)?;
+            (detected && distance <= pursuit_km && heading != hunter.location)
+                .then_some((distance, heading))
+        })
+        .min()?;
+    Some((hunter.location, destination, hunter.units.clone()))
 }
 
 /// Escolhe o alvo mais próximo da patrulha e calcula a troca de fogo.
@@ -218,6 +317,7 @@ mod tests {
             ticks_total: 100,
             retreating: false,
             stop: None,
+            direct_km: None,
         };
         let army = s.armies.get_mut(&raider).unwrap();
         army.air_mission = Some(mission(AirMissionKind::Strike, 4, 2));
@@ -290,5 +390,83 @@ mod tests {
         s.alliances.insert((1, 2));
         air_patrol_interception(&mut s);
         assert_eq!(s.units[&600].hp, 100);
+    }
+
+    fn airbase(s: &mut GameState, province: ProvinceId, kind: BuildingKind) {
+        s.provinces.get_mut(&province).unwrap().buildings.insert(
+            kind,
+            BuildingInstance {
+                kind,
+                hp: 140,
+                max_hp: 140,
+            },
+        );
+    }
+
+    fn hostile_raider_at(s: &mut GameState, at: ProvinceId) -> ArmyId {
+        let raider = spawn_aircraft(s, 700, 2, at);
+        s.armies.get_mut(&raider).unwrap().air_mission =
+            Some(mission(AirMissionKind::Strike, 4, at));
+        raider
+    }
+
+    fn launch_intercept(s: &mut GameState, army: ArmyId, target: ProvinceId) -> Result<(), crate::commands::CommandError> {
+        crate::commands::apply(
+            s,
+            1,
+            crate::commands::Command::LaunchAirMission {
+                army,
+                target,
+                mission: AirMissionKind::Intercept,
+            },
+        )
+    }
+
+    #[test]
+    fn ordem_interceptar_exige_contato_aereo_no_radar() {
+        let mut s = GameState::demo();
+        airbase(&mut s, 1, BuildingKind::Airbase);
+        let fighter = spawn_aircraft(&mut s, 800, 1, 1);
+
+        hostile_raider_at(&mut s, 2);
+        assert!(launch_intercept(&mut s, fighter, 2).is_err(), "sem radar, não há contato");
+
+        airbase(&mut s, 1, BuildingKind::RadarStation); // 450 km cobre a província 2
+        assert!(launch_intercept(&mut s, fighter, 3).is_err(), "nenhum contato em 3");
+        launch_intercept(&mut s, fighter, 2).unwrap();
+        let army = &s.armies[&fighter];
+        assert_eq!(army.air_mission.as_ref().unwrap().kind, AirMissionKind::Intercept);
+        assert!(army.air_mission.as_ref().unwrap().patrol_fuel_ticks > 0);
+    }
+
+    #[test]
+    fn interceptador_persegue_contato_e_engaja_em_voo() {
+        let mut s = GameState::demo();
+        s.config.air_intercept_pursuit_km = 1000;
+        let hunter = spawn_aircraft(&mut s, 800, 1, 1);
+        s.armies.get_mut(&hunter).unwrap().air_mission = Some(AirMission {
+            patrol_fuel_ticks: 500,
+            ..mission(AirMissionKind::Intercept, 1, 1)
+        });
+        hostile_raider_at(&mut s, 3); // 800 km: fora do raio, dentro do radar da aeronave
+
+        air_patrol_interception(&mut s);
+        let army = &s.armies[&hunter];
+        let movement = army.movement.as_ref().expect("deve perseguir o contato");
+        assert_eq!(movement.path.front(), Some(&3));
+        let fuel = army.air_mission.as_ref().unwrap().patrol_fuel_ticks;
+        assert!(fuel < 500, "a perseguição gasta combustível de órbita");
+        assert_eq!(s.units[&700].hp, 100);
+
+        // A 90% do voo de 800 km (80 km do contato) o interceptador engaja ainda em voo.
+        let near = Movement {
+            ticks_left: 10,
+            ticks_total: 100,
+            ..s.armies[&hunter].movement.clone().unwrap()
+        };
+        s.armies.get_mut(&hunter).unwrap().movement = Some(near.clone());
+        s.units.get_mut(&800).unwrap().movement = Some(near);
+        air_patrol_interception(&mut s);
+        assert!(s.units.get(&700).is_none_or(|u| u.hp < 100));
     }
 }

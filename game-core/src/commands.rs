@@ -228,6 +228,29 @@ fn has_visible_hostile_at(state: &GameState, player: PlayerId, target: ProvinceI
         })
 }
 
+/// Há aeronave hostil não furtiva em missão em `target` (ou chegando nela)
+/// dentro da cobertura de radar aéreo de `player`: alvo válido para interceptação.
+pub(crate) fn has_detected_hostile_air_at(
+    state: &GameState,
+    player: PlayerId,
+    target: ProvinceId,
+) -> bool {
+    let air_radar = state.radar_coverage_for(player).air;
+    state.armies.values().any(|army| {
+        army.air_mission.is_some()
+            && !state.are_allied(army.owner, player)
+            && !state.army_is_stealth(army)
+            && (army.location == target
+                || army.movement.as_ref().and_then(|m| m.path.front()) == Some(&target))
+            && (air_radar.contains(&army.location)
+                || army
+                    .movement
+                    .as_ref()
+                    .and_then(|m| m.path.front())
+                    .is_some_and(|next| air_radar.contains(next)))
+    })
+}
+
 /// Distância da província de origem até o marcador atual de uma força. Uma
 /// unidade em marcha continua tendo `location` na origem do trecho; por isso o
 /// centro dessa província não representa sua posição real no mapa.
@@ -242,7 +265,7 @@ fn distance_from_province_to_army_km(
     let Some(&next) = movement.path.front() else {
         return shortest_distance_km(&state.provinces, from, army.location);
     };
-    let edge_km = state.provinces.get(&army.location)?.neighbor(next)?.km;
+    let edge_km = movement.leg_km(&state.provinces, army.location)?;
     let total = movement.ticks_total.max(1);
     let elapsed = total.saturating_sub(movement.ticks_left.min(total));
     let traveled = ((u64::from(edge_km) * u64::from(elapsed)) / u64::from(total)) as u32;
@@ -323,7 +346,7 @@ fn air_mission_fuel_cost(
             } else {
                 u64::from(outbound_km).saturating_mul(2)
             };
-            let patrol_km = if mission == AirMissionKind::Patrol {
+            let patrol_km = if mission.loiters() {
                 u64::from(stats.speed_km_per_hour)
                     .saturating_mul(u64::from(state.config.air_patrol_fuel_ticks.max(1)))
                     / 60
@@ -359,7 +382,7 @@ fn army_path_total_km(
     Some(total)
 }
 
-fn set_army_movement(state: &mut GameState, army_id: ArmyId, mv: Option<Movement>) {
+pub(crate) fn set_army_movement(state: &mut GameState, army_id: ArmyId, mv: Option<Movement>) {
     let members = match state.armies.get_mut(&army_id) {
         Some(a) => {
             a.movement = mv.clone();
@@ -748,6 +771,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     ticks_total: current.ticks_total.max(1),
                     retreating: false,
                     stop: None,
+                    direct_km: None,
                 };
                 if let Some(a) = state.armies.get_mut(&army) {
                     a.location = next;
@@ -841,6 +865,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                         ticks_total: current.ticks_total,
                         retreating: false,
                         stop: None,
+                        direct_km: None,
                     }
                 } else {
                     Movement::new(path, ticks, false)
@@ -1024,6 +1049,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                         ticks_total: current.ticks_total,
                         retreating: false,
                         stop: None,
+                        direct_km: None,
                     }
                 } else {
                     Movement::new(full_path, ticks, false)
@@ -1251,6 +1277,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                         ticks_total: current.ticks_total,
                         retreating: false,
                         stop: None,
+                        direct_km: None,
                     }
                 } else {
                     Movement::new(path, ticks, false)
@@ -1507,8 +1534,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     return Err(CommandError::InvalidTarget);
                 }
             }
+            if mission == AirMissionKind::Intercept
+                && !has_detected_hostile_air_at(state, player, target)
+            {
+                return Err(CommandError::InvalidTarget);
+            }
             // O voo é direto: a aeronave não percorre os nós da malha terrestre.
-            let path = VecDeque::from([target]);
             let ticks = air_direct_ticks_for_km(state, player, dist_km, &members)
                 .ok_or(CommandError::NoPath)?;
             let fuel_cost = air_mission_fuel_cost(state, &members, dist_km, mission);
@@ -1531,7 +1562,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     home_base: from,
                     target,
                     returning: false,
-                    patrol_fuel_ticks: if mission == AirMissionKind::Patrol {
+                    patrol_fuel_ticks: if mission.loiters() {
                         state.config.air_patrol_fuel_ticks.max(1)
                     } else {
                         0
@@ -1540,7 +1571,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 });
                 a.repeat_air_strike_target = (mission == AirMissionKind::Strike).then_some(target);
             }
-            set_army_movement(state, army, Some(Movement::new(path, ticks, false)));
+            set_army_movement(
+                state,
+                army,
+                Some(Movement::direct(target, ticks, province_dist_km)),
+            );
             Ok(())
         }
         Command::NavalBombard { army, target } => {

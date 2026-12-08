@@ -229,6 +229,10 @@ fn default_air_intercept_cooldown_ticks() -> u32 {
     5
 }
 
+fn default_air_intercept_pursuit_km() -> u32 {
+    600
+}
+
 fn default_air_recon_duration_ticks() -> u32 {
     15
 }
@@ -751,6 +755,9 @@ pub struct GameConfig {
     /// Ticks entre duas interceptações da mesma patrulha.
     #[serde(default = "default_air_intercept_cooldown_ticks")]
     pub air_intercept_cooldown_ticks: u32,
+    /// Distância máxima (km) em que um interceptador persegue um contato aéreo (0 desliga).
+    #[serde(default = "default_air_intercept_pursuit_km")]
+    pub air_intercept_pursuit_km: u32,
     /// Duração (ticks) da revelação de reconhecimento aéreo sobre a província alvo (J7).
     #[serde(default = "default_air_recon_duration_ticks")]
     pub air_recon_duration_ticks: u32,
@@ -1179,6 +1186,7 @@ impl Default for GameConfig {
             radar_station_range_km: default_radar_station_range_km(),
             air_intercept_radius_km: default_air_intercept_radius_km(),
             air_intercept_cooldown_ticks: default_air_intercept_cooldown_ticks(),
+            air_intercept_pursuit_km: default_air_intercept_pursuit_km(),
             air_recon_duration_ticks: default_air_recon_duration_ticks(),
             naval_bombard_building_damage: default_naval_bombard_building_damage(),
             conquest_initial_morale: default_conquest_initial_morale(),

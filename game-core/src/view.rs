@@ -52,11 +52,7 @@ fn force_position_anchors(
     let Some(&next) = movement.path.front() else {
         return vec![(location, 0)];
     };
-    let Some(edge_km) = provinces
-        .get(&location)
-        .and_then(|province| province.neighbor(next))
-        .map(|neighbor| neighbor.km)
-    else {
+    let Some(edge_km) = movement.leg_km(provinces, location) else {
         return vec![(location, 0)];
     };
     let total = movement.ticks_total.max(1);
@@ -305,6 +301,7 @@ fn sanitize_movement(
         ticks_total: mv.ticks_total,
         retreating: mv.retreating,
         stop: None,
+        direct_km: None,
     })
 }
 
@@ -1554,6 +1551,7 @@ mod tests {
             ticks_total: 100,
             retreating: false,
             stop: None,
+            direct_km: None,
         };
         s.armies.get_mut(&aircraft).unwrap().movement = Some(movement.clone());
         s.units.get_mut(&10_010).unwrap().movement = Some(movement);
@@ -1583,6 +1581,7 @@ mod tests {
             ticks_total: 100,
             retreating: false,
             stop: None,
+            direct_km: None,
         };
         s.armies.get_mut(&aircraft).unwrap().movement = Some(movement.clone());
         s.units.get_mut(&10_020).unwrap().movement = Some(movement);
@@ -1801,6 +1800,7 @@ mod tests {
             ticks_total: 10,
             retreating: false,
             stop: None,
+            direct_km: None,
         };
         s.units.insert(
             99,

@@ -11,6 +11,7 @@
   "radar_station_range_km": 450,
   "air_intercept_radius_km": 300,
   "air_intercept_cooldown_ticks": 5,
+  "air_intercept_pursuit_km": 600,
   "air_recon_duration_ticks": 15,
   "naval_bombard_building_damage": 10,
   "conquest_initial_morale": 45,

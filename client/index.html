@@ -2941,6 +2941,7 @@
         <div class="rc-row"><small>Estado</small><b id="rcMove">---</b></div>
         <div class="rc-note" id="rcNote">Composição, quantidade e nação desconhecidas. Aproxime uma unidade ou envie Reconhecimento aéreo para identificar.</div>
         <div class="rc-acts">
+          <button type="button" class="sm" id="btnRcIntercept" hidden>Interceptar</button>
           <button type="button" class="sm" id="btnRcInspect">Ver província</button>
           <button type="button" class="sm primary" id="btnRcCenter">Centralizar</button>
         </div>
@@ -3763,6 +3764,8 @@ const I18N = {
     evAlertsUnsupported: 'Este navegador não suporta notificações locais.',
     rateTip: '{name}: +{prod} produção / -{upkeep} manutenção a cada {iv} (líquido {net}/h)',
     airStrikeLbl: 'Ataque Aéreo',
+    airInterceptLbl: 'Interceptação',
+    airPatrolLbl: 'Patrulha Aérea',
     airReconLbl: 'Recon Aéreo',
     returningBase: 'Retornando à base',
     headingTo: 'Rumo a {p}',
@@ -4028,6 +4031,8 @@ const I18N = {
     evAlertsUnsupported: 'This browser does not support desktop notifications.',
     rateTip: '{name}: +{prod} income / -{upkeep} upkeep every {iv} (net {net}/h)',
     airStrikeLbl: 'Air Strike',
+    airInterceptLbl: 'Interception',
+    airPatrolLbl: 'Air Patrol',
     airReconLbl: 'Air Recon',
     returningBase: 'Returning to base',
     headingTo: 'Heading to {p}',
@@ -6900,7 +6905,7 @@ function getArmyPosition(army, now) {
   const navy = isNavyArmy(army);
   const next = mv && mv.path && mv.path.length ? mv.path[0] : null;
   const from = armyAnchor(army.location, next, navy);
-  if (army.air_mission?.kind === 'Patrol' && !army.air_mission.returning && next == null) {
+  if (airMissionLoiters(army.air_mission) && !army.air_mission.returning && next == null) {
     const center = centroids[army.air_mission.target] || from;
     if (!center) return from || null;
     const tankVision = state?.config?.units?.Tank?.vision_range ?? 2;
@@ -7104,6 +7109,10 @@ function armyCanLaunchAirMission(army, target) {
 function armyIsPureNavy(army) {
   const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
   return us.length > 0 && us.every(u => u.kind === 'Navy');
+}
+// Patrulha e Interceptação permanecem em órbita sobre o alvo (mesmo combustível de órbita no servidor).
+function airMissionLoiters(mission) {
+  return mission?.kind === 'Patrol' || mission?.kind === 'Intercept';
 }
 function armyIsPureAir(army) {
   const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
@@ -7725,7 +7734,7 @@ function scheduleArmyRender() {
 function armyScreenDirection(army, now = performance.now()) {
   if (!map) return null;
   const mv = army.movement;
-  if (army.air_mission?.kind === 'Patrol' && !army.air_mission.returning && (!mv || !mv.path || !mv.path.length)) {
+  if (airMissionLoiters(army.air_mission) && !army.air_mission.returning && (!mv || !mv.path || !mv.path.length)) {
     const bearing = ((now * 0.025) + army.id * 47) % 360;
     const mapBearing = typeof map.getBearing === 'function' ? (map.getBearing() || 0) : 0;
     const deg = ((bearing + 90 - mapBearing) % 360 + 360) % 360;
@@ -8487,7 +8496,7 @@ function animateAirRadarSweep(now) {
   let patrolDirChanged = false;
   for (const sensor of activeAirRadarSensors) {
     const army = state?.armies?.[sensor.id];
-    if (army?.air_mission?.kind !== 'Patrol' || army.air_mission.returning || army.movement?.path?.length) continue;
+    if (!airMissionLoiters(army?.air_mission) || army.air_mission.returning || army.movement?.path?.length) continue;
     const orbitPos = getArmyPosition(army, now);
     if (!orbitPos) continue;
     sensor.pos = orbitPos;
@@ -8598,7 +8607,8 @@ function renderArmies() {
       }
       if (aircraft && a.id === selArmy) radarFeatures.push(...sensorGradientFeatures(pos, armyAirMissionRangeKm(a, true), 'air-range', a.id));
       const interceptKm = state.config?.air_intercept_radius_km ?? 0;
-      if (aircraft && interceptKm > 0 && a.air_mission?.kind === 'Patrol' && !a.air_mission.returning && !moving) {
+      const interceptor = a.air_mission?.kind === 'Intercept' || (a.air_mission?.kind === 'Patrol' && !moving);
+      if (aircraft && interceptKm > 0 && interceptor && !a.air_mission.returning) {
         const ready = !(a.air_mission.intercept_cooldown_ticks > 0);
         radarFeatures.push(sensorCircleFeature(pos, interceptKm, 'intercept', `${a.id}-intercept`, { role: 'intercept', fillOpacity: 0, ready }));
       }
@@ -8907,8 +8917,47 @@ function openRadarContactCard(c, pos) {
   $('rcMove').textContent = nextName
     ? (currentLang === 'en' ? 'Moving' : 'Em movimento')
     : (currentLang === 'en' ? 'Stationary' : 'Estacionário');
+  const interceptBtn = $('btnRcIntercept');
+  if (interceptBtn) {
+    const interceptor = c.signature === 'AirRadar' ? pickInterceptor(c) : null;
+    interceptBtn.hidden = c.signature !== 'AirRadar';
+    interceptBtn.disabled = !interceptor;
+    interceptBtn.textContent = currentLang === 'en' ? 'Intercept' : 'Interceptar';
+    interceptBtn.title = interceptor
+      ? (currentLang === 'en' ? `Scramble squadron #${interceptor.id}` : `Decolar esquadrão #${interceptor.id}`)
+      : (currentLang === 'en' ? 'No ready aircraft at an airbase' : 'Nenhuma aeronave pronta em base aérea');
+  }
   $('radarContactCard')?.classList.add('open');
 }
+
+/** Província para onde o contato aéreo vai (ou onde está), usada como alvo da interceptação. */
+function interceptTargetFor(contact) {
+  return contact.next_province ?? contact.province;
+}
+
+/** Esquadrão selecionado, se puder decolar; senão o esquadrão pronto mais próximo do contato. */
+function pickInterceptor(contact) {
+  const target = interceptTargetFor(contact);
+  const selected = selArmy != null ? state?.armies?.[selArmy] : null;
+  if (selected?.owner === me() && armyCanLaunchAirMission(selected, target)) return selected;
+  const targetPos = centroids[target];
+  let best = null;
+  for (const army of Object.values(state?.armies || {})) {
+    if (army.owner !== me() || !armyCanLaunchAirMission(army, target)) continue;
+    const pos = centroids[army.location];
+    const d = pos && targetPos ? Math.hypot(pos[0] - targetPos[0], pos[1] - targetPos[1]) : Infinity;
+    if (!best || d < best.d) best = { army, d };
+  }
+  return best?.army ?? null;
+}
+$('btnRcIntercept')?.addEventListener('click', () => {
+  if (!activeRadarContact) return;
+  const interceptor = pickInterceptor(activeRadarContact.contact);
+  if (!interceptor) return;
+  send({ type: 'LaunchAirMission', army: interceptor.id, target: interceptTargetFor(activeRadarContact.contact), mission: 'Intercept' });
+  activeRadarContact = null;
+  $('radarContactCard')?.classList.remove('open');
+});
 $('btnCloseRadarCard')?.addEventListener('click', () => {
   activeRadarContact = null;
   $('radarContactCard')?.classList.remove('open');
@@ -9117,7 +9166,7 @@ function updateArmyActionButtons() {
   $('btnFortify').disabled = !isOwnArmy;
   $('btnFortify').classList.toggle('active-mode', Boolean(isOwnArmy && curArmy.stance === 'Fortified' && !isMoving));
 
-  const airPatrolling = curArmy?.air_mission?.kind === 'Patrol' && !curArmy.air_mission.returning && !isMoving;
+  const airPatrolling = airMissionLoiters(curArmy?.air_mission) && !curArmy.air_mission.returning && !isMoving;
   const airActive = Boolean(curArmy?.air_mission);
   $('btnPauseArmy').disabled = !isMoving && !airPatrolling;
   $('btnPauseArmy').textContent = airPatrolling ? t('btnResume') : t('btnPause');
@@ -9432,7 +9481,7 @@ function render() {
     const sup = a.supplied ? t('supplied') : t('unsupplied');
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
     if (a.air_mission) {
-      const mKind = a.air_mission.kind === 'Strike' ? t('airStrikeLbl') : t('airReconLbl');
+      const mKind = { Strike: t('airStrikeLbl'), Intercept: t('airInterceptLbl'), Patrol: t('airPatrolLbl') }[a.air_mission.kind] || t('airReconLbl');
       const phase = a.air_mission.returning ? t('returningBase') : t('headingTo', { p: state.provinces[a.air_mission.target]?.name || '?' });
       parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${mKind}: ${phase}`);
     } else if (a.bombard_target != null) {
@@ -9850,7 +9899,7 @@ $('btnFortify').onclick = () => {
 $('btnPauseArmy').onclick = () => {
   if (selArmy == null || !state?.armies?.[selArmy]) return;
   const army = state.armies[selArmy];
-  const airPatrolling = army.air_mission?.kind === 'Patrol' && !army.air_mission.returning && !army.movement?.path?.length;
+  const airPatrolling = airMissionLoiters(army.air_mission) && !army.air_mission.returning && !army.movement?.path?.length;
   const paused = army.air_mission ? !airPatrolling : !army.paused;
   send({ type: 'SetArmyPaused', army: selArmy, paused });
 };
@@ -9989,7 +10038,7 @@ function syncWarHud() {
   if ($('waAttack')) { $('waAttack').disabled = !isOwnArmy; $('waAttack').classList.toggle('active-mode', orderMode === 'attack'); }
   if ($('waRoute')) { $('waRoute').disabled = !isOwnArmy; $('waRoute').classList.toggle('active-mode', orderMode === 'route'); }
   if ($('waFortify')) { $('waFortify').disabled = !isOwnArmy; $('waFortify').classList.toggle('active-mode', Boolean(isOwnArmy && curArmy.stance === 'Fortified' && !isMoving)); }
-  const airPatrolling = curArmy?.air_mission?.kind === 'Patrol' && !curArmy.air_mission.returning && !isMoving;
+  const airPatrolling = airMissionLoiters(curArmy?.air_mission) && !curArmy.air_mission.returning && !isMoving;
   const airActive = Boolean(curArmy?.air_mission);
   if ($('waPause')) { $('waPause').disabled = !isMoving && !airPatrolling; $('waPause').classList.toggle('active-mode', Boolean(curArmy?.paused || airPatrolling)); }
   if ($('waStop')) $('waStop').disabled = !isMoving && !airActive;

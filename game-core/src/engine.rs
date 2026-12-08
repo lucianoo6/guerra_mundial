@@ -14,7 +14,7 @@ pub const INCOME_INTERVAL: u64 = 10;
 fn force_edge_position(state: &GameState, army: &Army) -> Option<((ProvinceId, ProvinceId), u32)> {
     let movement = army.movement.as_ref()?;
     let next = *movement.path.front()?;
-    let edge_km = state.provinces.get(&army.location)?.neighbor(next)?.km;
+    let edge_km = movement.leg_km(&state.provinces, army.location)?;
     let total = movement.ticks_total.max(1);
     let elapsed = total.saturating_sub(movement.ticks_left.min(total));
     let traveled = ((u64::from(edge_km) * u64::from(elapsed)) / u64::from(total)) as u32;
@@ -38,12 +38,7 @@ fn force_position_anchors(state: &GameState, army: &Army) -> Vec<(ProvinceId, u3
     let Some(&next) = movement.path.front() else {
         return vec![(army.location, 0)];
     };
-    let Some(edge_km) = state
-        .provinces
-        .get(&army.location)
-        .and_then(|province| province.neighbor(next))
-        .map(|neighbor| neighbor.km)
-    else {
+    let Some(edge_km) = movement.leg_km(&state.provinces, army.location) else {
         return vec![(army.location, 0)];
     };
     let total = movement.ticks_total.max(1);
@@ -771,7 +766,7 @@ fn movement(state: &mut GameState) {
         }
         if a.movement.is_none() {
             if let Some(ref mut am) = a.air_mission {
-                if am.kind == AirMissionKind::Patrol && !am.returning {
+                if am.kind.loiters() && !am.returning {
                     am.patrol_fuel_ticks = am.patrol_fuel_ticks.saturating_sub(1);
                     if am.patrol_fuel_ticks == 0 {
                         patrol_returns.push((a.id, am.clone()));
@@ -1462,7 +1457,7 @@ fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mission: AirM
             }
             return;
         }
-        AirMissionKind::Patrol => {
+        AirMissionKind::Patrol | AirMissionKind::Intercept => {
             let until = state.tick + mission.patrol_fuel_ticks.max(1) as u64;
             if let Some(pl) = state.players.get_mut(&owner) {
                 pl.recon_reveals
@@ -1680,9 +1675,9 @@ fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, mission: AirMis
         return;
     }
 
-    let path = VecDeque::from([dest]);
     if let Some(ticks) = air_direct_ticks(state, owner, loc, dest, &surviving_members) {
-        let mv = Movement::new(path, ticks, false);
+        let km = shortest_distance_km(&state.provinces, loc, dest).unwrap_or(0);
+        let mv = Movement::direct(dest, ticks, km);
         if let Some(a) = state.armies.get_mut(&aid) {
             a.movement = Some(mv.clone());
             a.air_mission = Some(AirMission {
@@ -3377,6 +3372,7 @@ mod tests {
             ticks_total: 400,
             retreating: false,
             stop: None,
+            direct_km: None,
         };
         let enemy_move = Movement {
             path: VecDeque::from([1]),
@@ -3384,6 +3380,7 @@ mod tests {
             ticks_total: 400,
             retreating: false,
             stop: None,
+            direct_km: None,
         };
         s.armies.get_mut(&artillery).unwrap().movement = Some(artillery_move.clone());
         s.armies.get_mut(&artillery).unwrap().paused = true;
@@ -4524,6 +4521,7 @@ mod tests {
             ticks_total: 400,
             retreating: false,
             stop: None,
+            direct_km: None,
         };
         s.armies.get_mut(&enemy).unwrap().movement = Some(enemy_move.clone());
         s.units.get_mut(&8_090).unwrap().movement = Some(enemy_move);
