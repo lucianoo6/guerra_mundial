@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::army_edge_ticks_for_player;
 use crate::commands::{apply, Command, CommandError};
 
 fn run(s: &mut GameState, n: u32) {
@@ -3299,6 +3300,57 @@ fn navio_nao_cruza_terra_entre_portos_vizinhos() {
     let path = crate::commands::find_army_path(&s.provinces, 1, 2, &kinds, &s.config)
         .expect("há rota pelo mar");
     assert_eq!(Vec::from(path), vec![10, 2]);
+}
+
+#[test]
+fn tropa_embarcada_usa_defesa_do_transporte_e_nao_ataca() {
+    let mut s = GameState::demo();
+    let mut stats = s.config.unit(UnitKind::Navy).clone();
+    stats.defense = 10_000;
+    let ship_id = crate::config::GameConfig::TRANSPORT_SHIP_ID.to_string();
+    s.config.unit_definitions.insert(
+        ship_id.clone(),
+        crate::config::UnitDefinition {
+            id: ship_id,
+            name: "RFA Lyme Bay".into(),
+            kind: UnitKind::Navy,
+            stats,
+        },
+    );
+    let transport = s.spawn_army_for_unit(Unit {
+        id: 930,
+        owner: 1,
+        kind: UnitKind::Artillery,
+        hp: 100,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    s.spawn_army_for_unit(Unit {
+        id: 931,
+        owner: 2,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    s.armies.get_mut(&transport).unwrap().amphibious = AmphibiousState::TransportShip;
+    assert_eq!(
+        apply(
+            &mut s,
+            1,
+            Command::AttackProvince {
+                army: transport,
+                target: 2
+            }
+        ),
+        Err(CommandError::InvalidTarget)
+    );
+    combat(&mut s);
+    assert_eq!(s.units[&930].hp, 99);
+    assert_eq!(s.units[&931].hp, 100);
+    assert!(s.ranged_impacts.is_empty());
 }
 
 #[test]

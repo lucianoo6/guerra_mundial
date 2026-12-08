@@ -25,7 +25,7 @@ function updateArmyActionButtons() {
   $('btnRouteMode').textContent = orderMode === 'route' ? `${t('btnRoute')} (${routeWaypoints.length})` : t('btnRoute');
   $('btnSendRoute').style.display = orderMode === 'route' && routeWaypoints.length > 0 ? 'inline-block' : 'none';
 
-  $('btnAttackMode').disabled = !isOwnArmy;
+  $('btnAttackMode').disabled = !isOwnArmy || armyUsesTransport(curArmy);
   $('btnAttackMode').classList.toggle('active-mode', orderMode === 'attack');
 
   $('btnFortify').disabled = !isOwnArmy;

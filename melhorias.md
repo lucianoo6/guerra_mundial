@@ -314,6 +314,7 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Ao selecionar uma tropa terrestre parada em província própria, passar o mouse sobre uma estrada que sai do ponto da província já mostra o tracejado clicável dentro do território.
 - A prévia de deslocamento acompanha a estrada sob o cursor. Para alcançar um ponto em outra estrada, o motor compara seguir em frente e voltar pela ponta mais próxima, preservando a posição atual e a parada marcada.
 - Tropas terrestres dão preferência a estradas. Trechos com água pesam três vezes mais na escolha da rota, sem alterar a duração real da viagem. Travessias continuam disponíveis quando não há uma alternativa por terra próxima.
+- Tropas terrestres embarcam automaticamente no RFA Lyme Bay ao entrar no mar e desembarcam ao chegar à costa. Cada operação leva 600 ticks, com metade do tempo em porto aliado operacional. Durante o transporte, a tropa usa a defesa do navio e fica sem ataque ou captura. O cargueiro sai da lista de produção comum.
 
 - Relatórios de baixa informam os exércitos envolvidos quando identificáveis. Uma força oculta pela névoa de guerra aparece como origem inimiga não identificada.
 

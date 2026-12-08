@@ -620,6 +620,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             province,
             definition_id,
         } => {
+            if definition_id == GameConfig::TRANSPORT_SHIP_ID {
+                return Err(CommandError::InvalidTarget);
+            }
             let definition = state
                 .config
                 .unit_definition(&definition_id)
@@ -752,11 +755,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     all_supplied = false;
                 }
                 if let Some(aid) = state.army_of_unit(uid) {
-                    if state
-                        .armies
-                        .get(&aid)
-                        .is_some_and(|a| a.air_mission.is_some())
-                    {
+                    if state.armies.get(&aid).is_some_and(|a| {
+                        a.air_mission.is_some() || a.amphibious != AmphibiousState::OnLand
+                    }) {
                         return Err(CommandError::InvalidTarget);
                     }
                 }
@@ -820,7 +821,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
-                if a.air_mission.is_some() {
+                if a.air_mission.is_some() || a.amphibious != AmphibiousState::OnLand {
                     return Err(CommandError::InvalidTarget);
                 }
                 let member_set: BTreeSet<UnitId> = a.units.iter().copied().collect();
@@ -966,7 +967,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 path.push_front(next);
             }
             let first = *path.front().ok_or(CommandError::NoPath)?;
-            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
+            let ticks = army_march_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
@@ -1018,7 +1019,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if previous_location != Some(to) {
                 return Err(CommandError::InvalidTarget);
             }
-            let base_ticks = army_edge_ticks_for_player(state, player, from, to, &kinds)
+            let base_ticks = army_march_edge_ticks_for_player(state, player, from, to, &kinds)
                 .ok_or(CommandError::NotAdjacent)?;
             let dest_ok = state.provinces.get(&to).is_some_and(|p| {
                 if p.is_sea {
@@ -1120,7 +1121,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 cursor = wp;
             }
             let first = *full_path.front().ok_or(CommandError::NoPath)?;
-            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
+            let ticks = army_march_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
@@ -1297,7 +1298,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
-                if a.air_mission.is_some() {
+                if a.air_mission.is_some() || a.amphibious != AmphibiousState::OnLand {
                     return Err(CommandError::InvalidTarget);
                 }
                 if army_is_in_combat(state, a) {
@@ -1353,7 +1354,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 path.push_front(next);
             }
             let first = *path.front().ok_or(CommandError::NoPath)?;
-            let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
+            let ticks = army_march_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
@@ -2167,6 +2168,27 @@ pub fn army_edge_ticks_for_player(
     to: ProvinceId,
     kinds: &[UnitKind],
 ) -> Option<u32> {
+    let ticks = army_march_edge_ticks_for_player(state, player, from, to, kinds)?;
+    let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
+    if has_land && state.edge_type(from, to) == Some(EdgeType::AmphibiousLink) {
+        let coast = if state.provinces.get(&from).is_some_and(|p| p.is_sea) {
+            to
+        } else {
+            from
+        };
+        Some(ticks.saturating_add(embark_ticks_for(state, player, coast)))
+    } else {
+        Some(ticks)
+    }
+}
+
+pub(crate) fn army_march_edge_ticks_for_player(
+    state: &GameState,
+    player: PlayerId,
+    from: ProvinceId,
+    to: ProvinceId,
+    kinds: &[UnitKind],
+) -> Option<u32> {
     if kinds.contains(&UnitKind::Navy)
         && (state.edge_type(from, to) == Some(EdgeType::Road)
             || !naval_can_enter(state, player, to))
@@ -2201,16 +2223,6 @@ pub fn army_edge_ticks_for_player(
     }
     if slowest == 0 {
         return None;
-    }
-    // Peso adicional de embarque/desembarque para tropas terrestres em AmphibiousLink (Port <-> Sea).
-    let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
-    if has_land && state.edge_type(from, to) == Some(EdgeType::AmphibiousLink) {
-        let coastal_pid = if state.provinces.get(&from).is_some_and(|p| !p.is_sea) {
-            from
-        } else {
-            to
-        };
-        slowest = slowest.saturating_add(embark_ticks_for(state, player, coastal_pid));
     }
     Some(slowest)
 }

@@ -338,7 +338,9 @@ pub(super) fn movement(state: &mut GameState) {
         let next_leg_ticks: Option<u32> = state.armies.get(&aid).and_then(|a| {
             let mv = a.movement.as_ref()?;
             if mv.ticks_left <= 1 && mv.path.len() >= 2 {
-                army_edge_ticks_for_player(state, owner, mv.path[0], mv.path[1], &kinds)
+                crate::commands::army_march_edge_ticks_for_player(
+                    state, owner, mv.path[0], mv.path[1], &kinds,
+                )
             } else {
                 None
             }
@@ -537,6 +539,7 @@ pub(super) fn movement(state: &mut GameState) {
         let Some((owner, loc, dom)) = state
             .armies
             .get(&aid)
+            .filter(|a| a.amphibious == AmphibiousState::OnLand)
             .map(|a| (a.owner, a.location, army_domain(state, &a.units)))
         else {
             continue;
@@ -554,6 +557,7 @@ pub(super) fn movement(state: &mut GameState) {
                     && a.movement.is_none()
                     && a.air_mission.is_none()
                     && a.bombard_target.is_none()
+                    && a.amphibious == AmphibiousState::OnLand
                     && !a.keep_separate
                     && army_domain(state, &a.units) == dom
             })

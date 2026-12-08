@@ -111,6 +111,7 @@ pub(super) fn missiles(state: &mut GameState) {
 }
 
 pub(super) fn combat(state: &mut GameState) {
+    let embarked = embarked_units(state);
     // Resolve salvas cujo tempo de viagem terminou.
     let pending = std::mem::take(&mut state.ranged_impacts);
     for impact in pending {
@@ -194,13 +195,18 @@ pub(super) fn combat(state: &mut GameState) {
 
         for &target_id in ids {
             let target = &state.units[&target_id];
+            let target_kind = if embarked.contains(&target_id) {
+                UnitKind::Navy
+            } else {
+                target.kind
+            };
             // Acumula ataque em milésimos antes de arredondar para evitar truncamento a 0 em exércitos grandes.
             let mut incoming_milli: i64 = 0;
             let mut attacked = false;
 
             for &att_id in ids {
                 let att = &state.units[&att_id];
-                if state.are_allied(att.owner, target.owner) {
+                if embarked.contains(&att_id) || state.are_allied(att.owner, target.owner) {
                     continue;
                 }
                 attacked = true;
@@ -210,7 +216,7 @@ pub(super) fn combat(state: &mut GameState) {
                     .count() as i64;
                 let att_stats = state.stats_for_unit(att);
                 let bonus =
-                    att_stats.bonus_against_armor(att.kind, target.kind.armor_class()) as i64;
+                    att_stats.bonus_against_armor(att.kind, target_kind.armor_class()) as i64;
                 let supply_pct = if att.supplied {
                     100i64
                 } else {
@@ -218,10 +224,9 @@ pub(super) fn combat(state: &mut GameState) {
                 };
                 let tech_att_pct =
                     100i64 + state.tech_attack_bonus_percent(att.owner, att.kind) as i64;
-                let (is_assault, att_amp) = unit_army_flags
+                let is_assault = unit_army_flags
                     .get(&att_id)
-                    .map(|(_, tgt, amp)| (*tgt == Some(pid), amp.clone()))
-                    .unwrap_or((false, AmphibiousState::OnLand));
+                    .is_some_and(|(_, tgt, _)| *tgt == Some(pid));
                 let assault_pct = if is_assault {
                     state.config.assault_attack_percent as i64
                 } else {
@@ -234,15 +239,10 @@ pub(super) fn combat(state: &mut GameState) {
                 let stack_eff = state
                     .config
                     .stacking_efficiency_percent(stack_cnt, att.kind == UnitKind::Aircraft);
-                // Tropas em navio de transporte ou embarcando têm ataque quase nulo (10%).
-                let amp_att_pct = match att_amp {
-                    AmphibiousState::OnLand => 100i64,
-                    _ => 10i64,
-                };
                 let eff_milli =
                     (att_stats.attack as i64 * bonus * supply_pct * tech_att_pct * assault_pct)
                         / 100_000;
-                let eff_milli = (eff_milli * terrain_att_pct * stack_eff * amp_att_pct) / 1_000_000;
+                let eff_milli = (eff_milli * terrain_att_pct * stack_eff) / 10_000;
                 incoming_milli += eff_milli / enemy_targets.max(1);
             }
 
@@ -272,10 +272,9 @@ pub(super) fn combat(state: &mut GameState) {
                     + tech_def
                     + fortify_def
                     + prov_b_def;
-                // Vulnerabilidade anfíbia: 0.25x defesa durante Embarking/Disembarking/TransportShip!
                 let def = match target_amp {
                     AmphibiousState::OnLand => raw_def,
-                    _ => raw_def / 4,
+                    _ => state.config.transport_ship_stats().defense,
                 };
                 damage.push((target_id, (incoming - def).max(1), pid));
             }
@@ -354,6 +353,7 @@ pub(super) fn combat(state: &mut GameState) {
     let auto_targets: Vec<(ArmyId, Option<ProvinceId>)> = state
         .armies
         .values()
+        .filter(|army| army.amphibious == AmphibiousState::OnLand)
         .filter(|army| army.id % AUTO_TARGET_SCAN_INTERVAL == scan_phase)
         .filter(|army| {
             !army
@@ -459,6 +459,7 @@ pub(super) fn combat(state: &mut GameState) {
     let bombardments: Vec<(ArmyId, PlayerId, ProvinceId, ProvinceId, Vec<UnitId>)> = state
         .armies
         .values()
+        .filter(|army| army.amphibious == AmphibiousState::OnLand)
         .filter_map(|a| {
             let tgt = a.bombard_target?;
             Some((a.id, a.owner, a.location, tgt, a.units.clone()))
@@ -542,7 +543,12 @@ pub(super) fn combat(state: &mut GameState) {
                 for &attacker_id in &ranged_members {
                     let attacker = &state.units[&attacker_id];
                     let attacker_stats = state.stats_for_unit(attacker);
-                    let bonus = attacker_stats.bonus_against(h.kind) as i64;
+                    let target_kind = if embarked.contains(&hid) {
+                        UnitKind::Navy
+                    } else {
+                        h.kind
+                    };
+                    let bonus = attacker_stats.bonus_against(target_kind) as i64;
                     let sup = if attacker.supplied {
                         100i64
                     } else {
@@ -554,8 +560,11 @@ pub(super) fn combat(state: &mut GameState) {
                         (attacker_stats.attack as i64 * bonus * sup * tech_att) / 1_000_000;
                 }
                 let inc = ((total_eff + cnt / 2) / cnt) as i32;
-                let def =
-                    state.stats_for_unit(h).defense + state.tech_defense_bonus(h.owner, h.kind);
+                let def = if embarked.contains(&hid) {
+                    state.config.transport_ship_stats().defense
+                } else {
+                    state.stats_for_unit(h).defense + state.tech_defense_bonus(h.owner, h.kind)
+                };
                 salvo_damage.push((hid, (inc - def).max(1)));
             }
         }

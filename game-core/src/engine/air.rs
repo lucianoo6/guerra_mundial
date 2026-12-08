@@ -86,6 +86,7 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
             );
         }
         AirMissionKind::Strike => {
+            let embarked = embarked_units(state);
             // Dano aéreo imediato nas forças hostis em `target` + dano às construções + fogo AA de resposta.
             let hostile_ids: Vec<UnitId> = state
                 .units
@@ -107,7 +108,12 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
                     for &uid in &members {
                         if let Some(au) = state.units.get(&uid) {
                             let air_stats = state.stats_for_unit(au);
-                            let bonus = air_stats.bonus_against(h.kind) as i64;
+                            let target_kind = if embarked.contains(&hid) {
+                                UnitKind::Navy
+                            } else {
+                                h.kind
+                            };
+                            let bonus = air_stats.bonus_against(target_kind) as i64;
                             let sup = if au.supplied {
                                 100i64
                             } else {
@@ -118,8 +124,11 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
                         }
                     }
                     let total_inc = ((total_eff + target_count / 2) / target_count) as i32;
-                    let def =
-                        state.stats_for_unit(h).defense + state.tech_defense_bonus(h.owner, h.kind);
+                    let def = if embarked.contains(&hid) {
+                        state.config.transport_ship_stats().defense
+                    } else {
+                        state.stats_for_unit(h).defense + state.tech_defense_bonus(h.owner, h.kind)
+                    };
                     dmg_to_hostiles.push((hid, (total_inc - def).max(1)));
                 }
 
@@ -127,6 +136,7 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
                 let aa_defenders: Vec<UnitId> = hostile_ids
                     .iter()
                     .copied()
+                    .filter(|id| !embarked.contains(id))
                     .filter(|id| {
                         matches!(
                             state.units[id].kind,

@@ -1,6 +1,6 @@
 use crate::commands::{
-    air_direct_ticks, apply, army_edge_ticks_for_player, edge_ticks, embark_ticks_for,
-    shortest_distance_km, Command, CommandError,
+    air_direct_ticks, apply, edge_ticks, embark_ticks_for, shortest_distance_km, Command,
+    CommandError,
 };
 use crate::model::*;
 use std::cmp::Reverse;
@@ -291,6 +291,15 @@ fn has_hostiles(state: &GameState, owners: &BTreeSet<PlayerId>) -> bool {
         }
     }
     false
+}
+
+fn embarked_units(state: &GameState) -> BTreeSet<UnitId> {
+    state
+        .armies
+        .values()
+        .filter(|army| army.amphibious != AmphibiousState::OnLand)
+        .flat_map(|army| army.units.iter().copied())
+        .collect()
 }
 
 fn contested_provinces(state: &GameState) -> BTreeSet<ProvinceId> {

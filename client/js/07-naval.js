@@ -164,14 +164,17 @@ function armyMoveFraction(army, now) {
   const total = Math.max(1, mv.ticks_total || mv.ticks_left || 1);
   const left = Math.max(0, mv.ticks_left || 0);
   const elapsedTicks = Math.max(0, total - left);
-  const subTick = army.paused || matchPaused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
+  const loading = ['Embarking', 'Disembarking'].includes(army.amphibious?.state);
+  const subTick = army.paused || matchPaused || loading ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
   return Math.max(0, Math.min(1, (elapsedTicks + subTick) / total));
 }
 
 function getArmyPosition(army, now) {
   const mv = army.movement;
-  const navy = isNavyArmy(army);
+  const navy = usesSeaMovementLine(army);
   const next = mv && mv.path && mv.path.length ? mv.path[0] : null;
+  if (army.amphibious?.state === 'Embarking') return armyAnchor(army.location, next, true);
+  if (army.amphibious?.state === 'Disembarking') return armyAnchor(army.location, army.previous_location, true);
   const from = armyAnchor(army.location, next, navy);
   if (airMissionLoiters(army.air_mission) && !army.air_mission.returning && next == null) {
     const center = centroids[army.air_mission.target] || from;
@@ -185,8 +188,22 @@ function getArmyPosition(army, now) {
   const to = armyAnchor(next, army.location, navy);
   if (!from || !to) return from || to || null;
   const frac = armyMoveFraction(army, now);
-  if (navy) return wrapLonLat(alongLine(armyLeg(army.location, next, true), frac).pos);
+  if (navy) {
+    const leg = armyLeg(army.location, next, true);
+    const point = leg && alongLine(leg, frac);
+    if (point) return wrapLonLat(point.pos);
+  }
   return interpLonLat(from, to, frac);
+}
+
+const TRANSPORT_SHIP_ID = 'rfa-lyme-bay';
+
+function armyUsesTransport(army) {
+  return Boolean(army?.amphibious && army.amphibious.state !== 'OnLand');
+}
+
+function usesSeaMovementLine(army) {
+  return isNavyArmy(army) || army.amphibious?.state === 'TransportShip';
 }
 
 function armyHasOnlyAircraft(army) {
@@ -466,7 +483,6 @@ function computePreviewPath(army, fromId, toId) {
   const terrainsCfg = state?.config?.terrains || {};
   const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
   const embarkCost = state?.config?.embark_ticks || 300;
-  const disembarkCost = state?.config?.disembark_ticks || 300;
   const waterCostPct = !pureNavy && !pureAir ? Math.max(100, state?.config?.land_route_water_cost_pct ?? 300) : 100;
 
   // Dijkstra ponderado pelo tempo real em ticks (igual ao game-core)
@@ -501,9 +517,10 @@ function computePreviewPath(army, fromId, toId) {
         const effKm = Math.ceil((km * mult) / 100);
         step = Math.max(1, Math.ceil((effKm * timeScale) / speed));
       }
-      if (!pureNavy && !pureAir) {
-        if (!uSea && vSea) step += embarkCost;
-        else if (uSea && !vSea) step += disembarkCost;
+      if (!pureNavy && !pureAir && uSea !== vSea) {
+        const coastal = state?.provinces?.[uSea ? v : u];
+        const alliedPort = coastal?.owner != null && isAlliedOrSelf(coastal.owner) && coastal.buildings?.Port?.hp > 0;
+        step += alliedPort ? Math.max(1, Math.floor(embarkCost / 2)) : embarkCost;
       }
       const nd = d + (uSea || vSea ? Math.ceil(step * waterCostPct / 100) : step);
       if (nd < (dist.get(v) ?? Infinity)) {
@@ -908,7 +925,7 @@ function updateRoutesAndPositions(now) {
     if (m) m.marker.setLngLat(pos);
 
     let coords = [pos];
-    if (isNavyArmy(army)) {
+    if (usesSeaMovementLine(army)) {
       // Navio: o resto do trecho atual pelo traçado marítimo e depois os trechos seguintes.
       const leg = armyLeg(army.location, mv.path[0], true);
       const at = leg ? alongLine(leg, armyMoveFraction(army, now)) : null;

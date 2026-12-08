@@ -19,7 +19,7 @@ function syncWarHud() {
 
   $('waMove')?.classList.toggle('active-mode', isOwnArmy && orderMode === 'move');
   if ($('waMove')) $('waMove').disabled = !isOwnArmy;
-  if ($('waAttack')) { $('waAttack').disabled = !isOwnArmy; $('waAttack').classList.toggle('active-mode', orderMode === 'attack'); }
+  if ($('waAttack')) { $('waAttack').disabled = !isOwnArmy || armyUsesTransport(curArmy); $('waAttack').classList.toggle('active-mode', orderMode === 'attack'); }
   if ($('waRoute')) { $('waRoute').disabled = !isOwnArmy; $('waRoute').classList.toggle('active-mode', orderMode === 'route'); }
   if ($('waFortify')) { $('waFortify').disabled = !isOwnArmy; $('waFortify').classList.toggle('active-mode', Boolean(isOwnArmy && curArmy.stance === 'Fortified' && !isMoving)); }
   const airPatrolling = airMissionLoiters(curArmy?.air_mission) && !curArmy.air_mission.returning && !isMoving;
@@ -138,7 +138,9 @@ function renderUnitPanel(army) {
   const owner = state.players?.[army.owner];
 
   const definitionId = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
-  const troop = (definitionId && troopById[definitionId]) || (troopByCategory && troopByCategory[UNIT_KIND_CATEGORY[mainKind]]) || null;
+  const transporting = armyUsesTransport(army);
+  const troop = transporting ? troopById?.[TRANSPORT_SHIP_ID]
+    : (definitionId && troopById[definitionId]) || (troopByCategory && troopByCategory[UNIT_KIND_CATEGORY[mainKind]]) || null;
   const facColor = factionOf(army.owner)?.color || '#38bdf8';
 
   const isStealth = Boolean(troop?.stats?.stealth);
@@ -172,7 +174,13 @@ function renderUnitPanel(army) {
 
   const ready = $('upReady');
   let readyTxt = t('upReady'), readyCls = '';
-  if (army.supplied === false) { readyTxt = t('upNoSupply'); readyCls = 'bad'; }
+  if (transporting) {
+    const phase = { Embarking: 'transportEmbarking', TransportShip: 'transportAboard', Disembarking: 'transportDisembarking' };
+    const remaining = (army.amphibious.total_ticks ?? 0) - (army.amphibious.progress_ticks ?? 0);
+    readyTxt = t(phase[army.amphibious.state]);
+    if (remaining > 0) readyTxt += ` · ${formatEta(remaining)}`;
+    readyCls = 'warn';
+  } else if (army.supplied === false) { readyTxt = t('upNoSupply'); readyCls = 'bad'; }
   else if (moving) { readyTxt = army.paused ? t('paused') : t('upMarching'); readyCls = 'warn'; }
   else if (army.stance === 'Fortified') readyTxt = t('upFortified');
   ready.textContent = readyTxt;
@@ -195,8 +203,9 @@ function renderUnitPanel(army) {
   } else {
     $('upLoc').textContent = t('upAt', { p: here });
   }
-  $('upAtk').textContent = String(atk);
-  $('upDef').textContent = String(def);
+  $('upAtk').textContent = String(transporting ? 0 : atk);
+  const shipStats = state.config?.unit_definitions?.[TRANSPORT_SHIP_ID]?.stats ?? state.config?.units?.Navy;
+  $('upDef').textContent = String(transporting ? (shipStats?.defense ?? 0) : def);
   $('upSpd').textContent = Number.isFinite(minSpd) ? String(minSpd) : '—';
   $('upHp').textContent = String(hp);
 }

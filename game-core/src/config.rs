@@ -326,7 +326,7 @@ fn default_land_route_water_cost_pct() -> u32 {
 }
 
 fn default_embark_ticks() -> u32 {
-    4
+    600
 }
 
 fn default_max_land_stack() -> usize {
@@ -899,6 +899,11 @@ pub struct GameConfig {
 }
 
 impl GameConfig {
+    pub const TRANSPORT_SHIP_ID: &'static str = "rfa-lyme-bay";
+
+    pub fn transport_ship_stats(&self) -> &UnitStats {
+        self.definition_stats(Some(Self::TRANSPORT_SHIP_ID), UnitKind::Navy)
+    }
     pub fn unit(&self, kind: UnitKind) -> &UnitStats {
         self.units
             .get(&kind)
