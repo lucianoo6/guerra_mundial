@@ -6,7 +6,40 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 const VISION_KM_PER_LEVEL: u32 = 112;
-const RADAR_STATION_RANGE_KM: u32 = 450;
+/// Domínios de radar: 0 = Terra, 1 = Mar, 2 = Ar.
+const RADAR_DOMAINS: usize = 3;
+
+/// Províncias cobertas pelo radar de um jogador, separadas por domínio.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RadarCoverage {
+    pub ground: BTreeSet<ProvinceId>,
+    pub naval: BTreeSet<ProvinceId>,
+    pub air: BTreeSet<ProvinceId>,
+}
+
+impl RadarCoverage {
+    /// Conjunto que detecta a assinatura; `None` para assinaturas só visuais.
+    pub fn for_signature(&self, signature: DetectionSignature) -> Option<&BTreeSet<ProvinceId>> {
+        match signature {
+            DetectionSignature::GroundRadar => Some(&self.ground),
+            DetectionSignature::NavalSonar => Some(&self.naval),
+            DetectionSignature::AirRadar => Some(&self.air),
+            DetectionSignature::VisualOnly => None,
+        }
+    }
+
+    /// Máscara `RADAR_COVERAGE_*` da província.
+    pub fn mask_at(&self, province: ProvinceId) -> u8 {
+        [
+            (&self.ground, RADAR_COVERAGE_GROUND),
+            (&self.naval, RADAR_COVERAGE_NAVAL),
+            (&self.air, RADAR_COVERAGE_AIR),
+        ]
+        .into_iter()
+        .filter(|(set, _)| set.contains(&province))
+        .fold(0, |mask, (_, bit)| mask | bit)
+    }
+}
 
 fn force_position_anchors(
     provinces: &BTreeMap<ProvinceId, Province>,
@@ -443,14 +476,7 @@ impl GameState {
         }
 
         // Só calcula alcance de visão de unidades + radar se ainda houver alvos não resolvidos.
-        let radar_by_signature: BTreeMap<DetectionSignature, BTreeSet<ProvinceId>> = unresolved
-            .iter()
-            .map(|unit| unit.kind.detection_signature())
-            .filter(|sig| *sig != DetectionSignature::VisualOnly)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .map(|sig| (sig, self.radar_provinces_for_signature(viewer, sig)))
-            .collect();
+        let radar = self.radar_coverage_for(viewer);
         let max_pid = self.provinces.keys().next_back().copied().unwrap_or(0) as usize;
         let mut unit_vision_best = vec![0u32; max_pid + 1];
         let mut unit_vision_seen = vec![false; max_pid + 1];
@@ -528,7 +554,7 @@ impl GameState {
             }
             // Contato de radar (blip) também é alvejável, mas só pelo sensor do
             // domínio certo: o radar antiaéreo não marca tropas terrestres.
-            let Some(coverage) = radar_by_signature.get(&unit.kind.detection_signature()) else {
+            let Some(coverage) = radar.for_signature(unit.kind.detection_signature()) else {
                 continue;
             };
             if anchors.iter().any(|(anchor, _)| coverage.contains(anchor)) {
@@ -542,11 +568,7 @@ impl GameState {
     /// Gera a visão completa filtrada por Fog of War para o jogador `viewer`.
     pub fn visible_for(&self, viewer: PlayerId) -> PlayerView {
         let visible_set = self.visible_provinces_for(viewer);
-        let radar_ground =
-            self.radar_provinces_for_signature(viewer, DetectionSignature::GroundRadar);
-        let radar_naval =
-            self.radar_provinces_for_signature(viewer, DetectionSignature::NavalSonar);
-        let radar_air = self.radar_provinces_for_signature(viewer, DetectionSignature::AirRadar);
+        let radar = self.radar_coverage_for(viewer);
         let mut friendly_owners = self.allies_of(viewer);
         friendly_owners.insert(viewer);
 
@@ -737,14 +759,7 @@ impl GameState {
                         },
                         morale: (vis && !p.is_sea).then_some(p.morale),
                         occupation_ticks: (vis && !p.is_sea).then_some(p.occupation_ticks),
-                        radar: [
-                            (&radar_ground, RADAR_COVERAGE_GROUND),
-                            (&radar_naval, RADAR_COVERAGE_NAVAL),
-                            (&radar_air, RADAR_COVERAGE_AIR),
-                        ]
-                        .into_iter()
-                        .filter(|(set, _)| set.contains(&p.id))
-                        .fold(0, |mask, (_, bit)| mask | bit),
+                        radar: radar.mask_at(p.id),
                     },
                 )
             })
@@ -856,11 +871,8 @@ impl GameState {
                 continue;
             }
             let sig = u.kind.detection_signature();
-            let domain_radar = match sig {
-                DetectionSignature::GroundRadar => &radar_ground,
-                DetectionSignature::NavalSonar => &radar_naval,
-                DetectionSignature::AirRadar => &radar_air,
-                DetectionSignature::VisualOnly => continue,
+            let Some(domain_radar) = radar.for_signature(sig) else {
+                continue;
             };
             let radar_location =
                 force_position_anchors(&self.provinces, u.location, u.movement.as_ref())
@@ -911,58 +923,58 @@ impl GameState {
         }
     }
 
-    /// Províncias cobertas por sensores de radar para uma assinatura específica (Ground / Naval / Air).
+    /// Cobertura de radar de `viewer` nos três domínios, numa única busca pelo grafo.
     /// - `RadarStation`: cobre Terra, Mar e Ar (`config.radar_station_range_km`).
     /// - `Aircraft` (em voo/missão): cobre Terra, Mar e Ar.
     /// - `Navy`: cobre Mar e Ar.
     /// - `AntiAir`: radar de longa distância dedicado a Ar.
-    pub fn radar_provinces_for_signature(
-        &self,
-        viewer: PlayerId,
-        signature: DetectionSignature,
-    ) -> BTreeSet<ProvinceId> {
+    pub fn radar_coverage_for(&self, viewer: PlayerId) -> RadarCoverage {
         let mut friendly = self.allies_of(viewer);
         friendly.insert(viewer);
-        let station_range = self
-            .config
-            .radar_station_range_km
-            .max(RADAR_STATION_RANGE_KM);
-        let mut seeds: BTreeMap<ProvinceId, u32> = BTreeMap::new();
+        let max_id = self.provinces.keys().next_back().copied().unwrap_or(0) as usize;
+        // Alcance restante por província e domínio; `None` = ainda não alcançada.
+        let mut best: Vec<[Option<u32>; RADAR_DOMAINS]> = vec![[None; RADAR_DOMAINS]; max_id + 1];
+        let mut queue: VecDeque<ProvinceId> = VecDeque::new();
+        let offer = |best: &mut Vec<[Option<u32>; RADAR_DOMAINS]>,
+                         queue: &mut VecDeque<ProvinceId>,
+                         pid: ProvinceId,
+                         domain: usize,
+                         remaining: u32| {
+            let Some(slot) = best.get_mut(pid as usize) else {
+                return;
+            };
+            if slot[domain].is_none_or(|current| current < remaining) {
+                slot[domain] = Some(remaining);
+                queue.push_back(pid);
+            }
+        };
+
+        let station_range = self.config.radar_station_range_km;
         for p in self.provinces.values() {
             if p.owner.is_some_and(|o| friendly.contains(&o))
                 && p.has_operational_building(BuildingKind::RadarStation)
             {
-                seeds
-                    .entry(p.id)
-                    .and_modify(|range| *range = (*range).max(station_range))
-                    .or_insert(station_range);
+                for domain in 0..RADAR_DOMAINS {
+                    offer(&mut best, &mut queue, p.id, domain, station_range);
+                }
             }
         }
+        let active_air_units: BTreeSet<UnitId> = self
+            .armies
+            .values()
+            .filter(|army| army.air_mission.is_some() || army.movement.is_some())
+            .flat_map(|army| army.units.iter().copied())
+            .collect();
         for u in self.units.values() {
-            if !friendly.contains(&u.owner) {
+            if u.hp <= 0 || !friendly.contains(&u.owner) {
                 continue;
             }
-            let detects = match (u.kind, signature) {
-                (UnitKind::Aircraft, DetectionSignature::VisualOnly) => false,
-                (UnitKind::Aircraft, _) => true,
-                (UnitKind::Navy, DetectionSignature::NavalSonar | DetectionSignature::AirRadar) => {
-                    true
-                }
-                (UnitKind::AntiAir, DetectionSignature::AirRadar) => true,
-                _ => false,
+            let domains: &[usize] = match u.kind {
+                UnitKind::Aircraft if active_air_units.contains(&u.id) => &[0, 1, 2],
+                UnitKind::Navy => &[1, 2],
+                UnitKind::AntiAir => &[2],
+                _ => continue,
             };
-            if !detects {
-                continue;
-            }
-            if u.kind == UnitKind::Aircraft {
-                let active = self.armies.values().any(|army| {
-                    army.units.contains(&u.id)
-                        && (army.air_mission.is_some() || army.movement.is_some())
-                });
-                if !active {
-                    continue;
-                }
-            }
             // Mesmo bônus de tecnologia (ex.: Radar Network) que o cliente soma ao anel.
             let range_km = self
                 .stats_for_unit(u)
@@ -977,57 +989,63 @@ impl GameState {
                 if distance_to_anchor > range_km {
                     continue;
                 }
-                let remaining = range_km - distance_to_anchor;
-                seeds
-                    .entry(anchor)
-                    .and_modify(|range| *range = (*range).max(remaining))
-                    .or_insert(remaining);
-            }
-        }
-        let max_id = self.provinces.keys().next_back().copied().unwrap_or(0) as usize;
-        let mut best_rem = vec![0u32; max_id + 1];
-        let mut seen = vec![false; max_id + 1];
-        let mut covered = BTreeSet::new();
-        let mut queue: VecDeque<(ProvinceId, u32)> = VecDeque::new();
-        for (pid, range_km) in seeds {
-            let idx = pid as usize;
-            if idx <= max_id {
-                seen[idx] = true;
-                best_rem[idx] = range_km;
-                covered.insert(pid);
-                if range_km > 0 {
-                    queue.push_back((pid, range_km));
+                for &domain in domains {
+                    offer(&mut best, &mut queue, anchor, domain, range_km - distance_to_anchor);
                 }
             }
         }
-        while let Some((cur, remaining_km)) = queue.pop_front() {
+
+        while let Some(cur) = queue.pop_front() {
             let Some(p) = self.provinces.get(&cur) else {
                 continue;
             };
+            let here = best[cur as usize];
             for nb in &p.neighbors {
-                if nb.km > remaining_km {
-                    continue;
-                }
-                let next_remaining = remaining_km - nb.km;
-                let idx = nb.id as usize;
-                if idx <= max_id && (!seen[idx] || best_rem[idx] < next_remaining) {
-                    seen[idx] = true;
-                    best_rem[idx] = next_remaining;
-                    covered.insert(nb.id);
-                    if next_remaining > 0 {
-                        queue.push_back((nb.id, next_remaining));
+                for (domain, remaining) in here.iter().enumerate() {
+                    let Some(remaining) = *remaining else {
+                        continue;
+                    };
+                    if nb.km <= remaining {
+                        offer(&mut best, &mut queue, nb.id, domain, remaining - nb.km);
                     }
                 }
             }
         }
-        covered
+
+        let mut coverage = RadarCoverage::default();
+        for (pid, slot) in best.iter().enumerate() {
+            let pid = pid as ProvinceId;
+            if slot[0].is_some() {
+                coverage.ground.insert(pid);
+            }
+            if slot[1].is_some() {
+                coverage.naval.insert(pid);
+            }
+            if slot[2].is_some() {
+                coverage.air.insert(pid);
+            }
+        }
+        coverage
+    }
+
+    /// Províncias cobertas por sensores de radar para uma assinatura específica.
+    pub fn radar_provinces_for_signature(
+        &self,
+        viewer: PlayerId,
+        signature: DetectionSignature,
+    ) -> BTreeSet<ProvinceId> {
+        self.radar_coverage_for(viewer)
+            .for_signature(signature)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Províncias cobertas por sensores de radar (união de todos os domínios).
     pub fn radar_provinces_for(&self, viewer: PlayerId) -> BTreeSet<ProvinceId> {
-        let mut covered = self.radar_provinces_for_signature(viewer, DetectionSignature::AirRadar);
-        covered.extend(self.radar_provinces_for_signature(viewer, DetectionSignature::GroundRadar));
-        covered.extend(self.radar_provinces_for_signature(viewer, DetectionSignature::NavalSonar));
+        let coverage = self.radar_coverage_for(viewer);
+        let mut covered = coverage.ground;
+        covered.extend(coverage.naval);
+        covered.extend(coverage.air);
         covered
     }
 }
