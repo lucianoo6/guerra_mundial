@@ -394,7 +394,11 @@ impl Movement {
     }
 
     /// Comprimento do trecho atual: aresta da malha ou, se não houver, o voo direto.
-    pub fn leg_km(&self, provinces: &BTreeMap<ProvinceId, Province>, from: ProvinceId) -> Option<u32> {
+    pub fn leg_km(
+        &self,
+        provinces: &BTreeMap<ProvinceId, Province>,
+        from: ProvinceId,
+    ) -> Option<u32> {
         let next = *self.path.front()?;
         provinces
             .get(&from)

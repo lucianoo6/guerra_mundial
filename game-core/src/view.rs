@@ -933,10 +933,10 @@ impl GameState {
         let mut best: Vec<[Option<u32>; RADAR_DOMAINS]> = vec![[None; RADAR_DOMAINS]; max_id + 1];
         let mut queue: VecDeque<ProvinceId> = VecDeque::new();
         let offer = |best: &mut Vec<[Option<u32>; RADAR_DOMAINS]>,
-                         queue: &mut VecDeque<ProvinceId>,
-                         pid: ProvinceId,
-                         domain: usize,
-                         remaining: u32| {
+                     queue: &mut VecDeque<ProvinceId>,
+                     pid: ProvinceId,
+                     domain: usize,
+                     remaining: u32| {
             let Some(slot) = best.get_mut(pid as usize) else {
                 return;
             };
@@ -987,7 +987,13 @@ impl GameState {
                     continue;
                 }
                 for &domain in domains {
-                    offer(&mut best, &mut queue, anchor, domain, range_km - distance_to_anchor);
+                    offer(
+                        &mut best,
+                        &mut queue,
+                        anchor,
+                        domain,
+                        range_km - distance_to_anchor,
+                    );
                 }
             }
         }

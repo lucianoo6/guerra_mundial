@@ -13,24 +13,72 @@ const TEMPLATE: &str = include_str!("../../client/index.html");
 
 /// Partes do cliente, pelo caminho usado nos marcadores do modelo.
 const PARTS: &[(&str, &str)] = &[
-    ("css/01-base.css", include_str!("../../client/css/01-base.css")),
-    ("css/02-map-markers.css", include_str!("../../client/css/02-map-markers.css")),
-    ("css/03-hud-layout.css", include_str!("../../client/css/03-hud-layout.css")),
-    ("css/04-screens.css", include_str!("../../client/css/04-screens.css")),
+    (
+        "css/01-base.css",
+        include_str!("../../client/css/01-base.css"),
+    ),
+    (
+        "css/02-map-markers.css",
+        include_str!("../../client/css/02-map-markers.css"),
+    ),
+    (
+        "css/03-hud-layout.css",
+        include_str!("../../client/css/03-hud-layout.css"),
+    ),
+    (
+        "css/04-screens.css",
+        include_str!("../../client/css/04-screens.css"),
+    ),
     ("js/01-i18n.js", include_str!("../../client/js/01-i18n.js")),
-    ("js/02-symbols.js", include_str!("../../client/js/02-symbols.js")),
-    ("js/03-state-ui-core.js", include_str!("../../client/js/03-state-ui-core.js")),
-    ("js/04-map-setup.js", include_str!("../../client/js/04-map-setup.js")),
-    ("js/05-network.js", include_str!("../../client/js/05-network.js")),
-    ("js/06-movement-anim.js", include_str!("../../client/js/06-movement-anim.js")),
-    ("js/07-naval.js", include_str!("../../client/js/07-naval.js")),
-    ("js/08-troop-sprites.js", include_str!("../../client/js/08-troop-sprites.js")),
-    ("js/09-props.js", include_str!("../../client/js/09-props.js")),
-    ("js/10-sensors-radar.js", include_str!("../../client/js/10-sensors-radar.js")),
-    ("js/11-render.js", include_str!("../../client/js/11-render.js")),
-    ("js/12-ui-shell.js", include_str!("../../client/js/12-ui-shell.js")),
+    (
+        "js/02-symbols.js",
+        include_str!("../../client/js/02-symbols.js"),
+    ),
+    (
+        "js/03-state-ui-core.js",
+        include_str!("../../client/js/03-state-ui-core.js"),
+    ),
+    (
+        "js/04-map-setup.js",
+        include_str!("../../client/js/04-map-setup.js"),
+    ),
+    (
+        "js/05-network.js",
+        include_str!("../../client/js/05-network.js"),
+    ),
+    (
+        "js/06-movement-anim.js",
+        include_str!("../../client/js/06-movement-anim.js"),
+    ),
+    (
+        "js/07-naval.js",
+        include_str!("../../client/js/07-naval.js"),
+    ),
+    (
+        "js/08-troop-sprites.js",
+        include_str!("../../client/js/08-troop-sprites.js"),
+    ),
+    (
+        "js/09-props.js",
+        include_str!("../../client/js/09-props.js"),
+    ),
+    (
+        "js/10-sensors-radar.js",
+        include_str!("../../client/js/10-sensors-radar.js"),
+    ),
+    (
+        "js/11-render.js",
+        include_str!("../../client/js/11-render.js"),
+    ),
+    (
+        "js/12-ui-shell.js",
+        include_str!("../../client/js/12-ui-shell.js"),
+    ),
     ("js/13-hud.js", include_str!("../../client/js/13-hud.js")),
-    ("js/14-screens.js", include_str!("../../client/js/14-screens.js")),
+    (
+        "js/14-screens.js",
+        include_str!("../../client/js/14-screens.js"),
+    ),
 ];
 
 /// Página completa do cliente, montada uma vez por processo.
@@ -78,7 +126,10 @@ mod tests {
     #[test]
     fn pagina_montada_nao_tem_marcadores_e_usa_todas_as_partes() {
         let page = index_html();
-        assert!(!page.contains("@include "), "sobrou marcador sem substituir");
+        assert!(
+            !page.contains("@include "),
+            "sobrou marcador sem substituir"
+        );
         for (path, _) in PARTS {
             let marker_count = TEMPLATE
                 .lines()
@@ -86,14 +137,22 @@ mod tests {
                 .count();
             assert_eq!(marker_count, 1, "{path} deve aparecer uma vez no modelo");
         }
-        assert_eq!(page.matches("<script>").count(), 1, "um único script inline");
+        assert_eq!(
+            page.matches("<script>").count(),
+            1,
+            "um único script inline"
+        );
         assert!(page.contains("function render()"));
     }
 
     #[test]
     fn marcador_e_trocado_pelo_conteudo_da_parte() {
-        let template = "<style>\n/*@include a.css*/\n</style>\n<script>\n//@include b.js\n</script>\n";
+        let template =
+            "<style>\n/*@include a.css*/\n</style>\n<script>\n//@include b.js\n</script>\n";
         let page = assemble(template, &[("a.css", "body{}\n"), ("b.js", "let x = 1;\n")]);
-        assert_eq!(page, "<style>\nbody{}\n</style>\n<script>\nlet x = 1;\n</script>\n");
+        assert_eq!(
+            page,
+            "<style>\nbody{}\n</style>\n<script>\nlet x = 1;\n</script>\n"
+        );
     }
 }
