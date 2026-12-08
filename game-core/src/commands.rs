@@ -957,12 +957,75 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     },
                 );
             }
-            let mut path = if routing_from == to {
-                VecDeque::new()
+            let forward = if routing_from == to {
+                Some(VecDeque::new())
             } else {
                 find_army_path_for_player(state, player, routing_from, to, &kinds)
-                    .ok_or(CommandError::NoPath)?
             };
+            let reverse = if state.provinces.get(&to).is_some_and(|p| p.is_sea)
+                && kinds.iter().all(|kind| kind.domain() == UnitDomain::Land)
+            {
+                current_next
+                    .zip(current_movement.as_ref())
+                    .and_then(|(next, movement)| {
+                        if state.edge_type(from, next) != Some(EdgeType::Road) {
+                            return None;
+                        }
+                        let back = find_army_path_for_player(state, player, from, to, &kinds)?;
+                        let elapsed = movement.ticks_total.saturating_sub(movement.ticks_left);
+                        let back_score = route_path_score(state, player, from, &back, &kinds)?
+                            + u64::from(elapsed);
+                        let forward_score = forward
+                            .as_ref()
+                            .and_then(|path| route_path_score(state, player, next, path, &kinds))
+                            .map_or(u64::MAX, |score| score + u64::from(movement.ticks_left));
+                        (back_score < forward_score).then_some((
+                            next,
+                            elapsed,
+                            movement.ticks_total,
+                            back,
+                        ))
+                    })
+            } else {
+                None
+            };
+            if let Some((next, elapsed, total, mut path)) = reverse {
+                let (location, movement) = if elapsed == 0 {
+                    let first = *path.front().ok_or(CommandError::NoPath)?;
+                    let ticks =
+                        army_march_edge_ticks_for_player(state, player, from, first, &kinds)
+                            .ok_or(CommandError::NoPath)?;
+                    (from, Movement::new(path, ticks, false))
+                } else {
+                    path.push_front(from);
+                    (
+                        next,
+                        Movement {
+                            path,
+                            ticks_left: elapsed,
+                            ticks_total: total,
+                            retreating: false,
+                            stop: None,
+                            direct_km: None,
+                        },
+                    )
+                };
+                if let Some(a) = state.armies.get_mut(&army) {
+                    a.location = location;
+                    a.stance = ArmyStance::Normal;
+                    a.paused = false;
+                    a.attack_target = None;
+                    a.bombard_target = None;
+                    for unit in &a.units {
+                        if let Some(unit) = state.units.get_mut(unit) {
+                            unit.location = location;
+                        }
+                    }
+                }
+                set_army_movement(state, army, Some(movement));
+                return Ok(());
+            }
+            let mut path = forward.ok_or(CommandError::NoPath)?;
             if let Some(next) = current_next {
                 path.push_front(next);
             }
@@ -2159,6 +2222,21 @@ pub fn embark_ticks_for(state: &GameState, player: PlayerId, coastal_pid: Provin
     }
 }
 
+pub(crate) fn amphibious_port_available(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    from: ProvinceId,
+    to: ProvinceId,
+) -> bool {
+    let (Some(from), Some(to)) = (provinces.get(&from), provinces.get(&to)) else {
+        return false;
+    };
+    match (from.is_sea, to.is_sea) {
+        (false, true) => from.has_operational_building(BuildingKind::Port),
+        (true, false) => to.has_operational_building(BuildingKind::Port),
+        _ => true,
+    }
+}
+
 /// Ticks para um exército de `player` atravessar `from -> to`, aplicando bônus de velocidade pesquisados,
 /// restrições de navegação naval e custo de embarque/desembarque anfíbio (`AmphibiousLink`).
 pub fn army_edge_ticks_for_player(
@@ -2189,6 +2267,11 @@ pub(crate) fn army_march_edge_ticks_for_player(
     to: ProvinceId,
     kinds: &[UnitKind],
 ) -> Option<u32> {
+    if kinds.iter().any(|kind| kind.domain() == UnitDomain::Land)
+        && !amphibious_port_available(&state.provinces, from, to)
+    {
+        return None;
+    }
     if kinds.contains(&UnitKind::Navy)
         && (state.edge_type(from, to) == Some(EdgeType::Road)
             || !naval_can_enter(state, player, to))
@@ -2346,6 +2429,11 @@ pub fn find_army_path(
             let Some(step) = army_edge_ticks(provinces, cur, nb.id, kinds, config) else {
                 continue;
             };
+            if kinds.iter().any(|kind| kind.domain() == UnitDomain::Land)
+                && !amphibious_port_available(provinces, cur, nb.id)
+            {
+                continue;
+            }
             let step = route_step_cost(provinces, cur, nb.id, step, water_cost_pct);
             let next_cost = cost.saturating_add(step);
             if next_cost < dist[nb_idx] {
@@ -2356,6 +2444,22 @@ pub fn find_army_path(
         }
     }
     None
+}
+
+fn route_path_score(
+    state: &GameState,
+    player: PlayerId,
+    mut from: ProvinceId,
+    path: &VecDeque<ProvinceId>,
+    kinds: &[UnitKind],
+) -> Option<u64> {
+    let water_cost = land_water_cost_pct(kinds, &state.config);
+    path.iter().try_fold(0u64, |total, &to| {
+        let ticks = army_edge_ticks_for_player(state, player, from, to, kinds)?;
+        let cost = route_step_cost(&state.provinces, from, to, ticks, water_cost);
+        from = to;
+        Some(total + u64::from(cost))
+    })
 }
 
 fn land_water_cost_pct(kinds: &[UnitKind], config: &GameConfig) -> u32 {

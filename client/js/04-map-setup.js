@@ -674,6 +674,15 @@ async function init() {
       const targetProvince = Number(feature?.properties?.targetId);
       if (!target || !Number.isFinite(armyId) || !Number.isFinite(targetProvince)) return;
       if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+      if (feature?.properties?.seaDestination) {
+        const ids = selectedArmyIds().includes(armyId) ? selectedArmyIds() : [armyId];
+        ids.forEach(army => send({ type: 'MoveArmy', army, to: targetProvince }));
+        orderMode = 'idle';
+        clearOrderPreview();
+        clearRouteStopPreview();
+        render();
+        return;
+      }
       const roadArmy = state?.armies?.[armyId];
       const roadPoint = currentRoadPoint(roadArmy, e.lngLat);
       if (roadArmy?.owner === me() && roadPoint && roadPoint.progress > 0.005 && roadPoint.progress < 0.995

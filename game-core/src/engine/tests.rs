@@ -3358,7 +3358,7 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
     let mut s = GameState::default();
     s.config.victory_control_percent = 100;
     s.victory_points_target = Some(999);
-    s.config.embark_ticks = 4;
+    s.config.embark_ticks = 8;
     let nb = |id, km, sea| Neighbor { id, km, sea };
     let mk = |id, is_sea, owner, neighbors| Province {
         id,
@@ -3407,6 +3407,31 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
         10,
         mk(10, true, None, vec![nb(1, 100, true), nb(3, 100, true)]),
     );
+    assert!(
+        crate::commands::find_army_path_for_player(&s, 1, 1, 10, &[UnitKind::Infantry]).is_none()
+    );
+    let port = BuildingInstance {
+        kind: BuildingKind::Port,
+        hp: 100,
+        max_hp: 100,
+    };
+    s.provinces
+        .get_mut(&1)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Port, port.clone());
+    assert_eq!(
+        crate::commands::find_army_path_for_player(&s, 1, 1, 10, &[UnitKind::Infantry]),
+        Some(VecDeque::from([10]))
+    );
+    assert!(
+        crate::commands::army_edge_ticks_for_player(&s, 1, 10, 3, &[UnitKind::Infantry]).is_none()
+    );
+    s.provinces
+        .get_mut(&3)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Port, port);
     s.players.insert(
         1,
         Player {
@@ -3481,6 +3506,23 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
     let path =
         crate::commands::find_army_path_for_player(&shortcuts, 1, 1, 3, &[UnitKind::Infantry]);
     assert_eq!(path, Some(VecDeque::from([10, 3])));
+
+    let mut coastal = s.clone();
+    let mut march = Movement::new(VecDeque::from([2]), 100, false);
+    march.ticks_left = 90;
+    crate::commands::set_army_movement(&mut coastal, land_army, Some(march));
+    apply(
+        &mut coastal,
+        1,
+        Command::MoveArmy {
+            army: land_army,
+            to: 10,
+        },
+    )
+    .unwrap();
+    let route = coastal.armies[&land_army].movement.as_ref().unwrap();
+    assert_eq!(route.path, VecDeque::from([1, 10]));
+    assert_eq!(route.ticks_left, 10);
     shortcuts.config.land_route_water_cost_pct = 300;
     let path =
         crate::commands::find_army_path_for_player(&shortcuts, 1, 1, 3, &[UnitKind::Infantry]);

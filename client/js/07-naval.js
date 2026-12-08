@@ -508,6 +508,8 @@ function computePreviewPath(army, fromId, toId) {
       if (visited.has(v)) continue;
       const vSea = Boolean(state?.provinces?.[v]?.is_sea || provMeta[v]?.isSea);
       if (pureNavy && !vSea) continue;
+      const coastal = uSea !== vSea ? state?.provinces?.[uSea ? v : u] : null;
+      if (!pureNavy && !pureAir && uSea !== vSea && !(coastal?.buildings?.Port?.hp > 0)) continue;
       const cA = centroids[u], cB = centroids[v];
       let step = 1;
       if (cA && cB) {
@@ -518,7 +520,6 @@ function computePreviewPath(army, fromId, toId) {
         step = Math.max(1, Math.ceil((effKm * timeScale) / speed));
       }
       if (!pureNavy && !pureAir && uSea !== vSea) {
-        const coastal = state?.provinces?.[uSea ? v : u];
         const alliedPort = coastal?.owner != null && isAlliedOrSelf(coastal.owner) && coastal.buildings?.Port?.hp > 0;
         step += alliedPort ? Math.max(1, Math.floor(embarkCost / 2)) : embarkCost;
       }
@@ -625,6 +626,18 @@ function previewRoadFromArmy(army, road) {
   return best;
 }
 
+function amphibiousPathLine(path) {
+  const coords = [centroids[path[0]]];
+  for (let i = 1; i < path.length; i++) {
+    const from = path[i - 1], to = path[i];
+    const bySea = isSeaProvince(from) || isSeaProvince(to);
+    const leg = armyLeg(from, to, bySea);
+    if (leg) coords.push(...(bySea ? leg : leg.slice(1)));
+    if (bySea && !isSeaProvince(to)) coords.push(centroids[to]);
+  }
+  return unwrapLine(coords.filter(Boolean));
+}
+
 function updateOrderPreview(targetId, pt) {
   const tip = $('orderPreviewTip');
   const src = map && mapReady ? map.getSource('preview-route') : null;
@@ -704,9 +717,20 @@ function updateOrderPreview(targetId, pt) {
   } else {
     currentNext = army.movement?.path?.length && orderMode !== 'route' ? army.movement.path[0] : null;
     reverseCurrent = currentNext != null && targetId === army.location;
+    let maritimeReturn = false;
+    let maritimePlan = null;
+    if (currentNext != null && !army.movement.retreating && pv?.is_sea && !isSeaProvince(army.location) && !isSeaProvince(currentNext)
+        && !armyHasOnlyAircraft(army) && !isNavyArmy(army) && (freeMovePreview || orderMode === 'move')) {
+      const forward = computePreviewPath(army, currentNext, targetId);
+      const back = computePreviewPath(army, army.location, targetId);
+      const remaining = army.movement.ticks_left;
+      const elapsed = army.movement.ticks_total - remaining;
+      maritimeReturn = Boolean(back && (!forward || back.score + elapsed < forward.score + remaining));
+      maritimePlan = maritimeReturn ? back : forward;
+    }
     const startId = (orderMode === 'route' && routeWaypoints.length > 0)
       ? routeWaypoints[routeWaypoints.length - 1]
-      : (reverseCurrent ? army.location : (currentNext ?? army.location));
+      : (reverseCurrent || maritimeReturn ? army.location : (currentNext ?? army.location));
     const startCoord = (orderMode === 'route' && routeWaypoints.length > 0)
       ? centroids[startId]
       : (getArmyPosition(army, performance.now()) || centroids[army.location]);
@@ -815,19 +839,21 @@ function updateOrderPreview(targetId, pt) {
         blockedReason = 'Em combate — use Recuar';
         if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       } else {
-        const res = computePreviewPath(army, startId, targetId);
+        const res = maritimePlan || computePreviewPath(army, startId, targetId);
         if (!res) {
-          blockedReason = 'Sem rota disponível';
+          blockedReason = (pv?.is_sea || isSeaProvince(army.location)) && !isNavyArmy(army)
+            ? t('noPortRoute') : 'Sem rota disponível';
           if (startCoord && dstCoord) coords = [startCoord, dstCoord];
         } else {
-          coords = isNavyArmy(army)
-            ? navyPathLine(res.path)
+          coords = isNavyArmy(army) ? navyPathLine(res.path)
+            : res.amphibious ? amphibiousPathLine(res.path)
             : res.path.map(pid => armyAnchor(pid, null, false)).filter(Boolean);
           if (startCoord && coords.length) {
-            if (currentNext != null) coords.unshift(startCoord);
+            if (currentNext != null || res.amphibious) coords.unshift(startCoord);
             else coords[0] = startCoord;
           }
-          const extraTicks = (currentNext != null && !reverseCurrent) ? Math.max(0, army.movement?.ticks_left || 0) : 0;
+          const extraTicks = maritimeReturn ? army.movement.ticks_total - army.movement.ticks_left
+            : (currentNext != null && !reverseCurrent) ? Math.max(0, army.movement?.ticks_left || 0) : 0;
           const extraHops = (currentNext != null && !reverseCurrent) ? 1 : 0;
           const totalTicks = res.ticks + extraTicks;
           const hops = Math.max(1, res.path.length - 1 + extraHops);
@@ -859,6 +885,7 @@ function updateOrderPreview(targetId, pt) {
       type: 'Feature',
       properties: {
         role: 'path', color, freeStop: routePointSelectable, armyId: army?.id ?? -1, targetId,
+        seaDestination: Boolean(pv?.is_sea),
         isAttack, reversePreview: reverseCurrent, rawCurrentProgress,
         currentProgress: army?.movement
           ? (reverseCurrent ? 0 : rawCurrentProgress)
