@@ -3358,7 +3358,7 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
     let mut s = GameState::default();
     s.config.victory_control_percent = 100;
     s.victory_points_target = Some(999);
-    s.config.embark_ticks = 8;
+    s.config.embark_ticks = 4;
     let nb = |id, km, sea| Neighbor { id, km, sea };
     let mk = |id, is_sea, owner, neighbors| Province {
         id,

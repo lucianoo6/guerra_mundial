@@ -2207,19 +2207,9 @@ pub fn air_direct_ticks(
         .max()
 }
 
-/// Duração (em ticks) de embarque/desembarque anfíbio em `coastal_pid` (reduzida em 50% com Porto aliado operacional).
-pub fn embark_ticks_for(state: &GameState, player: PlayerId, coastal_pid: ProvinceId) -> u32 {
-    let base = state.config.embark_ticks.max(1);
-    let has_port = state.provinces.get(&coastal_pid).is_some_and(|p| {
-        !p.is_sea
-            && p.owner.is_some_and(|o| state.are_allied(player, o))
-            && p.has_operational_building(BuildingKind::Port)
-    });
-    if has_port {
-        (base / 2).max(1)
-    } else {
-        base
-    }
+/// Duração de cada operação de embarque ou desembarque em ticks.
+pub(crate) fn embark_ticks_for(state: &GameState) -> u32 {
+    state.config.embark_ticks.max(1)
 }
 
 pub(crate) fn amphibious_port_available(
@@ -2249,12 +2239,7 @@ pub fn army_edge_ticks_for_player(
     let ticks = army_march_edge_ticks_for_player(state, player, from, to, kinds)?;
     let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
     if has_land && state.edge_type(from, to) == Some(EdgeType::AmphibiousLink) {
-        let coast = if state.provinces.get(&from).is_some_and(|p| p.is_sea) {
-            to
-        } else {
-            from
-        };
-        Some(ticks.saturating_add(embark_ticks_for(state, player, coast)))
+        Some(ticks.saturating_add(embark_ticks_for(state)))
     } else {
         Some(ticks)
     }

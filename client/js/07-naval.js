@@ -491,7 +491,7 @@ function computePreviewPath(army, fromId, toId) {
   const ignoreTerrain = armyAllAirOrNavy(army);
   const terrainsCfg = state?.config?.terrains || {};
   const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
-  const embarkCost = state?.config?.embark_ticks || 300;
+  const embarkCost = Math.max(1, state?.config?.embark_ticks ?? 1800);
   const waterCostPct = !pureNavy && !pureAir ? Math.max(100, state?.config?.land_route_water_cost_pct ?? 300) : 100;
 
   // Dijkstra ponderado pelo tempo real em ticks (igual ao game-core)
@@ -529,8 +529,7 @@ function computePreviewPath(army, fromId, toId) {
         step = Math.max(1, Math.ceil((effKm * timeScale) / speed));
       }
       if (!pureNavy && !pureAir && uSea !== vSea) {
-        const alliedPort = coastal?.owner != null && isAlliedOrSelf(coastal.owner) && coastal.buildings?.Port?.hp > 0;
-        step += alliedPort ? Math.max(1, Math.floor(embarkCost / 2)) : embarkCost;
+        step += embarkCost;
       }
       const nd = d + (uSea || vSea ? Math.ceil(step * waterCostPct / 100) : step);
       if (nd < (dist.get(v) ?? Infinity)) {

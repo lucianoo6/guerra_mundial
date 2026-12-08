@@ -326,7 +326,7 @@ fn default_land_route_water_cost_pct() -> u32 {
 }
 
 fn default_embark_ticks() -> u32 {
-    600
+    1800
 }
 
 fn default_max_land_stack() -> usize {

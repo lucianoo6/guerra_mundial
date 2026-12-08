@@ -291,7 +291,7 @@ pub(super) fn movement(state: &mut GameState) {
                         if state.edge_type(loc, nh) == Some(EdgeType::AmphibiousLink)
                             && state.provinces.get(&nh).is_some_and(|p| p.is_sea)
                         {
-                            let total = embark_ticks_for(state, owner, loc);
+                            let total = embark_ticks_for(state);
                             if let Some(a) = state.armies.get_mut(&aid) {
                                 a.amphibious = AmphibiousState::Embarking {
                                     progress_ticks: 1,
@@ -468,7 +468,7 @@ pub(super) fn movement(state: &mut GameState) {
                 .get(&aid)
                 .is_some_and(|a| a.amphibious == AmphibiousState::TransportShip)
         {
-            let total = embark_ticks_for(state, owner, new_loc);
+            let total = embark_ticks_for(state);
             if let Some(a) = state.armies.get_mut(&aid) {
                 a.amphibious = AmphibiousState::Disembarking {
                     progress_ticks: 0,
