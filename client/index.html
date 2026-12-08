@@ -5378,6 +5378,19 @@ async function init() {
         'line-opacity': ['match', ['get', 'sensor'], 'station-ring', 0.36, 0.85],
       },
     });
+    // Raio de interceptação das patrulhas aéreas (vermelho tracejado; esmaece durante a recarga).
+    map.addLayer({
+      id: 'air-intercept-line',
+      type: 'line',
+      source: 'unit-radar',
+      filter: ['==', ['get', 'role'], 'intercept'],
+      paint: {
+        'line-color': '#f87171',
+        'line-width': 1.4,
+        'line-dasharray': [2, 3],
+        'line-opacity': ['case', ['boolean', ['get', 'ready'], true], 0.85, 0.35],
+      },
+    });
     map.addSource('air-radar-sweep', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({
       id: 'air-radar-sweep-fill',
@@ -8584,6 +8597,11 @@ function renderArmies() {
         }
       }
       if (aircraft && a.id === selArmy) radarFeatures.push(...sensorGradientFeatures(pos, armyAirMissionRangeKm(a, true), 'air-range', a.id));
+      const interceptKm = state.config?.air_intercept_radius_km ?? 0;
+      if (aircraft && interceptKm > 0 && a.air_mission?.kind === 'Patrol' && !a.air_mission.returning && !moving) {
+        const ready = !(a.air_mission.intercept_cooldown_ticks > 0);
+        radarFeatures.push(sensorCircleFeature(pos, interceptKm, 'intercept', `${a.id}-intercept`, { role: 'intercept', fillOpacity: 0, ready }));
+      }
     }
     let slotKey, groupKey;
     if (!moving) {
@@ -11388,7 +11406,8 @@ function renderWarDiplomacyModal() {
     } else {
       reports.forEach(r => {
         const card = document.createElement('div');
-        card.className = 'ev-item ' + (r.category === 'Alerta de Ataque' ? 'attack' : 'intel');
+        const hostileEvent = r.category === 'Alerta de Ataque' || (r.category === 'Interceptação Aérea' && !r.success);
+        card.className = 'ev-item ' + (hostileEvent ? 'attack' : 'intel');
         const txt = document.createElement('div');
         txt.innerHTML = `<div class="ev-meta">T:${r.tick} · ${escHtml(r.category)}</div><div>${escHtml(r.detail)}</div>`;
         card.appendChild(txt);
