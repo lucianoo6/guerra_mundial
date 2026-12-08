@@ -2920,6 +2920,48 @@ fn redirecionar_para_origem_inverte_no_ponto_atual() {
 }
 
 #[test]
+fn ponto_em_outra_estrada_usa_a_ponta_mais_proxima_do_trecho_atual() {
+    let mut s = GameState::demo();
+    let army = s.spawn_army_for_unit(Unit {
+        id: 909,
+        owner: 1,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 2,
+        movement: None,
+        supplied: true,
+    });
+    let mut movement = Movement::new(VecDeque::from([3]), 100, false);
+    movement.ticks_left = 90;
+    crate::commands::set_army_movement(&mut s, army, Some(movement));
+    apply(
+        &mut s,
+        1,
+        Command::MoveArmyToRoadPoint {
+            army,
+            from: 1,
+            to: 2,
+            progress_per_mille: 900,
+        },
+    )
+    .unwrap();
+    let army = &s.armies[&army];
+    let movement = army.movement.as_ref().unwrap();
+    assert_eq!(army.location, 3);
+    assert_eq!(s.units[&909].location, 3);
+    assert_eq!(movement.ticks_left, 10);
+    assert_eq!(movement.path, VecDeque::from([2, 1]));
+    assert_eq!(
+        movement.stop,
+        Some(MovementStop {
+            from: 2,
+            to: 1,
+            progress_per_mille: 100
+        })
+    );
+}
+
+#[test]
 fn recuar_para_ponto_ja_percorrido_inverte_e_agenda_parada() {
     let mut s = GameState::demo();
     let army = s.spawn_army_for_unit(Unit {

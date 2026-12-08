@@ -57,6 +57,12 @@ pub enum Command {
         leg_index: usize,
         progress_per_mille: u16,
     },
+    MoveArmyToRoadPoint {
+        army: ArmyId,
+        from: ProvinceId,
+        to: ProvinceId,
+        progress_per_mille: u16,
+    },
     /// Inverte o trecho atual e para em um ponto já percorrido da mesma estrada.
     ReverseArmyToPoint {
         army: ArmyId,
@@ -444,6 +450,153 @@ fn start_production(
         definition_id,
         ticks_left: stats.build_ticks,
     });
+    Ok(())
+}
+
+fn move_army_to_road_point(
+    state: &mut GameState,
+    player: PlayerId,
+    army: ArmyId,
+    from: ProvinceId,
+    to: ProvinceId,
+    progress: u16,
+) -> Result<(), CommandError> {
+    let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
+    if a.owner != player {
+        return Err(CommandError::NotYourArmy);
+    }
+    let kinds = army_unit_kinds(state, &a.units);
+    if kinds.is_empty()
+        || kinds.iter().any(|kind| kind.domain() != UnitDomain::Land)
+        || a.air_mission.is_some()
+        || a.amphibious != AmphibiousState::OnLand
+        || state.edge_type(from, to) != Some(EdgeType::Road)
+    {
+        return Err(CommandError::InvalidTarget);
+    }
+    let origin = a.location;
+    let current = a.movement.as_ref().and_then(|mv| {
+        mv.path
+            .front()
+            .map(|&next| (next, mv.ticks_left, mv.ticks_total))
+    });
+    let progress = progress.clamp(1, 999);
+    if let Some((next, left, total)) = current {
+        let clicked = if (origin, next) == (from, to) {
+            Some(progress)
+        } else if (origin, next) == (to, from) {
+            Some(1000 - progress)
+        } else {
+            None
+        };
+        if let Some(clicked) = clicked {
+            let elapsed = total.saturating_sub(left);
+            let current_progress = u64::from(elapsed) * 1000 / u64::from(total.max(1));
+            return if u64::from(clicked) < current_progress {
+                apply(
+                    state,
+                    player,
+                    Command::ReverseArmyToPoint {
+                        army,
+                        progress_per_mille: clicked,
+                    },
+                )
+            } else {
+                apply(
+                    state,
+                    player,
+                    Command::SetArmyRouteStop {
+                        army,
+                        leg_index: 0,
+                        progress_per_mille: clicked,
+                    },
+                )
+            };
+        }
+        if state.edge_type(origin, next) != Some(EdgeType::Road) {
+            return Err(CommandError::InvalidTarget);
+        }
+    }
+    if army_is_in_combat(state, a) {
+        return Err(CommandError::InvalidTarget);
+    }
+
+    let mut starts = vec![(origin, origin, None)];
+    if let Some((next, left, total)) = current {
+        starts = vec![(next, origin, Some((next, left, total)))];
+        if left < total {
+            starts.push((origin, next, Some((origin, total - left, total))));
+        } else {
+            starts.push((origin, origin, None));
+        }
+    }
+    let mut best = None;
+    for (start, location, first_leg) in starts {
+        for (entry, exit, stop_progress) in [(from, to, progress), (to, from, 1000 - progress)] {
+            let Some(mut path) = (if start == entry {
+                Some(VecDeque::new())
+            } else {
+                find_army_path_for_player(state, player, start, entry, &kinds)
+            }) else {
+                continue;
+            };
+            let mut cursor = start;
+            let mut cost = u64::from(first_leg.map_or(0, |(_, left, _)| left));
+            for &next in &path {
+                cost += u64::from(
+                    army_edge_ticks_for_player(state, player, cursor, next, &kinds)
+                        .ok_or(CommandError::NoPath)?,
+                );
+                cursor = next;
+            }
+            let ticks = army_edge_ticks_for_player(state, player, entry, exit, &kinds)
+                .ok_or(CommandError::NoPath)?;
+            cost += (u64::from(ticks) * u64::from(stop_progress)).div_ceil(1000);
+            if best
+                .as_ref()
+                .is_some_and(|(best_cost, _, _)| cost >= *best_cost)
+            {
+                continue;
+            }
+            path.push_back(exit);
+            let mut movement = if let Some((first, left, total)) = first_leg {
+                path.push_front(first);
+                Movement {
+                    path,
+                    ticks_left: left,
+                    ticks_total: total,
+                    retreating: false,
+                    stop: None,
+                    direct_km: None,
+                }
+            } else {
+                let first = path[0];
+                let ticks = army_edge_ticks_for_player(state, player, location, first, &kinds)
+                    .ok_or(CommandError::NoPath)?;
+                Movement::new(path, ticks, false)
+            };
+            movement.stop = Some(MovementStop {
+                from: entry,
+                to: exit,
+                progress_per_mille: stop_progress,
+            });
+            best = Some((cost, location, movement));
+        }
+    }
+    let (_, location, movement) = best.ok_or(CommandError::NoPath)?;
+    if let Some(a) = state.armies.get_mut(&army) {
+        a.location = location;
+        a.paused = false;
+        a.stance = ArmyStance::Normal;
+        a.attack_target = None;
+        a.bombard_target = None;
+        for id in &a.units {
+            if let Some(unit) = state.units.get_mut(id) {
+                unit.location = location;
+            }
+        }
+    }
+    set_army_movement(state, army, Some(movement));
     Ok(())
 }
 
@@ -986,6 +1139,12 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             set_army_movement(state, army, Some(movement));
             Ok(())
         }
+        Command::MoveArmyToRoadPoint {
+            army,
+            from,
+            to,
+            progress_per_mille,
+        } => move_army_to_road_point(state, player, army, from, to, progress_per_mille),
         Command::MoveArmyToRoutePoint {
             army,
             to,

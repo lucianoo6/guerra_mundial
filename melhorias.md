@@ -312,6 +312,7 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - Ao selecionar uma tropa terrestre no meio da estrada, a linha aceita cliques nos dois sentidos. Um clique à frente muda o ponto de parada e um clique atrás inverte a marcha no local atual. Uma disputa no centro da província deixa de bloquear uma tropa que já está na estrada.
 - Ao selecionar uma tropa terrestre parada em província própria, passar o mouse sobre uma estrada que sai do ponto da província já mostra o tracejado clicável dentro do território.
+- A prévia de deslocamento acompanha a estrada sob o cursor. Para alcançar um ponto em outra estrada, o motor compara seguir em frente e voltar pela ponta mais próxima, preservando a posição atual e a parada marcada.
 
 - Relatórios de baixa informam os exércitos envolvidos quando identificáveis. Uma força oculta pela névoa de guerra aparece como origem inimiga não identificada.
 

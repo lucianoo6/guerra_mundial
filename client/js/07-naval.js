@@ -560,6 +560,50 @@ function localRoadDestination(army, pt) {
   return path?.path.length === 2 ? nearest.id : null;
 }
 
+function roadUnderCursor(pt) {
+  if (!pt || !map.getLayer('net-land-line')) return null;
+  const radius = 12;
+  const cursor = map.unproject(pt);
+  const edges = map.queryRenderedFeatures([[pt.x - radius, pt.y - radius], [pt.x + radius, pt.y + radius]], { layers: ['net-land-line'] });
+  let nearest = null;
+  for (const edge of edges) {
+    const from = Number(edge.properties.from), to = Number(edge.properties.to);
+    if (!centroids[from] || !centroids[to]) continue;
+    const point = previewRoutePoint({ geometry: { coordinates: [centroids[from], centroids[to]] } }, cursor);
+    if (!point || point.distance2 > radius * radius || point.progress <= 0.015 || point.progress >= 0.985) continue;
+    if (!nearest || point.distance2 < nearest.distance2) nearest = { from, to, ...point };
+  }
+  return nearest;
+}
+
+function previewRoadFromArmy(army, road) {
+  const now = performance.now();
+  const start = getArmyPosition(army, now);
+  if (!start) return null;
+  const next = army.movement?.path?.[0];
+  const current = army.location;
+  const fraction = next == null ? 0 : armyMoveFraction(army, now);
+  if ((road.from === current && road.to === next) || (road.to === current && road.from === next)) {
+    return { coords: [start, road.coordinate], ticks: Math.abs(fraction - (road.from === current ? road.progress : 1 - road.progress)) * army.movement.ticks_total };
+  }
+  if (next != null && isSeaProvince(next)) return null;
+  const starts = next == null ? [[current, 0]] : [
+    [next, (1 - fraction) * army.movement.ticks_total],
+    [current, fraction * army.movement.ticks_total],
+  ];
+  let best = null;
+  for (const [anchor, remaining] of starts) {
+    for (const [entry, exit, partial] of [[road.from, road.to, road.progress], [road.to, road.from, 1 - road.progress]]) {
+      const path = computePreviewPath(army, anchor, entry);
+      if (!path) continue;
+      const ticks = remaining + path.ticks + estimateArmyLegTicks(army, entry, exit) * partial;
+      if (best && best.ticks <= ticks) continue;
+      best = { ticks, coords: [start, ...path.path.map(pid => centroids[pid]).filter(Boolean), road.coordinate] };
+    }
+  }
+  return best;
+}
+
 function updateOrderPreview(targetId, pt) {
   const tip = $('orderPreviewTip');
   const src = map && mapReady ? map.getSource('preview-route') : null;
@@ -573,6 +617,25 @@ function updateOrderPreview(targetId, pt) {
     if (tip) tip.style.display = 'none';
     src.setData({ type: 'FeatureCollection', features: [] });
     return false;
+  }
+
+  if (army && !armyHasOnlyAircraft(army) && !isNavyArmy(army) && !isSeaProvince(army.location)
+      && (freeMovePreview || orderMode === 'move' || orderMode === 'attack')) {
+    const road = roadUnderCursor(pt);
+    const plan = road && previewRoadFromArmy(army, road);
+    if (plan) {
+      if (tip) tip.style.display = 'none';
+      src.setData({ type: 'FeatureCollection', features: [{
+        type: 'Feature',
+        properties: { role: 'path', color: '#f8fafc', freeStop: true, armyId: army.id,
+          roadFrom: road.from, roadTo: road.to, roadProgress: Math.round(road.progress * 1000) },
+        geometry: { type: 'LineString', coordinates: plan.coords },
+      }] });
+      showCoordinateStopPreview(road.coordinate);
+      setMapCursorClass('cursor-move');
+      $('mapHud').textContent = t('roadPointEta', { eta: formatEta(plan.ticks) });
+      return true;
+    }
   }
 
   const localRoad = army && targetId === army.location && !army.movement?.path?.length

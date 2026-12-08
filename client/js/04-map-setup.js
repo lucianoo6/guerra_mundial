@@ -369,7 +369,7 @@ async function init() {
         if (Math.abs(cA[0] - cB[0]) > 180) continue;
         netFeatures.push({
           type: 'Feature',
-          properties: { role: 'edge', kind, lane: 'ocean' },
+          properties: { role: 'edge', kind, lane: 'ocean', from: a, to: b },
           geometry: { type: 'LineString', coordinates: [cA, cB] },
         });
       }
@@ -643,6 +643,7 @@ async function init() {
     });
     map.on('mousemove', 'preview-free-hit', e => {
       const feature = e.features?.[0];
+      if (feature?.properties?.roadFrom != null) return;
       const target = previewRoutePoint(feature, e.lngLat);
       if (!target) return;
       map.getCanvas().style.cursor = 'crosshair';
@@ -652,6 +653,22 @@ async function init() {
     map.on('mouseleave', 'preview-free-hit', () => { clearRouteStopPreview(); });
     map.on('click', 'preview-free-hit', e => {
       const feature = e.features?.[0];
+      const road = feature?.properties;
+      if (road?.roadFrom != null) {
+        if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+        const armyId = Number(road.armyId);
+        const point = roadUnderCursor(e.point);
+        const from = point?.from ?? Number(road.roadFrom);
+        const to = point?.to ?? Number(road.roadTo);
+        const progress = point ? Math.round(point.progress * 1000) : Number(road.roadProgress);
+        const ids = selectedArmyIds().includes(armyId) ? selectedArmyIds() : [armyId];
+        ids.forEach(army => send({ type: 'MoveArmyToRoadPoint', army, from, to, progress_per_mille: progress }));
+        orderMode = 'idle';
+        clearOrderPreview();
+        clearRouteStopPreview();
+        render();
+        return;
+      }
       const target = previewRoutePoint(feature, e.lngLat);
       const armyId = Number(feature?.properties?.armyId);
       const targetProvince = Number(feature?.properties?.targetId);
