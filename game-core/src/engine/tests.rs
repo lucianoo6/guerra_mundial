@@ -3416,6 +3416,33 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
         crate::commands::find_army_path_for_player(&s, 1, 1, 3, &[UnitKind::Infantry]).unwrap();
     assert_eq!(path.into_iter().collect::<Vec<_>>(), vec![2, 3]);
 
+    let mut shortcuts = s.clone();
+    shortcuts.config.embark_ticks = 1;
+    for province in shortcuts.provinces.values_mut() {
+        for edge in &mut province.neighbors {
+            if !edge.sea {
+                edge.km = 450;
+            }
+        }
+    }
+    shortcuts.config.land_route_water_cost_pct = 100;
+    let path =
+        crate::commands::find_army_path_for_player(&shortcuts, 1, 1, 3, &[UnitKind::Infantry]);
+    assert_eq!(path, Some(VecDeque::from([10, 3])));
+    shortcuts.config.land_route_water_cost_pct = 300;
+    let path =
+        crate::commands::find_army_path_for_player(&shortcuts, 1, 1, 3, &[UnitKind::Infantry]);
+    assert_eq!(path, Some(VecDeque::from([2, 3])));
+    shortcuts
+        .provinces
+        .get_mut(&1)
+        .unwrap()
+        .neighbors
+        .retain(|edge| edge.sea);
+    let path =
+        crate::commands::find_army_path_for_player(&shortcuts, 1, 1, 3, &[UnitKind::Infantry]);
+    assert_eq!(path, Some(VecDeque::from([10, 3])));
+
     // 3) Ciclo completo da FSM anfíbia: OnLand -> Embarking -> TransportShip -> Disembarking -> OnLand.
     apply(
         &mut s,

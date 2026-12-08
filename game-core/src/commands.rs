@@ -543,10 +543,15 @@ fn move_army_to_road_point(
             let mut cursor = start;
             let mut cost = u64::from(first_leg.map_or(0, |(_, left, _)| left));
             for &next in &path {
-                cost += u64::from(
-                    army_edge_ticks_for_player(state, player, cursor, next, &kinds)
-                        .ok_or(CommandError::NoPath)?,
-                );
+                let ticks = army_edge_ticks_for_player(state, player, cursor, next, &kinds)
+                    .ok_or(CommandError::NoPath)?;
+                cost += u64::from(route_step_cost(
+                    &state.provinces,
+                    cursor,
+                    next,
+                    ticks,
+                    state.config.land_route_water_cost_pct,
+                ));
                 cursor = next;
             }
             let ticks = army_edge_ticks_for_player(state, player, entry, exit, &kinds)
@@ -2229,6 +2234,7 @@ pub fn find_army_path_for_player(
     to: ProvinceId,
     kinds: &[UnitKind],
 ) -> Option<VecDeque<ProvinceId>> {
+    let water_cost_pct = land_water_cost_pct(kinds, &state.config);
     if from == to || kinds.is_empty() {
         return None;
     }
@@ -2268,6 +2274,7 @@ pub fn find_army_path_for_player(
             let Some(step) = army_edge_ticks_for_player(state, player, cur, nb.id, kinds) else {
                 continue;
             };
+            let step = route_step_cost(&state.provinces, cur, nb.id, step, water_cost_pct);
             let next_cost = cost.saturating_add(step);
             if next_cost < dist[nb_idx] {
                 dist[nb_idx] = next_cost;
@@ -2287,6 +2294,7 @@ pub fn find_army_path(
     kinds: &[UnitKind],
     config: &GameConfig,
 ) -> Option<VecDeque<ProvinceId>> {
+    let water_cost_pct = land_water_cost_pct(kinds, config);
     if from == to || kinds.is_empty() {
         return None;
     }
@@ -2326,6 +2334,7 @@ pub fn find_army_path(
             let Some(step) = army_edge_ticks(provinces, cur, nb.id, kinds, config) else {
                 continue;
             };
+            let step = route_step_cost(provinces, cur, nb.id, step, water_cost_pct);
             let next_cost = cost.saturating_add(step);
             if next_cost < dist[nb_idx] {
                 dist[nb_idx] = next_cost;
@@ -2335,4 +2344,31 @@ pub fn find_army_path(
         }
     }
     None
+}
+
+fn land_water_cost_pct(kinds: &[UnitKind], config: &GameConfig) -> u32 {
+    if kinds.iter().all(|kind| kind.domain() == UnitDomain::Land) {
+        config.land_route_water_cost_pct.max(100)
+    } else {
+        100
+    }
+}
+
+fn route_step_cost(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    from: ProvinceId,
+    to: ProvinceId,
+    ticks: u32,
+    water_cost_pct: u32,
+) -> u32 {
+    if water_cost_pct <= 100
+        || ![from, to]
+            .iter()
+            .any(|id| provinces.get(id).is_some_and(|p| p.is_sea))
+    {
+        return ticks;
+    }
+    (u64::from(ticks) * u64::from(water_cost_pct))
+        .div_ceil(100)
+        .min(u64::from(u32::MAX)) as u32
 }

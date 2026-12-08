@@ -455,7 +455,7 @@ function bfsGraphDist(startId, targetId, maxHops = 12) {
 }
 
 function computePreviewPath(army, fromId, toId) {
-  if (fromId === toId) return { path: [fromId], ticks: 0, amphibious: false };
+  if (fromId === toId) return { path: [fromId], ticks: 0, score: 0, amphibious: false };
   const pureNavy = armyIsPureNavy(army);
   const pureAir = armyIsPureAir(army);
   const targetIsSea = Boolean(state?.provinces?.[toId]?.is_sea || provMeta[toId]?.isSea);
@@ -467,9 +467,11 @@ function computePreviewPath(army, fromId, toId) {
   const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
   const embarkCost = state?.config?.embark_ticks || 300;
   const disembarkCost = state?.config?.disembark_ticks || 300;
+  const waterCostPct = !pureNavy && !pureAir ? Math.max(100, state?.config?.land_route_water_cost_pct ?? 300) : 100;
 
   // Dijkstra ponderado pelo tempo real em ticks (igual ao game-core)
   const dist = new Map([[fromId, 0]]);
+  const travel = new Map([[fromId, 0]]);
   const prev = new Map();
   const visited = new Set();
   const pq = [[0, fromId]];
@@ -503,9 +505,10 @@ function computePreviewPath(army, fromId, toId) {
         if (!uSea && vSea) step += embarkCost;
         else if (uSea && !vSea) step += disembarkCost;
       }
-      const nd = d + step;
+      const nd = d + (uSea || vSea ? Math.ceil(step * waterCostPct / 100) : step);
       if (nd < (dist.get(v) ?? Infinity)) {
         dist.set(v, nd);
+        travel.set(v, travel.get(u) + step);
         prev.set(v, u);
         pq.push([nd, v]);
       }
@@ -521,7 +524,7 @@ function computePreviewPath(army, fromId, toId) {
     cur = prev.get(cur);
   }
   path.reverse();
-  return { path, ticks: dist.get(toId), amphibious };
+  return { path, ticks: travel.get(toId), score: dist.get(toId), amphibious };
 }
 
 function buildReticleFeatures(coord, color) {
@@ -596,9 +599,10 @@ function previewRoadFromArmy(army, road) {
     for (const [entry, exit, partial] of [[road.from, road.to, road.progress], [road.to, road.from, 1 - road.progress]]) {
       const path = computePreviewPath(army, anchor, entry);
       if (!path) continue;
-      const ticks = remaining + path.ticks + estimateArmyLegTicks(army, entry, exit) * partial;
-      if (best && best.ticks <= ticks) continue;
-      best = { ticks, coords: [start, ...path.path.map(pid => centroids[pid]).filter(Boolean), road.coordinate] };
+      const approach = remaining + estimateArmyLegTicks(army, entry, exit) * partial;
+      const score = approach + path.score;
+      if (best && best.score <= score) continue;
+      best = { score, ticks: approach + path.ticks, coords: [start, ...path.path.map(pid => centroids[pid]).filter(Boolean), road.coordinate] };
     }
   }
   return best;

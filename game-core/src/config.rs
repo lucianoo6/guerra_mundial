@@ -321,6 +321,10 @@ fn default_key_province_vp() -> u32 {
     5
 }
 
+fn default_land_route_water_cost_pct() -> u32 {
+    300
+}
+
 fn default_embark_ticks() -> u32 {
     4
 }
@@ -853,6 +857,9 @@ pub struct GameConfig {
     /// Duração base (ticks) de embarque/desembarque anfíbio (reduzida em 50% com Porto operacional).
     #[serde(default = "default_embark_ticks")]
     pub embark_ticks: u32,
+    /// Peso dos trechos com água na escolha de rotas terrestres. Não altera o tempo de marcha.
+    #[serde(default = "default_land_route_water_cost_pct")]
+    pub land_route_water_cost_pct: u32,
     /// Limite de unidades terrestres por pilha antes da penalidade de empilhamento.
     #[serde(default = "default_max_land_stack")]
     pub max_land_stack: usize,
@@ -1257,6 +1264,7 @@ impl Default for GameConfig {
             missile_morale_drop: default_missile_morale_drop(),
             antiair_intercept_chance_percent: default_antiair_intercept_chance_percent(),
             embark_ticks: default_embark_ticks(),
+            land_route_water_cost_pct: default_land_route_water_cost_pct(),
             max_land_stack: default_max_land_stack(),
             max_air_stack: default_max_air_stack(),
             air_refuel_ticks: default_air_refuel_ticks(),
