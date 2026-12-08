@@ -1,0 +1,28 @@
+{
+  "_doc": "Limites verificados por tools/check_guardrails.py (ver AGENTS.md §7). Arquivos em oversized_files já passavam do teto e só podem diminuir: ao dividir um deles, baixe ou remova a entrada.",
+  "max_lines": 800,
+  "source_roots": [
+    "game-core/src",
+    "server/src",
+    "tools/sprite-gen/src",
+    "client/js",
+    "client/css",
+    "tools"
+  ],
+  "source_extensions": [".rs", ".js", ".css", ".py"],
+  "excluded_dirs": ["tools/legacy", "tools/sprite-gen/target", "__pycache__", "tests"],
+  "excluded_files": ["tests.rs"],
+  "oversized_files": {
+    "client/js/03-state-ui-core.js": 838,
+    "client/js/04-map-setup.js": 891,
+    "client/js/07-naval.js": 968,
+    "client/js/14-screens.js": 1358,
+    "game-core/src/commands.rs": 2253,
+    "game-core/src/config.rs": 1226,
+    "game-core/src/model.rs": 1511,
+    "game-core/src/view.rs": 1956,
+    "server/src/main.rs": 1576,
+    "server/src/matches.rs": 1683,
+    "server/src/storage.rs": 1022
+  }
+}

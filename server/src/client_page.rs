@@ -146,6 +146,26 @@ mod tests {
     }
 
     #[test]
+    fn todo_arquivo_de_client_css_e_js_esta_registrado_em_parts() {
+        let client_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../client");
+        for folder in ["css", "js"] {
+            let entries = std::fs::read_dir(client_dir.join(folder))
+                .unwrap_or_else(|e| panic!("não foi possível listar client/{folder}: {e}"));
+            for entry in entries {
+                let name = entry.expect("entrada de diretório legível").file_name();
+                let part = format!("{folder}/{}", name.to_string_lossy());
+                if !part.ends_with(&format!(".{folder}")) {
+                    continue;
+                }
+                assert!(
+                    PARTS.iter().any(|(path, _)| *path == part),
+                    "client/{part} existe mas não está em PARTS (ver AGENTS.md §5)"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn marcador_e_trocado_pelo_conteudo_da_parte() {
         let template =
             "<style>\n/*@include a.css*/\n</style>\n<script>\n//@include b.js\n</script>\n";
