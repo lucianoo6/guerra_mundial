@@ -235,6 +235,28 @@ function clearRouteStopPreview() {
   if (src) src.setData({ type: 'FeatureCollection', features: [] });
 }
 
+function currentRoadPoint(army, lngLat) {
+  const next = army?.movement?.path?.[0];
+  if (next == null || armyHasOnlyAircraft(army) || isNavyArmy(army)) return null;
+  const from = armyAnchor(army.location, next, false);
+  const to = armyAnchor(next, null, false);
+  if (!from || !to) return null;
+  const point = previewRoutePoint({ geometry: { coordinates: [from, to] } }, lngLat);
+  if (!point || point.distance2 > 100) return null;
+  return { ...point, reverse: point.progress < armyMoveFraction(army, performance.now()) };
+}
+
+function orderCurrentRoadPoint(army, lngLat) {
+  const point = currentRoadPoint(army, lngLat);
+  if (!point) return false;
+  const progress = Math.round(point.progress * 1000);
+  send(point.reverse
+    ? { type: 'ReverseArmyToPoint', army: army.id, progress_per_mille: progress }
+    : { type: 'SetArmyRouteStop', army: army.id, leg_index: 0, progress_per_mille: progress });
+  clearRouteStopPreview();
+  return true;
+}
+
 function showRouteStopPreview(army, lngLat) {
   const target = routeStopAtPoint(army, lngLat);
   const src = map?.getSource('route-stop-preview');
@@ -265,7 +287,8 @@ function previewRoutePoint(feature, lngLat) {
   }
   if (!best) return null;
   const from = coords[best.legIndex], to = coords[best.legIndex + 1];
-  return { legIndex: best.legIndex, progress: best.local, coordinate: [from[0] + (to[0] - from[0]) * best.local, from[1] + (to[1] - from[1]) * best.local] };
+  return { legIndex: best.legIndex, progress: best.local, distance2: best.distance2,
+    coordinate: [from[0] + (to[0] - from[0]) * best.local, from[1] + (to[1] - from[1]) * best.local] };
 }
 
 function scheduleRouteStop(army, lngLat) {
@@ -358,21 +381,20 @@ function armyAirMissionRangeKm(army, _isStrike = false) {
   const cfgMax = Number(state?.config?.air_mission_max_km || 2500);
   return Math.max(atk, cfgMax);
 }
-function hasVisibleHostileAtClient(provinceId) {
-  const p = state?.provinces?.[provinceId];
-  if (!p) return false;
-  return Object.values(state?.units || {}).some(u =>
-    u.location === provinceId && !isAlliedOrSelf(u.owner)
-  );
-}
 function provinceHasAlliedAirbase(provinceId) {
   const p = state?.provinces?.[provinceId];
   return Boolean(p && !p.is_sea && p.owner != null && isAlliedOrSelf(p.owner) && p.buildings?.Airbase?.hp > 0);
 }
 function armyCanLaunchAirMission(army, target) {
-  if (!army || army.air_mission || Number(army.refuel_ticks_left || 0) > 0 || army.location === target) return false;
-  if (!armyIsPureAir(army)) return false;
-  return Boolean(state?.provinces?.[army.location]?.buildings?.Airbase?.hp > 0);
+  return !airMissionBlockReason(army, target);
+}
+function airMissionBlockReason(army, target) {
+  if (!army || !armyIsPureAir(army)) return 'AirUnitRequired';
+  if (Number(army.refuel_ticks_left || 0) > 0) return 'AircraftRefueling';
+  if (army.air_mission) return 'AircraftOnMission';
+  if (army.location === target) return 'AirTargetIsBase';
+  if (!(state?.provinces?.[army.location]?.buildings?.Airbase?.hp > 0)) return 'AirbaseRequired';
+  return null;
 }
 function armyIsPureNavy(army) {
   const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
@@ -521,6 +543,23 @@ function buildReticleFeatures(coord, color) {
   }));
 }
 
+function localRoadDestination(army, pt) {
+  const from = centroids[army.location];
+  if (!from || !pt) return null;
+  const cursor = map.unproject(pt);
+  let nearest = null;
+  for (const id of worldGraph[army.location] || []) {
+    const to = centroids[id];
+    if (!to || isSeaProvince(id)) continue;
+    const point = previewRoutePoint({ geometry: { coordinates: [from, to] } }, cursor);
+    if (!point || point.progress <= 0.001 || point.progress >= 1 || point.distance2 > 144) continue;
+    if (!nearest || point.distance2 < nearest.distance2) nearest = { id, distance2: point.distance2 };
+  }
+  if (!nearest) return null;
+  const path = computePreviewPath(army, army.location, nearest.id);
+  return path?.path.length === 2 ? nearest.id : null;
+}
+
 function updateOrderPreview(targetId, pt) {
   const tip = $('orderPreviewTip');
   const src = map && mapReady ? map.getSource('preview-route') : null;
@@ -535,6 +574,12 @@ function updateOrderPreview(targetId, pt) {
     src.setData({ type: 'FeatureCollection', features: [] });
     return false;
   }
+
+  const localRoad = army && targetId === army.location && !army.movement?.path?.length
+    && (freeMovePreview || orderMode === 'move') && state.provinces?.[targetId]?.owner === me()
+    && !armyHasOnlyAircraft(army) && !isNavyArmy(army)
+    ? localRoadDestination(army, pt) : null;
+  if (localRoad != null) targetId = localRoad;
 
   const pv = state.provinces?.[targetId];
   const meta = provMeta[targetId] || {};
@@ -600,14 +645,12 @@ function updateOrderPreview(targetId, pt) {
       else if (Number(army.refuel_ticks_left || 0) > 0) blockedReason = `Reabastecendo na base (${formatEta(army.refuel_ticks_left)})`;
       else if (!provinceHasAlliedAirbase(army.location)) blockedReason = 'Precisa de Base Aérea operacional na origem';
       else if (distanceKm > maxKm || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
-      else if (attackIsAir && !hasVisibleHostileAtClient(targetId)) blockedReason = 'Sem alvo inimigo visível aqui (use Recon Aéreo)';
       else metaText = `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
     } else if (armyIsPureAir(army) && (orderMode === 'move' || orderMode === 'route')) {
       actionLabel = orderMode === 'route' ? '✈ ROTA (BASE AÉREA)' : '✈ TRANSFERIR BASE';
       tipCls = 'is-move';
       cursorCls = 'cursor-move';
       color = '#38bdf8';
-      const ferryMaxKm = armyAirMissionRangeKm(army, false) * 2;
       const distanceKm = startCoord && dstCoord ? haversineKm(startCoord, dstCoord) : Infinity;
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       if (targetId === startId) {
@@ -617,12 +660,10 @@ function updateOrderPreview(targetId, pt) {
         return true;
       } else if (!provinceHasAlliedAirbase(targetId)) {
         blockedReason = 'Aeronaves só transferem para Base Aérea aliada (use Atacar ou Recon Aéreo)';
-      } else if (distanceKm > ferryMaxKm) {
-        blockedReason = `Fora de alcance de transferência (máx ${ferryMaxKm} km)`;
       } else {
         metaText = orderMode === 'route'
           ? `Base Aérea válida · clique em "Enviar Rota" na aba Exército`
-          : `Transferência direta · ${Math.round(distanceKm)} km / máx ${ferryMaxKm} km`;
+          : `Transferência direta · ${Math.round(distanceKm)} km`;
       }
     } else if (attackIsNaval) {
       isAttack = true;
@@ -651,7 +692,7 @@ function updateOrderPreview(targetId, pt) {
       }
     } else {
       // move | attack | route
-      const attackIntent = orderMode === 'attack' || (orderMode === 'move' && isEnemyProv);
+      const attackIntent = localRoad == null && (orderMode === 'attack' || (orderMode === 'move' && isEnemyProv));
       isAttack = attackIntent;
       if (orderMode === 'route') {
         actionLabel = isEnemyProv ? '🎯 WAYPOINT (ATAQUE)' : '✚ ADICIONAR WAYPOINT';
@@ -708,6 +749,7 @@ function updateOrderPreview(targetId, pt) {
           const hops = Math.max(1, res.path.length - 1 + extraHops);
           const hopLbl = hops === 1 ? '1 trecho' : `${hops} trechos`;
           metaText = `⏱ ${formatEta(totalTicks)} · ${hopLbl}${res.amphibious ? ' · ⚓ Anfíbio' : ''}`;
+          if (localRoad != null) metaText = t('routeClickForward');
         }
       }
     }
@@ -809,7 +851,7 @@ function updateRoutesAndPositions(now) {
       const isSelected = army.id === selArmy;
       const currentProgress = armyMoveFraction(army, now);
       const originCoord = armyAnchor(army.location, mv.path[0], false);
-      if (isSelected && orderMode === 'move' && originCoord && currentProgress > 0.001) {
+      if (isSelected && army.owner === me() && !armyHasOnlyAircraft(army) && originCoord && currentProgress > 0.001) {
         features.push({
           type: 'Feature',
           properties: { armyId: army.id, color: '#f8fafc', selected: true, reverse: true, currentProgress },
@@ -834,6 +876,10 @@ function updateRoutesAndPositions(now) {
           if (from && to) {
             const frac = Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000));
             const stopCoord = interpLonLat(from, to, frac);
+            if (isSelected && army.owner === me() && stopLeg === 0 && !armyHasOnlyAircraft(army)) {
+              features.push({ type: 'Feature', properties: { armyId: army.id, color: '#f8fafc', selected: true },
+                geometry: { type: 'LineString', coordinates: [stopCoord, to] } });
+            }
             coords = [...coords.slice(0, stopLeg + 1), stopCoord];
           }
         }

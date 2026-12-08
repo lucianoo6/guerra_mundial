@@ -79,9 +79,16 @@ pub(super) fn air_patrol_interception(state: &mut GameState) {
             mission.intercept_cooldown_ticks = cooldown;
         }
         for &(unit_id, damage) in &engagement.damage {
-            if let Some(unit) = state.units.get_mut(&unit_id) {
-                unit.hp -= damage;
-            }
+            super::apply_combat_damage(
+                state,
+                unit_id,
+                damage,
+                engagement.province,
+                [
+                    (engagement.patrol_owner, Some(engagement.patrol)),
+                    (engagement.target_owner, None),
+                ],
+            );
         }
     }
     for engagement in engagements {
@@ -430,6 +437,8 @@ mod tests {
     #[test]
     fn ordem_interceptar_exige_contato_aereo_no_radar() {
         let mut s = GameState::demo();
+        s.config.travel_time_scale = 3_600;
+        s.players.get_mut(&1).unwrap().fuel_aviation = 100_000;
         airbase(&mut s, 1, BuildingKind::Airbase);
         let fighter = spawn_aircraft(&mut s, 800, 1, 1);
 

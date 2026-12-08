@@ -77,7 +77,12 @@ pub(super) fn movement(state: &mut GameState) {
                 mission: AirMissionKind::Strike,
             },
         );
-        if result.is_err() && !matches!(result, Err(CommandError::NotEnoughResources)) {
+        if result.is_err()
+            && !matches!(
+                result,
+                Err(CommandError::NotEnoughResources | CommandError::NotEnoughAviationFuel)
+            )
+        {
             if let Some(army) = state.armies.get_mut(&army) {
                 army.repeat_air_strike_target = None;
             }
@@ -350,6 +355,7 @@ pub(super) fn movement(state: &mut GameState) {
                 continue;
             };
             if contested.contains(&army.location)
+                && mv.ticks_left >= mv.ticks_total
                 && !mv.retreating
                 && !on_air_mission
                 && !crossing_intercepts.contains_key(&aid)
@@ -359,6 +365,9 @@ pub(super) fn movement(state: &mut GameState) {
             let intercept_at_current_location = crossing_intercepts
                 .get(&aid)
                 .is_some_and(|battle_province| *battle_province == loc);
+            if intercept_at_current_location {
+                mv.stop = None;
+            }
             if crossing_intercepts.contains_key(&aid) && !intercept_at_current_location {
                 // O encontro aconteceu no interior da estrada neste tick.
                 mv.ticks_left = 1;

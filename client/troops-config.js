@@ -3,6 +3,7 @@
   const categoryLabels={infantry:'Infantaria',mechanized:'Mecanizada',tank:'Tanque',artillery:'Artilharia',antiair:'Antiaérea',aircraft:'Aeronave',navy:'Marinha'};
   const buildings=['','Barracks','Factory','Airbase','Port','SupplyDepot','Fortification','RadarStation'];
   const numberFields=[['max_hp','Vida máxima'],['attack','Ataque'],['defense','Defesa'],['build_ticks','Tempo de produção'],['speed_km_per_hour','Velocidade (km/h)'],['fuel_liters_per_km','Combustível (L/km)'],['attack_range_km','Alcance do ataque (km; 0 desativa)'],['radar_range_km','Radar/visão (km)'],['sea_speed_percent','Velocidade no mar (%)']];
+  const salvoFields=[['projectile_speed_km_per_hour','Velocidade do projétil (km/h)'],['salvo_interval_ticks','Intervalo entre salvas (ticks)']];
   let troops=[],baseUnits={},technologies=[];
   const status=(message,error=false)=>{const el=document.querySelector('#configStatus');el.textContent=message;el.className='status '+(error?'error':'success')};
   const num=(card,name)=>Number(card.querySelector(`[name="${name}"]`).value);
@@ -15,11 +16,13 @@
       const card=document.createElement('article');card.className='config-card';
       const stats=numberFields.map(([key,label])=>field(key,label,data[key]??(key==='speed_km_per_hour'?data.speed_km_per_tick:undefined),['max_hp','build_ticks','speed_km_per_hour','sea_speed_percent'].includes(key)?1:0)).join('')+(troop.category==='aircraft'?field('flight_range_km','Autonomia de voo (km)',data.flight_range_km??data.attack_range_km??0):'');
       const costs=['money','metal','oil'].map(key=>field(`cost_${key}`,`Custo: ${key}`,data.cost[key])).join('');
+      const salvoStats=troop.category==='aircraft'?'':salvoFields.map(([key,label])=>field(key,label,data[key]||(key==='salvo_interval_ticks'?(troop.category==='navy'?200:150):7200),1)).join('');
       const upkeep=['money','metal'].map(key=>field(`upkeep_${key}`,`Manutenção: ${key}`,data.upkeep[key])).join('');
       const bOpts=buildings.map(value=>`<option value="${value}" ${data.required_building===value?'selected':''}>${value||'Nenhuma'}</option>`).join('');
       const tOpts=['<option value="">Nenhuma</option>',...technologies.map(tech=>`<option value="${tech.id}" ${data.required_tech===tech.id?'selected':''}>${tech.name} (${tech.id})</option>`)].join('');
       const sOpts=`<option value="false" ${!data.stealth?'selected':''}>Não</option><option value="true" ${data.stealth?'selected':''}>Sim (Furtivo)</option>`;
       card.innerHTML=`<h3>${troop.name}</h3><p>${categoryLabels[troop.category]||troop.category} · ${troop.stats?'Configuração própria':'Herdando a categoria'}</p><div class="stat-grid">${stats}${costs}${upkeep}<label>Furtivo (stealth)<select name="stealth">${sOpts}</select></label><label>Construção exigida<select name="required_building">${bOpts}</select></label><label class="config-wide">Tecnologia exigida<select name="required_tech">${tOpts}</select></label><label class="config-wide">Bônus contra categorias (JSON)<textarea class="bonus-box" name="bonus_vs">${JSON.stringify(data.bonus_vs||{},null,2)}</textarea></label></div><div class="config-actions"><small>ID: ${troop.id}</small><button>SALVAR ${troop.name.toUpperCase()}</button></div>`;
+      card.querySelector('.stat-grid').insertAdjacentHTML('beforeend',salvoStats);
       card.querySelector('button').onclick=()=>save(card,troop,data);grid.append(card);
     }
     if(!troops.length)grid.innerHTML='<div class="catalog-empty">Cadastre uma tropa visual primeiro.</div>';
@@ -29,6 +32,7 @@
     try{const [cfgResponse,troopResponse]=await Promise.all([fetch('/api/admin/unit-config'),fetch('/api/troops')]);const cfg=await cfgResponse.json();if(!cfgResponse.ok)throw new Error(cfg.error||`HTTP ${cfgResponse.status}`);if(!troopResponse.ok)throw new Error(`Catálogo: HTTP ${troopResponse.status}`);baseUnits=cfg.units;technologies=cfg.techs||[];troops=await troopResponse.json();render();status(`${troops.length} unidades específicas carregadas.`)}catch(error){status(error.message,true)}
   }
   async function save(card,troop,data){
+    if(troop.category!=='aircraft')for(const [key] of salvoFields)data[key]=num(card,key);
     for(const [key] of numberFields)data[key]=num(card,key);data.flight_range_km=troop.category==='aircraft'?num(card,'flight_range_km'):0;for(const key of ['money','metal'])data.upkeep[key]=num(card,`upkeep_${key}`);for(const key of ['money','metal','oil'])data.cost[key]=num(card,`cost_${key}`);data.upkeep.oil=0;data.stealth=card.querySelector('[name="stealth"]').value==='true';data.required_building=card.querySelector('[name="required_building"]').value||null;data.required_tech=card.querySelector('[name="required_tech"]').value||null;
     try{data.bonus_vs=JSON.parse(card.querySelector('[name="bonus_vs"]').value||'{}')}catch{return status('O campo de bônus precisa conter um JSON válido.',true)}status(`Salvando ${troop.name}...`);
     try{const response=await fetch(`/api/admin/troops/${encodeURIComponent(troop.id)}/stats`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const body=await response.json();if(!response.ok)throw new Error(body.error||`HTTP ${response.status}`);troop.stats=body.stats;render();status(`${troop.name} salva. A configuração valerá nas próximas partidas.`)}catch(error){status(error.message,true)}

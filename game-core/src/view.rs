@@ -203,6 +203,8 @@ pub struct PlayerView {
     /// Mísseis táticos em voo visíveis ao `viewer` (próprios ou rumo a província visível).
     #[serde(default)]
     pub missiles: Vec<MissileFlight>,
+    #[serde(default)]
+    pub salvos: Vec<SalvoVisual>,
     /// Contatos de radar não identificados detectados além do alcance visual direto.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub radar_contacts: Vec<RadarContact>,
@@ -265,6 +267,7 @@ pub struct StateDelta {
     pub constructions: Option<Vec<ConstructionOrder>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missiles: Option<Vec<MissileFlight>>,
+    pub salvos: Option<Vec<SalvoVisual>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radar_contacts: Option<Vec<RadarContact>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -842,6 +845,16 @@ impl GameState {
                 cloned
             })
             .collect();
+        let salvos = self
+            .ranged_impacts
+            .iter()
+            .filter(|impact| {
+                impact.attacker == viewer
+                    && impact.damage.iter().all(|(id, _)| units.contains_key(id))
+            })
+            .filter_map(|impact| impact.visual.clone())
+            .filter(|visual| visible_set.contains(&visual.to.0) && visible_set.contains(&visual.to.1))
+            .collect();
 
         let alliance_proposals = self
             .alliance_proposals
@@ -914,6 +927,7 @@ impl GameState {
             production,
             constructions,
             missiles,
+            salvos,
             radar_contacts,
             alliances: self.alliances.clone(),
             alliance_proposals,
@@ -1178,6 +1192,7 @@ impl StateDelta {
             constructions: (prev.constructions != next.constructions)
                 .then(|| next.constructions.clone()),
             missiles: (prev.missiles != next.missiles).then(|| next.missiles.clone()),
+            salvos: (prev.salvos != next.salvos).then(|| next.salvos.clone()),
             radar_contacts: (prev.radar_contacts != next.radar_contacts)
                 .then(|| next.radar_contacts.clone()),
             alliances: (prev.alliances != next.alliances).then(|| next.alliances.clone()),
@@ -1259,6 +1274,9 @@ impl PlayerView {
         }
         if let Some(ref ms) = delta.missiles {
             self.missiles = ms.clone();
+        }
+        if let Some(ref salvos) = delta.salvos {
+            self.salvos = salvos.clone();
         }
         if let Some(ref rc) = delta.radar_contacts {
             self.radar_contacts = rc.clone();

@@ -150,6 +150,9 @@ pub enum CommandError {
     NotYourUnit,
     NotYourArmy,
     NotEnoughResources,
+    NotEnoughAviationFuel,
+    AircraftRefueling,
+    AircraftOnMission,
     NoPath,
     NotAdjacent,
     DestinationHostile,
@@ -176,10 +179,19 @@ pub enum CommandError {
 }
 
 fn army_is_in_combat(state: &GameState, army: &Army) -> bool {
-    state
-        .units
-        .values()
-        .any(|unit| unit.location == army.location && !state.are_allied(unit.owner, army.owner))
+    if army.movement.as_ref().is_some_and(|movement| {
+        movement.stop.is_some() && movement.ticks_left < movement.ticks_total
+    }) {
+        return false;
+    }
+    state.units.values().any(|unit| {
+        unit.hp > 0
+            && unit.location == army.location
+            && !unit.movement.as_ref().is_some_and(|movement| {
+                movement.stop.is_some() && movement.ticks_left < movement.ticks_total
+            })
+            && !state.are_allied(unit.owner, army.owner)
+    })
 }
 
 fn army_unit_kinds(state: &GameState, unit_ids: &[UnitId]) -> Vec<UnitKind> {
@@ -346,40 +358,24 @@ fn air_mission_fuel_cost(
             } else {
                 u64::from(outbound_km).saturating_mul(2)
             };
-            let patrol_km = if mission.loiters() {
-                u64::from(stats.speed_km_per_hour)
+            let liters_per_km = u64::from(stats.movement_fuel_liters_per_km());
+            let patrol_liters = if mission.loiters() {
+                let bonus =
+                    u64::from(state.tech_speed_bonus_percent(unit.owner, UnitKind::Aircraft));
+                let speed = u64::from(stats.speed_km_per_hour.max(1)) * (100 + bonus) / 100;
+                speed
                     .saturating_mul(u64::from(state.config.air_patrol_fuel_ticks.max(1)))
-                    / 60
+                    .saturating_mul(liters_per_km)
+                    .div_ceil(u64::from(state.config.travel_time_scale.max(1)))
             } else {
                 0
             };
             flight_km
-                .saturating_add(patrol_km)
-                .saturating_mul(u64::from(stats.movement_fuel_liters_per_km()))
+                .saturating_mul(liters_per_km)
+                .saturating_add(patrol_liters)
                 .min(i64::MAX as u64) as i64
         })
         .sum()
-}
-
-fn army_path_total_km(
-    state: &GameState,
-    from: ProvinceId,
-    path: &VecDeque<ProvinceId>,
-) -> Option<u32> {
-    let mut cursor = from;
-    let mut total = 0u32;
-    for &next in path {
-        let km = state
-            .provinces
-            .get(&cursor)?
-            .neighbors
-            .iter()
-            .find(|neighbor| neighbor.id == next)?
-            .km;
-        total = total.saturating_add(km);
-        cursor = next;
-    }
-    Some(total)
 }
 
 pub(crate) fn set_army_movement(state: &mut GameState, army_id: ArmyId, mv: Option<Movement>) {
@@ -791,23 +787,16 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Ok(());
             }
             let routing_from = current_next.unwrap_or(from);
-            // Aeronaves só podem se reposicionar (FerryTransfer) para Base Aérea aliada dentro do ferry_radius (2x).
             if kinds.contains(&UnitKind::Aircraft) {
-                let valid_airbase = state.provinces.get(&to).is_some_and(|p| {
-                    !p.is_sea
-                        && p.owner.is_some_and(|o| state.are_allied(o, player))
-                        && p.has_operational_building(BuildingKind::Airbase)
-                });
-                if !valid_airbase {
-                    return Err(CommandError::BuildingRequired);
-                }
-                let dist_km = shortest_distance_km(&state.provinces, routing_from, to)
-                    .ok_or(CommandError::NoPath)?;
-                let ferry_max =
-                    army_max_flight_range_km(state, &state.armies[&army].units).saturating_mul(2);
-                if dist_km > ferry_max {
-                    return Err(CommandError::OutOfRange);
-                }
+                return apply(
+                    state,
+                    player,
+                    Command::LaunchAirMission {
+                        army,
+                        target: to,
+                        mission: AirMissionKind::Ferry,
+                    },
+                );
             }
             let mut path = if routing_from == to {
                 VecDeque::new()
@@ -821,40 +810,10 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             let first = *path.front().ok_or(CommandError::NoPath)?;
             let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
-            let aircraft_transfer = kinds.iter().all(|&kind| kind == UnitKind::Aircraft);
-            if aircraft_transfer {
-                let total_km =
-                    army_path_total_km(state, from, &path).ok_or(CommandError::NoPath)?;
-                let fuel_cost = air_mission_fuel_cost(
-                    state,
-                    &state.armies[&army].units,
-                    total_km,
-                    AirMissionKind::Ferry,
-                );
-                let pl = state
-                    .players
-                    .get_mut(&player)
-                    .ok_or(CommandError::NotEnoughResources)?;
-                if pl.fuel_aviation < fuel_cost {
-                    return Err(CommandError::NotEnoughResources);
-                }
-                pl.fuel_aviation -= fuel_cost;
-            }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
                 a.paused = false;
                 a.attack_target = None;
-                a.air_mission = aircraft_transfer.then_some(AirMission {
-                    kind: AirMissionKind::Ferry,
-                    home_base: from,
-                    target: to,
-                    returning: false,
-                    patrol_fuel_ticks: 0,
-                    intercept_cooldown_ticks: 0,
-                });
-                if aircraft_transfer {
-                    a.home_base = Some(from);
-                }
                 a.bombard_target = None;
             }
             let movement =
@@ -970,15 +929,16 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 .filter(|movement| !movement.retreating)
                 .and_then(|movement| movement.path.front().copied());
             if kinds.contains(&UnitKind::Aircraft) {
-                let last_wp = *waypoints.last().ok_or(CommandError::EmptySelection)?;
-                let valid_airbase = state.provinces.get(&last_wp).is_some_and(|p| {
-                    !p.is_sea
-                        && p.owner.is_some_and(|o| state.are_allied(o, player))
-                        && p.has_operational_building(BuildingKind::Airbase)
-                });
-                if !valid_airbase {
-                    return Err(CommandError::BuildingRequired);
-                }
+                let target = *waypoints.last().ok_or(CommandError::EmptySelection)?;
+                return apply(
+                    state,
+                    player,
+                    Command::LaunchAirMission {
+                        army,
+                        target: target,
+                        mission: AirMissionKind::Ferry,
+                    },
+                );
             }
             let mut full_path = VecDeque::new();
             let mut cursor = current_next.unwrap_or(from);
@@ -1004,41 +964,10 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             let first = *full_path.front().ok_or(CommandError::NoPath)?;
             let ticks = army_edge_ticks_for_player(state, player, from, first, &kinds)
                 .ok_or(CommandError::NoPath)?;
-            let aircraft_transfer = kinds.iter().all(|&kind| kind == UnitKind::Aircraft);
-            let route_target = full_path.back().copied().ok_or(CommandError::NoPath)?;
-            if aircraft_transfer {
-                let total_km =
-                    army_path_total_km(state, from, &full_path).ok_or(CommandError::NoPath)?;
-                let fuel_cost = air_mission_fuel_cost(
-                    state,
-                    &state.armies[&army].units,
-                    total_km,
-                    AirMissionKind::Ferry,
-                );
-                let pl = state
-                    .players
-                    .get_mut(&player)
-                    .ok_or(CommandError::NotEnoughResources)?;
-                if pl.fuel_aviation < fuel_cost {
-                    return Err(CommandError::NotEnoughResources);
-                }
-                pl.fuel_aviation -= fuel_cost;
-            }
             if let Some(a) = state.armies.get_mut(&army) {
                 a.stance = ArmyStance::Normal;
                 a.paused = false;
                 a.attack_target = None;
-                a.air_mission = aircraft_transfer.then_some(AirMission {
-                    kind: AirMissionKind::Ferry,
-                    home_base: from,
-                    target: route_target,
-                    returning: false,
-                    patrol_fuel_ticks: 0,
-                    intercept_cooldown_ticks: 0,
-                });
-                if aircraft_transfer {
-                    a.home_base = Some(from);
-                }
                 a.bombard_target = None;
             }
             let movement =
@@ -1326,6 +1255,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 return Ok(());
             }
             a.paused = paused;
+            if paused {
+                a.attack_target = None;
+            }
             if !paused {
                 if let Some(movement) = a.movement.as_mut() {
                     movement.stop = None;
@@ -1480,8 +1412,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
                 }
-                if a.air_mission.is_some() || a.refuel_ticks_left > 0 {
-                    return Err(CommandError::InvalidTarget);
+                if a.refuel_ticks_left > 0 {
+                    return Err(CommandError::AircraftRefueling);
+                }
+                if a.air_mission.is_some() {
+                    return Err(CommandError::AircraftOnMission);
                 }
                 let ks = army_unit_kinds(state, &a.units);
                 if ks.is_empty() || !ks.iter().all(|&k| k == UnitKind::Aircraft) {
@@ -1517,22 +1452,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 province_dist_km
             };
             let unit_attack_range = army_max_attack_range_km(state, &members);
-            let effective_base_km = army_max_flight_range_km(state, &members);
-            let max_km = if mission == AirMissionKind::Ferry {
-                effective_base_km.saturating_mul(2)
-            } else {
-                effective_base_km
-            };
-            if dist_km > max_km {
+            if mission != AirMissionKind::Ferry
+                && dist_km > army_max_flight_range_km(state, &members)
+            {
                 return Err(CommandError::OutOfRange);
             }
-            if mission == AirMissionKind::Strike {
-                if unit_attack_range == 0 {
-                    return Err(CommandError::OutOfRange);
-                }
-                if !has_visible_hostile_at(state, player, target) {
-                    return Err(CommandError::InvalidTarget);
-                }
+            if mission == AirMissionKind::Strike && unit_attack_range == 0 {
+                return Err(CommandError::OutOfRange);
             }
             if mission == AirMissionKind::Intercept
                 && !has_detected_hostile_air_at(state, player, target)
@@ -1548,7 +1474,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 .get_mut(&player)
                 .ok_or(CommandError::NotEnoughResources)?;
             if pl.fuel_aviation < fuel_cost {
-                return Err(CommandError::NotEnoughResources);
+                return Err(CommandError::NotEnoughAviationFuel);
             }
             pl.fuel_aviation -= fuel_cost;
             if let Some(a) = state.armies.get_mut(&army) {

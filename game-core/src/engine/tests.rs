@@ -153,10 +153,107 @@ fn esquadroes_aereos_se_fundem_em_exercito_real_ao_pousar() {
 }
 
 #[test]
+fn relatorio_de_baixa_identifica_exercito_visivel() {
+    let mut s = GameState::demo();
+    let attacker = s.spawn_army_for_unit(Unit {
+        id: 920,
+        owner: 1,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    s.spawn_army_for_unit(Unit {
+        id: 921,
+        owner: 2,
+        kind: UnitKind::Infantry,
+        hp: 1,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    apply_combat_damage(&mut s, 921, 1, 1, [(1, Some(attacker))]);
+    prune_dead_units_and_empty_armies(&mut s);
+    let losses: Vec<_> = s.players[&2]
+        .intel_reports
+        .iter()
+        .filter(|r| r.category == "Baixa Própria")
+        .collect();
+    assert_eq!(losses.len(), 1);
+    assert!(losses[0].detail.contains(&format!("exército #{attacker}")));
+}
+
+#[test]
+fn bombardeio_reinicia_a_espera_para_recuperar_hp() {
+    let mut s = GameState::demo();
+    s.config.income_interval = 60;
+    s.config.base_heal_per_interval = 5;
+    s.config.combat_recovery_delay_ticks = 300;
+    s.spawn_army_for_unit(Unit {
+        id: 912,
+        owner: 1,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    apply_combat_damage(&mut s, 912, 10, 1, [(2, None)]);
+    s.tick = 240;
+    economy_and_supply(&mut s);
+    assert_eq!(s.units[&912].hp, 90);
+    apply_combat_damage(&mut s, 912, 10, 1, [(2, None)]);
+    s.tick = 300;
+    economy_and_supply(&mut s);
+    assert_eq!(s.units[&912].hp, 80);
+    s.tick = 540;
+    economy_and_supply(&mut s);
+    assert_eq!(s.units[&912].hp, 85);
+}
+
+#[test]
 fn renda_e_paga_a_cada_intervalo() {
     let mut s = GameState::demo();
     run(&mut s, INCOME_INTERVAL as u32);
     assert_eq!(s.players[&1].resources.money, 1050);
+}
+
+#[test]
+fn bot_so_encomenda_tropa_quando_pode_pagar() {
+    let mut state = GameState::demo();
+    let player = 1;
+    let cost = state.config.unit(UnitKind::Infantry).cost;
+    state.players.get_mut(&player).unwrap().resources = Resources::default();
+    assert!(!crate::bot::decide_bot_commands(&state, player)
+        .iter()
+        .any(|command| matches!(command, Command::Produce { .. })));
+    assert_eq!(
+        apply(
+            &mut state,
+            player,
+            Command::Produce {
+                province: 1,
+                kind: UnitKind::Infantry
+            }
+        ),
+        Err(CommandError::NotEnoughResources)
+    );
+    assert!(state.production.is_empty());
+
+    state.players.get_mut(&player).unwrap().resources = cost;
+    let mut orders = crate::bot::decide_bot_commands(&state, player)
+        .into_iter()
+        .filter(|command| matches!(command, Command::Produce { .. }));
+    apply(
+        &mut state,
+        player,
+        orders.next().expect("bot deve encomendar uma tropa"),
+    )
+    .unwrap();
+    assert!(orders.next().is_none());
+    assert_eq!(state.players[&player].resources, Resources::default());
+    assert_eq!(state.production.len(), 1);
 }
 
 #[test]
@@ -542,11 +639,52 @@ fn aeronave_reserva_combustivel_de_ida_e_volta_antes_de_decolar() {
                 mission: AirMissionKind::Recon,
             },
         ),
-        Err(CommandError::NotEnoughResources)
+        Err(CommandError::NotEnoughAviationFuel)
     );
 
     s.players.get_mut(&1).unwrap().fuel_aviation = 100_000;
     let before = s.players[&1].fuel_aviation;
+    let mut ferry = s.clone();
+    ferry
+        .config
+        .units
+        .get_mut(&UnitKind::Aircraft)
+        .unwrap()
+        .flight_range_km = 1;
+    let destination = ferry.provinces.get_mut(&3).unwrap();
+    destination.owner = Some(1);
+    destination.buildings.insert(
+        BuildingKind::Airbase,
+        BuildingInstance {
+            kind: BuildingKind::Airbase,
+            hp: 100,
+            max_hp: 100,
+        },
+    );
+    apply(&mut ferry, 1, Command::MoveArmy { army, to: 3 }).unwrap();
+    let movement = ferry.armies[&army].movement.as_ref().unwrap();
+    assert_eq!(movement.path, VecDeque::from([3]));
+    assert_eq!(movement.direct_km, Some(800));
+    assert_eq!(before - ferry.players[&1].fuel_aviation, 4_000);
+    for (mission, cost) in [
+        (AirMissionKind::Strike, 4_000),
+        (AirMissionKind::Patrol, 5_125),
+    ] {
+        let mut mission_state = s.clone();
+        mission_state.config.travel_time_scale = 3_600;
+        mission_state.config.air_patrol_fuel_ticks = 1_800;
+        apply(
+            &mut mission_state,
+            1,
+            Command::LaunchAirMission {
+                army,
+                target: 2,
+                mission,
+            },
+        )
+        .unwrap();
+        assert_eq!(before - mission_state.players[&1].fuel_aviation, cost);
+    }
     apply(
         &mut s,
         1,
@@ -655,6 +793,11 @@ fn artilharia_ataca_contato_visivel_sem_entrar_na_provincia() {
 #[test]
 fn artilharia_adquire_e_ataca_alvo_visivel_automaticamente() {
     let mut s = GameState::demo();
+    s.config.legacy_salvo_travel = false;
+    s.config.travel_time_scale = 3_600;
+    let stats = s.config.units.get_mut(&UnitKind::Artillery).unwrap();
+    stats.projectile_speed_km_per_hour = 14_400;
+    stats.salvo_interval_ticks = 95;
     s.config
         .units
         .get_mut(&UnitKind::Artillery)
@@ -692,10 +835,43 @@ fn artilharia_adquire_e_ataca_alvo_visivel_automaticamente() {
     }
     assert_eq!(s.armies[&artillery].bombard_target, Some(2));
     assert_eq!(s.units[&707].hp, 200, "dano não pode ser instantâneo");
-    assert_eq!(s.armies[&artillery].ranged_cooldown_ticks, 150);
+    assert_eq!(s.armies[&artillery].ranged_cooldown_ticks, 95);
+    assert_eq!(s.ranged_impacts[0].impact_tick - s.tick, 100);
     resolve_next_ranged_impact(&mut s);
     assert!(s.units.get(&707).is_none_or(|unit| unit.hp < 200));
     assert_eq!(s.armies[&artillery].location, 1);
+}
+
+#[test]
+fn patrulha_aerea_nao_contesta_suprimento_terrestre() {
+    let mut s = GameState::demo();
+    let aircraft = s.spawn_army_for_unit(Unit {
+        id: 706,
+        owner: 1,
+        kind: UnitKind::Aircraft,
+        hp: 100,
+        location: 2,
+        movement: None,
+        supplied: true,
+    });
+    s.spawn_army_for_unit(Unit {
+        id: 707,
+        owner: 2,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 2,
+        movement: None,
+        supplied: true,
+    });
+    s.armies.get_mut(&aircraft).unwrap().air_mission = Some(AirMission {
+        kind: AirMissionKind::Patrol,
+        home_base: 1,
+        target: 2,
+        returning: false,
+        patrol_fuel_ticks: 300,
+        intercept_cooldown_ticks: 0,
+    });
+    assert!(!contested_provinces(&s).contains(&2));
 }
 
 #[test]
@@ -758,7 +934,34 @@ fn artilharia_avanca_e_para_no_alcance_ao_atacar_provincia_distante() {
         army.movement.is_some(),
         "deve preservar a posição no trecho"
     );
-    assert_eq!(army.attack_target, None);
+    let remaining = army.movement.as_ref().unwrap().ticks_left;
+    s.units.get_mut(&7_090).unwrap().hp = 0;
+    for _ in 0..20 {
+        tick(&mut s);
+        if !s.armies[&artillery].paused {
+            break;
+        }
+    }
+    let army = &s.armies[&artillery];
+    assert!(!army.paused, "deve retomar após a destruição do alvo");
+    assert_eq!(army.movement.as_ref().unwrap().ticks_left, remaining);
+    s.spawn_army_for_unit(Unit {
+        id: 7_091,
+        owner: 2,
+        kind: UnitKind::Tank,
+        hp: 200,
+        location: 2,
+        movement: None,
+        supplied: true,
+    });
+    for _ in 0..20 {
+        tick(&mut s);
+        if s.armies[&artillery].paused {
+            break;
+        }
+    }
+    assert!(s.armies[&artillery].paused);
+    assert_eq!(s.armies[&artillery].bombard_target, Some(2));
 }
 
 #[test]
@@ -1766,6 +1969,8 @@ fn j7_navio_sai_do_porto_cruza_zonas_maritimas_e_bombardeia_costa() {
     // Bombardeia a costa inimiga (província 2) a partir da zona marítima 11!
     let hp_before = s.units[&50].hp;
     let bldg_before = s.provinces[&2].buildings[&BuildingKind::Barracks].hp;
+    // O navio pode ter disparado automaticamente ao se aproximar da costa.
+    s.armies.get_mut(&fleet).unwrap().ranged_cooldown_ticks = 0;
     apply(
         &mut s,
         1,
@@ -1776,7 +1981,9 @@ fn j7_navio_sai_do_porto_cruza_zonas_maritimas_e_bombardeia_costa() {
     )
     .unwrap();
     tick(&mut s);
-    resolve_next_ranged_impact(&mut s);
+    if s.units[&50].hp == hp_before {
+        resolve_next_ranged_impact(&mut s);
+    }
 
     assert!(
         s.units[&50].hp < hp_before,
@@ -2494,6 +2701,37 @@ fn audit_retreat_exige_combate_e_destino_aliado() {
 }
 
 #[test]
+fn parada_na_estrada_nao_troca_dano_com_infantaria_no_centro() {
+    let mut s = GameState::demo();
+    for (id, owner) in [(901, 1), (902, 2)] {
+        let army = s.spawn_army_for_unit(Unit {
+            id,
+            owner,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        if owner == 1 {
+            let mut movement = Movement::new(VecDeque::from([2]), 100, false);
+            movement.ticks_left = 60;
+            movement.stop = Some(MovementStop {
+                from: 1,
+                to: 2,
+                progress_per_mille: 700,
+            });
+            crate::commands::set_army_movement(&mut s, army, Some(movement));
+        }
+    }
+    movement(&mut s);
+    assert_eq!(s.units[&901].movement.as_ref().unwrap().ticks_left, 59);
+    combat(&mut s);
+    assert_eq!(s.units[&901].hp, 100);
+    assert_eq!(s.units[&902].hp, 100);
+}
+
+#[test]
 fn inimigos_em_sentidos_opostos_nao_se_atravessam() {
     let mut s = GameState::demo();
     let a1 = s.spawn_army_for_unit(Unit {
@@ -2687,8 +2925,8 @@ fn recuar_para_ponto_ja_percorrido_inverte_e_agenda_parada() {
     let army = s.spawn_army_for_unit(Unit {
         id: 908,
         owner: 1,
-        kind: UnitKind::Tank,
-        hp: 200,
+        kind: UnitKind::Infantry,
+        hp: 100,
         location: 1,
         movement: None,
         supplied: true,
@@ -2716,6 +2954,9 @@ fn recuar_para_ponto_ja_percorrido_inverte_e_agenda_parada() {
         reversed.stop.as_ref().unwrap().progress_per_mille,
         1000 - behind
     );
+    let original_owner = s.provinces[&2].owner;
+    tick(&mut s);
+    assert_eq!(s.provinces[&2].owner, original_owner);
 }
 
 #[test]

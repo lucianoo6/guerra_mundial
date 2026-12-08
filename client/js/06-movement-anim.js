@@ -110,3 +110,60 @@ function interpLonLat(from, to, frac) {
   return [lon, from[1] + (to[1] - from[1]) * frac];
 }
 
+let salvoFrame = null;
+const visibleSalvoFlights = new Map();
+
+function salvoCoordinates([from, to, progress]) {
+  const start = centroids[from], end = centroids[to];
+  return start && end ? interpLonLat(start, end, progress / 1000) : null;
+}
+
+function renderSalvoTraces(now) {
+  salvoFrame = null;
+  const source = map?.getSource('salvo-traces');
+  if (!source) return;
+  const features = [];
+  const confirmedTick = state?.tick ?? 0;
+  const tick = confirmedTick + (matchPaused ? 0 : Math.max(0, now - lastTickAt) / matchTickMs);
+  if (!state) visibleSalvoFlights.clear();
+  for (const salvo of state?.salvos || []) {
+    const key = JSON.stringify(salvo);
+    if (!visibleSalvoFlights.has(key)) visibleSalvoFlights.set(key, { salvo, tick: confirmedTick });
+  }
+  for (const [key, flight] of visibleSalvoFlights) {
+    const { salvo } = flight;
+    if (confirmedTick >= salvo.impact_tick) {
+      visibleSalvoFlights.delete(key);
+      continue;
+    }
+    const from = salvoCoordinates(salvo.from), to = salvoCoordinates(salvo.to);
+    // Um pacote atrasado não faz o projétil voltar nem sumir antes do impacto confirmado.
+    flight.tick = Math.min(salvo.impact_tick - 0.1, Math.max(flight.tick, tick));
+    const progress = Math.max(0, (flight.tick - salvo.launch_tick) / Math.max(1, salvo.impact_tick - salvo.launch_tick));
+    if (!from || !to) continue;
+    const start = map.project(from), end = map.project(to);
+    const dx = end.x - start.x, dy = end.y - start.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 2) continue;
+    const ux = dx / distance, uy = dy / distance;
+    const length = Math.min(18, distance / 3);
+    const front = length + progress * (distance - length);
+    // A rajada inteira viaja com traços de tamanho fixo em pixels.
+    for (const lane of [-1, 0, 1]) {
+      const lateral = lane * 3;
+      const head = front - Math.abs(lane) * length / 3;
+      const point = along => map.unproject([
+        start.x + along * ux - lateral * uy,
+        start.y + along * uy + lateral * ux,
+      ]).toArray();
+      features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString',
+        coordinates: [point(head - length * (lane === 0 ? 1 : 2 / 3)), point(head)],
+      } });
+    }
+  }
+  source.setData({ type: 'FeatureCollection', features });
+  if (!matchPaused && visibleSalvoFlights.size > 0) {
+    salvoFrame = requestAnimationFrame(renderSalvoTraces);
+  }
+}
+

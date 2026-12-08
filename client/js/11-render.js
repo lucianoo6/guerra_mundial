@@ -440,13 +440,11 @@ function onProvince(id) {
     }
     if (orderMode === 'air_recon') {
       const selected = selectedArmyIds();
-      const eligible = selected.filter(armyId => armyCanLaunchAirMission(state.armies?.[armyId], id));
-      eligible.forEach(armyId => send({
-        type: 'LaunchAirMission', army: armyId, target: id, mission: 'Patrol',
-      }));
-      if (eligible.length < selected.length) {
-        logMsg(`${selected.length - eligible.length} aeronave(s) indisponível(is) foram ignoradas.`, true);
-      }
+      selected.forEach(armyId => {
+        const reason = airMissionBlockReason(state.armies?.[armyId], id);
+        if (reason) logMsg(`#${armyId} · ${commandErrorText(reason)}`, true);
+        else send({ type: 'LaunchAirMission', army: armyId, target: id, mission: 'Patrol' });
+      });
       orderMode = 'idle';
       clearOrderPreview();
       render();
@@ -457,7 +455,6 @@ function onProvince(id) {
       if (orderMode === 'retreat') {
         selectedArmyIds().forEach(armyId => send({ type: 'RetreatArmy', army: armyId, to: id }));
       } else if (orderMode === 'attack') {
-        let unavailableAircraft = 0;
         selectedArmyIds().forEach(armyId => {
           const groupedArmy = state.armies?.[armyId];
           const units = (groupedArmy?.units || []).map(uid => state.units?.[uid]).filter(Boolean);
@@ -465,17 +462,14 @@ function onProvince(id) {
           const hasNavy = units.some(u => u.kind === 'Navy');
           const fromSea = Boolean(state.provinces?.[groupedArmy?.location]?.is_sea);
           const targetLand = !state.provinces?.[id]?.is_sea;
-          if (allAircraft && armyCanLaunchAirMission(groupedArmy, id)) send({ type: 'LaunchAirMission', army: armyId, target: id, mission: 'Strike' });
-          else if (allAircraft) unavailableAircraft++;
+          if (allAircraft) {
+            const reason = airMissionBlockReason(groupedArmy, id);
+            if (reason) logMsg(`#${armyId} · ${commandErrorText(reason)}`, true);
+            else send({ type: 'LaunchAirMission', army: armyId, target: id, mission: 'Strike' });
+          }
           else if (hasNavy && fromSea && targetLand) send({ type: 'NavalBombard', army: armyId, target: id });
           else send({ type: 'AttackProvince', army: armyId, target: id });
         });
-        if (unavailableAircraft > 0) {
-          const msg = `${unavailableAircraft} aeronave(s) indisponível(is): em missão, reabastecendo ou sem Base Aérea operacional.`;
-          logMsg(msg, true);
-          showShortcutFeedback(msg);
-          if ($('mapHud')) $('mapHud').textContent = msg;
-        }
       } else if (orderMode === 'move') {
         if (armyIsPureAir(cur) && !provinceHasAlliedAirbase(id)) {
           logMsg('Aeronaves só podem transferir para uma Base Aérea aliada. Use Atacar ou Recon Aéreo.', true);

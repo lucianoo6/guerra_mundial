@@ -166,14 +166,10 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
             }
 
             for (id, d) in dmg_to_hostiles {
-                if let Some(u) = state.units.get_mut(&id) {
-                    u.hp -= d;
-                }
+                apply_combat_damage(state, id, d, target, [(owner, Some(aid))]);
             }
             for (id, d) in dmg_to_air {
-                if let Some(u) = state.units.get_mut(&id) {
-                    u.hp -= d;
-                }
+                apply_combat_damage(state, id, d, target, []);
             }
             let m_pen = state.config.morale_combat_penalty;
             let hostile_target = state
@@ -332,7 +328,7 @@ pub(super) fn passive_aa_defense(state: &mut GameState) {
     }
 
     let mut fired_armies: Vec<ArmyId> = Vec::new();
-    let mut air_dmg: Vec<(UnitId, i32)> = Vec::new();
+    let mut air_dmg = Vec::new();
     let mut missile_dmg: Vec<(MissileId, i32)> = Vec::new();
 
     for (aid, owner, loc, aa_units) in aa_armies {
@@ -385,7 +381,7 @@ pub(super) fn passive_aa_defense(state: &mut GameState) {
                 } else {
                     dmg_each
                 };
-                air_dmg.push((uid, eff_dmg));
+                air_dmg.push((uid, eff_dmg, owner));
             }
         }
 
@@ -417,9 +413,9 @@ pub(super) fn passive_aa_defense(state: &mut GameState) {
             a.aa_cooldown = cooldown_cfg;
         }
     }
-    for (uid, d) in air_dmg {
-        if let Some(u) = state.units.get_mut(&uid) {
-            u.hp -= d;
+    for (uid, d, owner) in air_dmg {
+        if let Some(province) = state.units.get(&uid).map(|unit| unit.location) {
+            apply_combat_damage(state, uid, d, province, [(owner, None)]);
         }
     }
     for (mid, d) in missile_dmg {

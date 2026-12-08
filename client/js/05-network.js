@@ -152,6 +152,8 @@ function connectWs() {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'Snapshot') {
+      const hadState = Boolean(state);
+      if (!hadState) visibleSalvoFlights.clear();
       state = m.state;
       state.armies ||= {};
       state.constructions ||= [];
@@ -171,9 +173,11 @@ function connectWs() {
       rebuildCountryOwners();
       const initReports = state?.players?.[state.viewer]?.intel_reports || [];
       initReports.forEach(r => {
+        if (casualtyTitleKey(r.category)) return;
         seenIntelKeys.add(`${r.tick}|${r.category}|${r.province}|${r.detail}`);
         if (r.category === 'Alerta de Ataque' && r.tick > lastAttackAlertTick) lastAttackAlertTick = r.tick;
       });
+      processCasualtyReports(initReports, hadState);
       if (!hasCenteredOnMatch && mapReady) {
         hasCenteredOnMatch = true;
         const myKeyProv = Object.values(state.provinces || {}).find(p => p.owner === state.viewer && p.is_key_province)
@@ -194,6 +198,7 @@ function connectWs() {
       renderLabels();
     } else if (m.type === 'Delta' && state) {
       const ownerChanged = applyDelta(m.delta);
+      if (m.delta.my_intel_reports) processCasualtyReports(m.delta.my_intel_reports, true);
       lastTickAt = performance.now();
       detectProgressEvents();
       scheduleRender(ownerChanged);
@@ -261,6 +266,7 @@ function applyDelta(d) {
   if (d.production !== undefined) state.production = d.production;
   if (d.constructions !== undefined) state.constructions = d.constructions;
   if (d.missiles !== undefined) state.missiles = d.missiles;
+  if (d.salvos !== undefined) state.salvos = d.salvos;
   if (d.radar_contacts !== undefined) state.radar_contacts = d.radar_contacts;
   if (d.alliances !== undefined) state.alliances = d.alliances;
   if (d.alliance_proposals !== undefined) state.alliance_proposals = d.alliance_proposals;
@@ -403,6 +409,34 @@ function renderBuildings() {
   });
 }
 
+function casualtyTitleKey(category) {
+  if (category === 'Baixa Inimiga') return 'enemyCasualty';
+  if (category === 'Baixa Própria') return 'ownCasualty';
+  return null;
+}
+
+function processCasualtyReports(reports, notify) {
+  const groups = new Map();
+  for (const report of reports) {
+    if (!casualtyTitleKey(report.category)) continue;
+    const key = `${report.tick}|${report.category}|${report.province}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(report);
+  }
+  for (const [key, group] of groups) {
+    if (seenIntelKeys.has(key)) continue;
+    seenIntelKeys.add(key);
+    const { category, tick, province } = group[0];
+    const title = t(casualtyTitleKey(category));
+    const place = state?.provinces?.[province]?.name ?? `#${province}`;
+    const detail = group.length > 1 ? `${group.length}× · ${place}`
+      : [group[0].detail, place].filter(Boolean).join(' · ');
+    if (notify) showGameToast({ type: 'casualty', title, message: detail, province });
+    const attribution = group.length > 1 ? [...new Set(group.map(report => report.detail).filter(Boolean))] : [];
+    pushEvent({ kind: 'intel', tick, category: title, text: [title, detail, ...attribution].join(' · '), province });
+  }
+}
+
 function renderIntel() {
   const mePl = state?.players?.[me()];
   const stab = mePl?.stability ?? 100;
@@ -433,6 +467,7 @@ function renderIntel() {
   const reports = mePl?.intel_reports || [];
   // E3/U1: Alerta visual imediato + envia novos relatórios para a Central de Eventos unificada
   reports.forEach(r => {
+    if (casualtyTitleKey(r.category)) return;
     const key = `${r.tick}|${r.category}|${r.province}|${r.detail}`;
     if (!seenIntelKeys.has(key)) {
       seenIntelKeys.add(key);

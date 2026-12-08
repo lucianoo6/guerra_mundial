@@ -307,3 +307,37 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O campo **Visão antiga (compatibilidade)** foi removido do painel; arquivos e partidas antigas continuam aceitos internamente.
 - Aeronaves antigas que ainda não possuem autonomia configurada conservam temporariamente o comportamento anterior, sem quebrar partidas salvas.
 - O círculo de alcance de missão aérea passa a usar a autonomia de voo, enquanto o radar continua usando seu próprio alcance de detecção.
+
+## 08/12/2026 — Artilharia, suprimentos e produção dos bots
+
+- Ao selecionar uma tropa terrestre no meio da estrada, a linha aceita cliques nos dois sentidos. Um clique à frente muda o ponto de parada e um clique atrás inverte a marcha no local atual. Uma disputa no centro da província deixa de bloquear uma tropa que já está na estrada.
+- Ao selecionar uma tropa terrestre parada em província própria, passar o mouse sobre uma estrada que sai do ponto da província já mostra o tracejado clicável dentro do território.
+
+- Relatórios de baixa informam os exércitos envolvidos quando identificáveis. Uma força oculta pela névoa de guerra aparece como origem inimiga não identificada.
+
+- Tropas com parada programada no meio da estrada deixam de trocar dano corpo a corpo com unidades recém-produzidas no centro da província. Encontros na estrada continuam entrando em combate.
+
+- O painel de tropas configura velocidade do projétil em km/h e intervalo entre salvas em ticks. O tempo de impacto segue a distância e a velocidade configurada, sem o atraso fixo anterior.
+- Para comparar o comportamento em partida, foi reativado temporariamente o tempo antigo de voo das salvas com `legacy_salvo_travel`. A cadência continua configurável por tropa.
+- Aeronaves em missão deixam de contar como força terrestre para bloquear suprimento em províncias sobrevoadas.
+
+- Salvas próprias de artilharia e navios contra unidades visíveis aparecem como riscos animados no mapa, com duração baseada no tempo de voo calculado pelo servidor.
+- Os riscos da rajada têm comprimento fixo na tela e viajam desde o disparo até o alvo.
+- Os projéteis têm brilho e permanecem visíveis até o tick de impacto confirmado, mesmo quando uma atualização intermediária deixa de listar uma salva já exibida.
+
+- Dano de combate bloqueia a recuperação de HP da unidade atingida por 300 ticks. Cada novo impacto reinicia a contagem, inclusive em bombardeios à distância.
+
+- Baixas inimigas confirmadas e perdas de unidades próprias geram um toast com caveira. Conquistas mantêm o toast com bandeira.
+- Alertas de baixas são processados ao receber a atualização da partida. Baixas simultâneas no mesmo local são agrupadas com a quantidade, e o histórico disponível é carregado na Central de Eventos ao entrar.
+
+- Traslados entre bases aéreas operacionais usam um trecho direto até a pista de destino. A autonomia de combate não limita a transferência, que cobra QAV suficiente para a ida.
+
+- Alertas de ordens aéreas informam o motivo do bloqueio, incluindo reabastecimento, missão em andamento, falta de base operacional e QAV insuficiente.
+
+- Ataques aéreos podem ser ordenados contra uma província sem contato inimigo visível. A reserva de QAV cobre ida e volta e, em missões com órbita, inclui o tempo de patrulha convertido pela mesma escala do deslocamento aéreo.
+
+- Corrigida a conquista indevida ao inverter uma rota no meio do trecho. A infantaria precisa chegar ao ponto da província para ocupá-la.
+
+- Em ordens de **Mover** ou **Atacar**, a artilharia pausa no ponto atual ao detectar um inimigo dentro do radar e do alcance de disparo. Quando o alvo é destruído ou sai do alcance, a unidade retoma a rota e pode repetir o ciclo até o destino. A pausa manual e a retirada continuam sob controle do jogador.
+- A perda por falta de suprimento caiu de **5 para 1 HP por unidade a cada 60 ticks**. Partidas novas carregam o valor atualizado. Partidas salvas conservam o valor registrado no save.
+- Um teste passou a verificar que os bots só encomendam tropas quando podem pagar e que o motor desconta o custo. Bots e humanos seguem as mesmas regras de renda e produção, tanto com saves em JSON quanto com PostgreSQL.

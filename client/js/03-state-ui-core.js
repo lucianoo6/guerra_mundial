@@ -287,6 +287,11 @@ function commandErrorText(code) {
   const pt = {
     InvalidTarget: 'Esta unidade não pode cumprir essa ordem no estado atual.',
     NotEnoughResources: 'Recursos insuficientes para cumprir a ordem.',
+    NotEnoughAviationFuel: 'Combustível de aviação (QAV) insuficiente para esta missão.',
+    AircraftRefueling: 'A aeronave está reabastecendo na base.',
+    AircraftOnMission: 'A aeronave já está em missão.',
+    AirbaseRequired: 'A aeronave precisa de uma base aérea operacional para decolar.',
+    AirTargetIsBase: 'Escolha um destino diferente da base atual.',
     BuildingRequired: 'É necessária uma construção operacional para cumprir a ordem.',
     OutOfRange: 'O destino está fora do alcance da unidade.',
     NoPath: 'Não existe uma rota válida até o destino.',
@@ -299,6 +304,12 @@ function commandErrorText(code) {
   const en = {
     InvalidTarget: 'This unit cannot execute that order in its current state.',
     NotEnoughResources: 'Not enough resources to execute the order.',
+    NotEnoughAviationFuel: 'Insufficient aviation fuel for this mission.',
+    AircraftRefueling: 'The aircraft is refueling at base.',
+    AircraftOnMission: 'The aircraft is already on a mission.',
+    AirbaseRequired: 'The aircraft needs an operational airbase to take off.',
+    AirTargetIsBase: 'Choose a destination other than the current base.',
+    AirUnitRequired: 'This order requires an aircraft.',
     BuildingRequired: 'An operational building is required for this order.',
     OutOfRange: 'The destination is outside this unit’s range.',
     NoPath: 'There is no valid route to the destination.',
@@ -650,7 +661,7 @@ function updateOnboarding() {
 function showGameToast({ type = 'unit', title = '', message = '', province = null, openResearch = false }) {
   const stack = $('toastStack');
   if (!stack) return;
-  const icons = { unit: '🛡', bldg: '🏗', research: '🔬', conquest: '⚑' };
+  const icons = { unit: '🛡', bldg: '🏗', research: '🔬', conquest: '⚑', casualty: '☠' };
   while (stack.children.length >= 4) {
     stack.firstElementChild?.remove();
   }

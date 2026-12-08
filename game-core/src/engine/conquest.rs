@@ -7,6 +7,15 @@ pub(super) fn capture(state: &mut GameState) {
     let mut owners: BTreeMap<ProvinceId, BTreeSet<PlayerId>> = BTreeMap::new();
     let mut infantry_owners: BTreeMap<ProvinceId, BTreeSet<PlayerId>> = BTreeMap::new();
     for u in state.units.values() {
+        // Ao inverter um trecho, location troca de extremidade para manter a
+        // interpolação. Só unidades no ponto da província participam da captura.
+        if u.hp <= 0
+            || u.movement.as_ref().is_some_and(|movement| {
+                movement.path.front().is_some() && movement.ticks_left < movement.ticks_total
+            })
+        {
+            continue;
+        }
         owners.entry(u.location).or_default().insert(u.owner);
         if u.kind == UnitKind::Infantry {
             infantry_owners

@@ -527,6 +527,18 @@ async function init() {
       },
     });
     map.addSource('route-stop-preview', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('salvo-traces', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    const salvoColor = getComputedStyle(document.documentElement).getPropertyValue('--salvo-trace').trim();
+    map.addLayer({
+      id: 'salvo-traces-glow', type: 'line', source: 'salvo-traces',
+      layout: { 'line-cap': 'round' },
+      paint: { 'line-color': salvoColor, 'line-width': 8, 'line-blur': 4, 'line-opacity': 0.65 },
+    });
+    map.addLayer({
+      id: 'salvo-traces', type: 'line', source: 'salvo-traces',
+      layout: { 'line-cap': 'round' },
+      paint: { 'line-color': salvoColor, 'line-width': 3 },
+    });
     map.addLayer({
       id: 'route-stop-preview-ring', type: 'circle', source: 'route-stop-preview',
       paint: { 'circle-radius': 10, 'circle-color': 'rgba(251,191,36,0.22)', 'circle-stroke-color': '#fbbf24', 'circle-stroke-width': 2.5 },
@@ -617,8 +629,9 @@ async function init() {
       if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];
-      if (!army || armyId !== selArmy || !army.movement?.path?.length || armyHasOnlyAircraft(army)) return;
+      if (!army || army.owner !== me() || armyId !== selArmy || !army.movement?.path?.length || armyHasOnlyAircraft(army)) return;
       if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+      if (orderCurrentRoadPoint(army, e.lngLat)) return;
       if (e.features?.[0]?.properties?.reverse) {
         const target = previewRoutePoint(e.features[0], e.lngLat);
         const currentProgress = Math.max(0, Math.min(1, Number(e.features[0].properties.currentProgress) || 0));
@@ -644,6 +657,13 @@ async function init() {
       const targetProvince = Number(feature?.properties?.targetId);
       if (!target || !Number.isFinite(armyId) || !Number.isFinite(targetProvince)) return;
       if (e.originalEvent) e.originalEvent.__routeStopHandled = true;
+      const roadArmy = state?.armies?.[armyId];
+      const roadPoint = currentRoadPoint(roadArmy, e.lngLat);
+      if (roadArmy?.owner === me() && roadPoint && roadPoint.progress > 0.005 && roadPoint.progress < 0.995
+          && orderCurrentRoadPoint(roadArmy, e.lngLat)) {
+        clearOrderPreview();
+        return;
+      }
       if (feature?.properties?.reversePreview) {
         const rawProgress = Math.max(0, Math.min(1, Number(feature.properties.rawCurrentProgress) || 0));
         const clickedOriginalProgress = rawProgress * (1 - target.progress);
@@ -678,7 +698,14 @@ async function init() {
       if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];
-      if (!army || armyId !== selArmy || armyHasOnlyAircraft(army)) return;
+      if (!army || army.owner !== me() || armyId !== selArmy || armyHasOnlyAircraft(army)) return;
+      const roadPoint = currentRoadPoint(army, e.lngLat);
+      if (roadPoint) {
+        map.getCanvas().style.cursor = 'crosshair';
+        showCoordinateStopPreview(roadPoint.coordinate);
+        $('mapHud').textContent = t(roadPoint.reverse ? 'routeClickReverse' : 'routeClickForward');
+        return;
+      }
       if (orderMode === 'move') {
         const province = map.queryRenderedFeatures(e.point, { layers: ['prov-fill', 'sea-fill'] })[0];
         const targetId = Number(province?.properties?.id);

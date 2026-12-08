@@ -106,6 +106,7 @@ function ensureAirRadarSweep() {
 }
 
 function renderArmies() {
+  if (salvoFrame == null) renderSalvoTraces(performance.now());
   const armies = Object.values(state.armies || {}).sort((a, b) => a.id - b.id);
   const now = performance.now();
 

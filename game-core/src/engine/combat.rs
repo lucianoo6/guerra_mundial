@@ -2,6 +2,16 @@
 
 use super::*;
 
+fn salvo_position(army: &Army) -> (ProvinceId, ProvinceId, u16) {
+    let Some(movement) = army.movement.as_ref() else {
+        return (army.location, army.location, 0);
+    };
+    let next = movement.path.front().copied().unwrap_or(army.location);
+    let elapsed = movement.ticks_total.saturating_sub(movement.ticks_left);
+    let progress = u64::from(elapsed) * 1000 / u64::from(movement.ticks_total.max(1));
+    (army.location, next, progress as u16)
+}
+
 pub(super) fn missiles(state: &mut GameState) {
     for m in state.missiles.iter_mut() {
         m.ticks_left = m.ticks_left.saturating_sub(1);
@@ -67,9 +77,7 @@ pub(super) fn missiles(state: &mut GameState) {
             .map(|u| u.id)
             .collect();
         for uid in hostile_ids {
-            if let Some(u) = state.units.get_mut(&uid) {
-                u.hp -= u_dmg;
-            }
+            apply_combat_damage(state, uid, u_dmg, m.target, [(m.owner, None)]);
         }
         let hostile_target = target_owner.is_some_and(|po| !state.are_allied(po, m.owner));
         if hostile_target {
@@ -103,8 +111,7 @@ pub(super) fn missiles(state: &mut GameState) {
 }
 
 pub(super) fn combat(state: &mut GameState) {
-    // Resolve salvas cujo tempo de viagem terminou. A aproximação usada no mapa
-    // é 5 s de preparação balística + 1 s para cada 5 km, a 10 ticks/s em 10x.
+    // Resolve salvas cujo tempo de viagem terminou.
     let pending = std::mem::take(&mut state.ranged_impacts);
     for impact in pending {
         if impact.impact_tick > state.tick {
@@ -112,9 +119,13 @@ pub(super) fn combat(state: &mut GameState) {
             continue;
         }
         for (unit_id, damage) in impact.damage {
-            if let Some(unit) = state.units.get_mut(&unit_id) {
-                unit.hp -= damage;
-            }
+            apply_combat_damage(
+                state,
+                unit_id,
+                damage,
+                impact.target_province,
+                [(impact.attacker, impact.attacker_army)],
+            );
         }
     }
 
@@ -130,22 +141,30 @@ pub(super) fn combat(state: &mut GameState) {
         if air_mission_units.contains(&u.id) {
             continue;
         }
+        // Uma parada programada no trecho não ocupa o ponto da província.
+        if u.movement.as_ref().is_some_and(|movement| {
+            movement.stop.is_some() && movement.ticks_left < movement.ticks_total
+        }) {
+            continue;
+        }
         by_province.entry(u.location).or_default().push(u.id);
     }
 
     // Mapeia postura, alvo de assalto e estado anfíbio do exército de cada unidade (J4 + FSM).
     let mut unit_army_flags: BTreeMap<UnitId, (bool, Option<ProvinceId>, AmphibiousState)> =
         BTreeMap::new();
+    let mut army_by_unit = BTreeMap::new();
     for a in state.armies.values() {
         let fortified = a.stance == ArmyStance::Fortified
             && a.movement.is_none()
             && a.amphibious == AmphibiousState::OnLand;
         for &uid in &a.units {
+            army_by_unit.insert(uid, a.id);
             unit_army_flags.insert(uid, (fortified, a.attack_target, a.amphibious.clone()));
         }
     }
 
-    let mut damage: Vec<(UnitId, i32)> = Vec::new();
+    let mut damage = Vec::new();
     let mut combat_provinces: Vec<ProvinceId> = Vec::new();
     for (&pid, ids) in &by_province {
         let owners: BTreeSet<PlayerId> = ids.iter().map(|id| state.units[id].owner).collect();
@@ -258,15 +277,25 @@ pub(super) fn combat(state: &mut GameState) {
                     AmphibiousState::OnLand => raw_def,
                     _ => raw_def / 4,
                 };
-                damage.push((target_id, (incoming - def).max(1)));
+                damage.push((target_id, (incoming - def).max(1), pid));
             }
         }
     }
 
-    for (id, d) in damage {
-        if let Some(u) = state.units.get_mut(&id) {
-            u.hp -= d;
-        }
+    for (id, d, province) in damage {
+        let attackers = if state
+            .units
+            .get(&id)
+            .is_some_and(|unit| unit.hp > 0 && unit.hp <= d)
+        {
+            by_province[&province]
+                .iter()
+                .map(|id| (state.units[id].owner, army_by_unit.get(id).copied()))
+                .collect::<BTreeSet<_>>()
+        } else {
+            BTreeSet::new()
+        };
+        apply_combat_damage(state, id, d, province, attackers);
     }
 
     // Combates reduzem a moral, mas não danificam construções. Elas só são
@@ -326,8 +355,26 @@ pub(super) fn combat(state: &mut GameState) {
         .armies
         .values()
         .filter(|army| army.id % AUTO_TARGET_SCAN_INTERVAL == scan_phase)
-        .filter(|army| army.movement.is_none() || army.paused || army.attack_target.is_some())
+        .filter(|army| {
+            !army
+                .movement
+                .as_ref()
+                .is_some_and(|movement| movement.retreating)
+        })
         .filter_map(|army| {
+            let mobile_artillery = army.units.iter().any(|uid| {
+                state
+                    .units
+                    .get(uid)
+                    .is_some_and(|unit| unit.hp > 0 && unit.kind == UnitKind::Artillery)
+            });
+            if army.movement.is_some()
+                && !army.paused
+                && army.attack_target.is_none()
+                && !mobile_artillery
+            {
+                return None;
+            }
             if state
                 .players
                 .get(&army.owner)
@@ -373,8 +420,16 @@ pub(super) fn combat(state: &mut GameState) {
                 .filter_map(|army_id| state.armies.get(&army_id))
                 .filter(|hostile| !state.are_allied(army.owner, hostile.owner))
                 .filter(|hostile| {
-                    army.attack_target
-                        .is_none_or(|target| hostile.location == target)
+                    hostile
+                        .units
+                        .iter()
+                        .any(|uid| state.units.get(uid).is_some_and(|unit| unit.hp > 0))
+                })
+                .filter(|hostile| {
+                    mobile_artillery
+                        || army
+                            .attack_target
+                            .is_none_or(|target| hostile.location == target)
                 })
                 .filter_map(|hostile| {
                     let distance = army_distance_km(state, army, hostile)?;
@@ -386,18 +441,16 @@ pub(super) fn combat(state: &mut GameState) {
         })
         .collect();
     for (army_id, target) in auto_targets {
-        let stop_to_fire = target.is_some()
-            && state
-                .armies
-                .get(&army_id)
-                .is_some_and(|army| army.movement.is_some());
         if let Some(army) = state.armies.get_mut(&army_id) {
             army.bombard_target = target;
-            if stop_to_fire {
-                army.attack_target = None;
+            if army.movement.is_some() && !army.paused && target.is_some() {
                 // Mantém o progresso do trecho e apenas pausa no ponto atual;
                 // remover o movimento faria a unidade voltar ao centro anterior.
                 army.paused = true;
+                army.attack_target = target;
+            } else if target.is_none() && army.paused && army.attack_target.is_some() {
+                army.attack_target = None;
+                army.paused = false;
             }
         }
     }
@@ -508,22 +561,44 @@ pub(super) fn combat(state: &mut GameState) {
         }
         if !salvo_damage.is_empty() {
             let distance = distance_km.unwrap_or(0);
-            let travel_ticks = 50u64.saturating_add(u64::from(distance).saturating_mul(2));
+            let (speed, interval) = ranged_members
+                .iter()
+                .filter_map(|id| state.units.get(id))
+                .map(|unit| (state.stats_for_unit(unit), unit.kind))
+                .fold((u32::MAX, 1), |(speed, interval), (stats, kind)| {
+                    (
+                        speed.min(stats.projectile_speed()),
+                        interval.max(stats.salvo_interval(kind)),
+                    )
+                });
+            let travel_ticks = if state.config.legacy_salvo_travel {
+                50 + u64::from(distance) * 2
+            } else {
+                (u64::from(distance) * u64::from(state.config.travel_time_scale.max(1)))
+                    .div_ceil(u64::from(speed))
+            };
+            let impact_tick = state.tick.saturating_add(travel_ticks.max(1));
+            let visual = hostile_armies_in_range
+                .iter()
+                .min_by_key(|(_, km)| *km)
+                .and_then(|(target, _)| state.armies.get(target))
+                .zip(state.armies.get(&aid))
+                .map(|(target, attacker)| SalvoVisual {
+                    launch_tick: state.tick,
+                    impact_tick,
+                    from: salvo_position(attacker),
+                    to: salvo_position(target),
+                });
             new_impacts.push(RangedImpact {
-                impact_tick: state.tick.saturating_add(travel_ticks.max(1)),
+                impact_tick,
                 attacker: owner,
+                attacker_army: Some(aid),
                 target_province: tgt,
                 damage: salvo_damage,
-            });
-            let is_navy = ranged_members.iter().any(|uid| {
-                state
-                    .units
-                    .get(uid)
-                    .is_some_and(|unit| unit.kind == UnitKind::Navy)
+                visual,
             });
             if let Some(army) = state.armies.get_mut(&aid) {
-                // 15 s para artilharia e 20 s para navios em velocidade 10x.
-                army.ranged_cooldown_ticks = if is_navy { 200 } else { 150 };
+                army.ranged_cooldown_ticks = interval;
             }
         }
         let coast_info = state

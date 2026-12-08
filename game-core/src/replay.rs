@@ -247,6 +247,11 @@ pub fn state_hash(state: &GameState) -> String {
     }
 
     push_u64(&mut buf, state.ranged_impacts.len() as u64);
+    push_u64(&mut buf, state.recovery_blocked_until.len() as u64);
+    for (&unit, &until) in &state.recovery_blocked_until {
+        push_u64(&mut buf, unit);
+        push_u64(&mut buf, until);
+    }
     for impact in &state.ranged_impacts {
         push_u64(&mut buf, impact.impact_tick);
         push_u32(&mut buf, impact.attacker);

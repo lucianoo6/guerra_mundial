@@ -247,8 +247,21 @@ pub struct IntelReport {
 pub struct RangedImpact {
     pub impact_tick: u64,
     pub attacker: PlayerId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attacker_army: Option<ArmyId>,
     pub target_province: ProvinceId,
     pub damage: Vec<(UnitId, i32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual: Option<SalvoVisual>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SalvoVisual {
+    pub launch_tick: u64,
+    pub impact_tick: u64,
+    /// Extremidades do trecho e progresso em milésimos na hora do disparo.
+    pub from: (ProvinceId, ProvinceId, u16),
+    pub to: (ProvinceId, ProvinceId, u16),
 }
 
 /// Míssil tático convencional em voo (J8, interceptável por Antiaérea com HP próprio).
@@ -627,6 +640,8 @@ pub struct GameState {
     pub missiles: Vec<MissileFlight>,
     #[serde(default)]
     pub ranged_impacts: Vec<RangedImpact>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub recovery_blocked_until: BTreeMap<UnitId, u64>,
     pub next_unit_id: UnitId,
     #[serde(default = "default_one_u64")]
     pub next_army_id: ArmyId,

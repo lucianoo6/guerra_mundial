@@ -245,6 +245,9 @@ pub(super) fn economy_and_supply(state: &mut GameState) {
 
     let attrition = state.config.unsupplied_attrition;
     let heal = state.config.base_heal_per_interval;
+    state
+        .recovery_blocked_until
+        .retain(|id, until| *until > state.tick && state.units.contains_key(id));
     let mut in_army: BTreeSet<UnitId> = BTreeSet::new();
     let army_updates: Vec<(ArmyId, PlayerId, ProvinceId, bool, bool, Vec<UnitId>)> = state
         .armies
@@ -305,7 +308,11 @@ pub(super) fn economy_and_supply(state: &mut GameState) {
                 u.supplied = sup;
                 if !sup && attrition > 0 {
                     u.hp -= attrition;
-                } else if sup && can_heal_pos && heal > 0 {
+                } else if sup
+                    && can_heal_pos
+                    && heal > 0
+                    && !state.recovery_blocked_until.contains_key(&uid)
+                {
                     let base_ok = match u.kind.domain() {
                         UnitDomain::Land => land_base_ok,
                         UnitDomain::Naval => naval_base_ok,

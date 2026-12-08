@@ -337,6 +337,14 @@ fn default_air_refuel_ticks() -> u32 {
     1
 }
 
+fn default_combat_recovery_delay_ticks() -> u32 {
+    300
+}
+
+fn default_legacy_salvo_travel() -> bool {
+    true
+}
+
 fn default_air_patrol_fuel_ticks() -> u32 {
     30
 }
@@ -584,6 +592,10 @@ pub struct UnitStats {
     /// Alcance máximo de ataque à distância em quilômetros. Zero desativa.
     #[serde(default)]
     pub attack_range_km: u32,
+    #[serde(default)]
+    pub projectile_speed_km_per_hour: u32,
+    #[serde(default)]
+    pub salvo_interval_ticks: u32,
     /// Distância máxima de voo a partir da base, em quilômetros. Usado apenas por aeronaves.
     #[serde(default)]
     pub flight_range_km: u32,
@@ -633,6 +645,24 @@ fn default_vision() -> u8 {
 }
 
 impl UnitStats {
+    pub fn projectile_speed(&self) -> u32 {
+        if self.projectile_speed_km_per_hour == 0 {
+            7200
+        } else {
+            self.projectile_speed_km_per_hour
+        }
+    }
+
+    pub fn salvo_interval(&self, kind: UnitKind) -> u32 {
+        if self.salvo_interval_ticks > 0 {
+            self.salvo_interval_ticks
+        } else if kind == UnitKind::Navy {
+            200
+        } else {
+            150
+        }
+    }
+
     pub fn movement_fuel_liters_per_km(&self) -> u32 {
         if self.fuel_liters_per_km > 0 {
             self.fuel_liters_per_km
@@ -735,6 +765,10 @@ pub struct GameConfig {
     pub unsupplied_attack_percent: u32,
     /// Dano de atrito por intervalo de renda quando a unidade está sem suprimento.
     pub unsupplied_attrition: i32,
+    #[serde(default = "default_combat_recovery_delay_ticks")]
+    pub combat_recovery_delay_ticks: u32,
+    #[serde(default = "default_legacy_salvo_travel")]
+    pub legacy_salvo_travel: bool,
     /// Bônus de defesa quando um exército está fortificado/defendendo (J4).
     #[serde(default = "default_fortify_defense_bonus")]
     pub fortify_defense_bonus: i32,
@@ -951,6 +985,8 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 1,
                 attack_range_km: 0,
+                projectile_speed_km_per_hour: 0,
+                salvo_interval_ticks: 0,
                 flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
@@ -982,6 +1018,8 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 attack_range_km: 0,
+                projectile_speed_km_per_hour: 0,
+                salvo_interval_ticks: 0,
                 flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
@@ -1017,6 +1055,8 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 7,
                 attack_range_km: 0,
+                projectile_speed_km_per_hour: 0,
+                salvo_interval_ticks: 0,
                 flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
@@ -1052,6 +1092,8 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 attack_range_km: 250,
+                projectile_speed_km_per_hour: 0,
+                salvo_interval_ticks: 0,
                 flight_range_km: 0,
                 radar_range_km: 250,
                 stealth: false,
@@ -1087,6 +1129,8 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 attack_range_km: 0,
+                projectile_speed_km_per_hour: 0,
+                salvo_interval_ticks: 0,
                 flight_range_km: 0,
                 radar_range_km: 224,
                 stealth: false,
@@ -1118,6 +1162,8 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 5,
                 attack_range_km: 900,
+                projectile_speed_km_per_hour: 0,
+                salvo_interval_ticks: 0,
                 flight_range_km: default_air_mission_max_km(),
                 radar_range_km: 900,
                 stealth: false,
@@ -1153,6 +1199,8 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 40,
                 attack_range_km: 450,
+                projectile_speed_km_per_hour: 0,
+                salvo_interval_ticks: 0,
                 flight_range_km: 0,
                 radar_range_km: 450,
                 stealth: false,
@@ -1178,7 +1226,9 @@ impl Default for GameConfig {
             victory_control_percent: 60,
             key_province_vp: default_key_province_vp(),
             unsupplied_attack_percent: 50,
-            unsupplied_attrition: 5,
+            unsupplied_attrition: 1,
+            combat_recovery_delay_ticks: default_combat_recovery_delay_ticks(),
+            legacy_salvo_travel: default_legacy_salvo_travel(),
             fortify_defense_bonus: default_fortify_defense_bonus(),
             assault_attack_percent: default_assault_attack_percent(),
             building_combat_damage: default_building_combat_damage(),
