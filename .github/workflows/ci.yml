@@ -73,5 +73,7 @@ jobs:
 
       - name: Validar sintaxe JS do cliente
         run: |
-          python3 -c "import re, pathlib; html=pathlib.Path('client/index.html').read_text(encoding='utf-8'); pathlib.Path('/tmp/client.js').write_text(re.search(r'<script>(.*)</script>', html, re.S).group(1), encoding='utf-8')"
+          # O script do cliente é montado na ordem dos arquivos em client/js (ver server/src/client_page.rs).
+          for part in client/js/*.js; do node --check "$part"; done
+          cat client/js/*.js > /tmp/client.js
           node --check /tmp/client.js

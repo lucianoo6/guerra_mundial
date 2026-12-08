@@ -1,4 +1,5 @@
 mod accounts;
+mod client_page;
 mod crypto;
 mod matches;
 mod metrics;
@@ -401,7 +402,7 @@ fn build_router(state: AppState) -> Router {
 async fn index(headers: HeaderMap) -> impl IntoResponse {
     static ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     static GZ: std::sync::OnceLock<Bytes> = std::sync::OnceLock::new();
-    let raw = Bytes::from_static(include_str!("../../client/index.html").as_bytes());
+    let raw = Bytes::from_static(client_page::index_html().as_bytes());
     let etag = content_etag(&ETAG, &raw);
     revalidated_asset_gz(&headers, etag, "text/html; charset=utf-8", raw, &GZ)
 }

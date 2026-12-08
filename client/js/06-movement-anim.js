@@ -1,0 +1,112 @@
+function getUnitScale() {
+  if (!map) return 1;
+  const z = map.getZoom();
+  // Três níveis legíveis: mapa-múndi (~0.62), continente (~0.88), regional (~1.12)
+  return Math.max(0.58, Math.min(1.15, 0.42 + z * 0.15)) * (settings.unitScale || 1);
+}
+
+function updateUnitZoom() {
+  const s = getUnitScale();
+  $('map').style.setProperty('--u-scale', s.toFixed(3));
+  if (state && mapReady) renderArmies();
+}
+
+function haversineKm(a, b) {
+  const toRad = d => (d * Math.PI) / 180;
+  const dLat = toRad(b[1] - a[1]);
+  const dLon = toRad(b[0] - a[0]);
+  const lat1 = toRad(a[1]), lat2 = toRad(b[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return Math.max(1, Math.round(6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)))));
+}
+
+function armySpeedKmPerHour(army) {
+  let minSpeed = Infinity;
+  const unitsCfg = state?.config?.units || {};
+  for (const uid of army.units || []) {
+    const u = state.units[uid];
+    if (!u) continue;
+    const sp = unitsCfg[u.kind]?.speed_km_per_hour || unitsCfg[u.kind]?.speed_km_per_tick || 150;
+    if (sp < minSpeed) minSpeed = sp;
+  }
+  return Number.isFinite(minSpeed) ? minSpeed : 150;
+}
+
+function armyAllAirOrNavy(army) {
+  const units = (army.units || []).map(uid => state.units[uid]).filter(Boolean);
+  return units.length > 0 && units.every(u => u.kind === 'Aircraft' || u.kind === 'Navy');
+}
+
+function estimateArmyEtaTicks(army) {
+  const mv = army?.movement;
+  if (!mv || !mv.path || !mv.path.length) return 0;
+  if (mv.stop) {
+    let stopLeg = -1;
+    if (mv.stop.from === army.location && mv.path[0] === mv.stop.to) stopLeg = 0;
+    else {
+      for (let i = 1; i < mv.path.length; i++) {
+        if (mv.path[i - 1] === mv.stop.from && mv.path[i] === mv.stop.to) { stopLeg = i; break; }
+      }
+    }
+    if (stopLeg === 0) {
+      const total = Math.max(1, mv.ticks_total || mv.ticks_left || 1);
+      const elapsed = Math.max(0, total - (mv.ticks_left || 0));
+      const targetElapsed = Math.ceil(total * Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000)));
+      return Math.max(0, targetElapsed - elapsed);
+    }
+    if (stopLeg > 0) {
+      let untilStop = Math.max(0, mv.ticks_left || 0);
+      for (let leg = 1; leg < stopLeg; leg++) untilStop += estimateArmyLegTicks(army, mv.path[leg - 1], mv.path[leg]);
+      const stopLegTicks = estimateArmyLegTicks(army, mv.path[stopLeg - 1], mv.path[stopLeg]);
+      return untilStop + Math.ceil(stopLegTicks * Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000)));
+    }
+  }
+  let total = Math.max(0, mv.ticks_left || 0);
+  for (let i = 0; i + 1 < mv.path.length; i++) {
+    total += estimateArmyLegTicks(army, mv.path[i], mv.path[i + 1]);
+  }
+  return total;
+}
+
+function estimateArmyLegTicks(army, from, to) {
+  const cA = centroids[from], cB = centroids[to];
+  if (!cA || !cB) return 1;
+  const speed = Math.max(1, armySpeedKmPerHour(army));
+  const ignoreTerrain = armyAllAirOrNavy(army);
+  const terrainsCfg = state?.config?.terrains || {};
+  const timeScale = Math.max(1, state?.config?.travel_time_scale || 1);
+  const km = haversineKm(cA, cB);
+  const tKey = state.provinces[to]?.terrain || provMeta[to]?.terrain || 'Plains';
+  const mult = ignoreTerrain ? 100 : (terrainsCfg[tKey]?.move_cost_percent || 100);
+  return Math.max(1, Math.ceil((Math.ceil((km * mult) / 100) * timeScale) / speed));
+}
+
+function formatEta(ticks) {
+  if (!ticks || ticks <= 0) return '0s';
+  const secs = Math.max(1, Math.ceil((ticks * matchTickMs) / 1000));
+  if (secs < 60) return `${secs}s`;
+  if (secs < 3600) {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return s > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${m}m`;
+  }
+  if (secs < 86400) {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    return m > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h`;
+  }
+  const d = Math.floor(secs / 86400);
+  const h = Math.floor((secs % 86400) / 3600);
+  return h > 0 ? `${d}d ${String(h).padStart(2, '0')}h` : `${d}d`;
+}
+
+function interpLonLat(from, to, frac) {
+  let dlon = to[0] - from[0];
+  if (dlon > 180) dlon -= 360;
+  else if (dlon < -180) dlon += 360;
+  let lon = from[0] + dlon * frac;
+  if (lon > 180) lon -= 360;
+  else if (lon < -180) lon += 360;
+  return [lon, from[1] + (to[1] - from[1]) * frac];
+}
+
