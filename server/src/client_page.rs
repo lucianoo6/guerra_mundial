@@ -29,6 +29,10 @@ const PARTS: &[(&str, &str)] = &[
         "css/04-screens.css",
         include_str!("../../client/css/04-screens.css"),
     ),
+    (
+        "js/00-troop-scale.js",
+        include_str!("../../client/js/00-troop-scale.js"),
+    ),
     ("js/01-i18n.js", include_str!("../../client/js/01-i18n.js")),
     (
         "js/02-symbols.js",

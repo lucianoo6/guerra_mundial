@@ -380,7 +380,7 @@ function renderArmies() {
         (isAirborne ? ' airborne' : '') +
         (isSel ? ' selected' : '') +
         (inCombat ? ' combat' : '');
-      m.spriteEl.style.setProperty('--sprite-px', spritePx.toFixed(2) + 'px');
+      m.spriteEl.style.setProperty('--sprite-px', sprite.size.toFixed(2) + 'px');
       m.spriteEl.style.setProperty('--fac-color', fac.color);
       m.spriteEl.style.setProperty('--fac-light', fac.light);
     }

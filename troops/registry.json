@@ -639,7 +639,7 @@
     "id": "rfa-lyme-bay",
     "name": "RFA Lyme Bay",
     "category": "navy",
-    "scale_level": 3,
+    "scale_level": 10,
     "images": {
       "leste": "custom/rfa-lyme-bay/leste.png",
       "nordeste": "custom/rfa-lyme-bay/nordeste.png",

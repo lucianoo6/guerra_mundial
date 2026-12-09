@@ -180,16 +180,17 @@ function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
   if (!troop) return null;
   m.spriteDir = armyScreenDirection(army) || m.spriteDir || SPRITE_DEFAULT_DIR;
   const dir = m.spriteDir;
-  const small = displayPx * scale * (window.devicePixelRatio || 1) <= SPRITE_HIRES_DEVICE_PX;
+  const size = displayPx * troopScaleFactor(troop.scale_level);
+  const small = size * scale * (window.devicePixelRatio || 1) <= SPRITE_HIRES_DEVICE_PX;
   const { key, entry } = requestTintedSprite(troop, dir, small, fac.color);
   if (entry.status !== 'ready') {
     // Reaproveita apenas outro ângulo do mesmo veículo enquanto carrega.
     return m.spriteKey?.startsWith(`${troop.id}|`)
-      ? { key: m.spriteKey, canvas: null, transform: m.spriteTransform } : null;
+      ? { key: m.spriteKey, canvas: null, transform: m.spriteTransform, size } : null;
   }
   const raw = troop.transforms ? troop.transforms[dir] : '';
   const transform = SPRITE_SAFE_TRANSFORMS.has(raw) ? raw : '';
-  return { key, canvas: entry.canvas, transform };
+  return { key, canvas: entry.canvas, transform, size };
 }
 
 function applyArmySprite(m, sprite) {

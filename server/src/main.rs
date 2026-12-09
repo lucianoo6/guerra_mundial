@@ -379,6 +379,7 @@ fn build_router(state: AppState) -> Router {
         .route("/assets/props/:name", get(prop_image_handler))
         .route("/troops-admin", get(troops_admin))
         .route("/troops-config.js", get(troops_config_js))
+        .route("/troop-scale.js", get(troop_scale_js))
         .route("/troops/:id/:direction", get(troop_image))
         .route("/api/troops", get(list_troops))
         .route("/api/auth/register", post(auth_register))
@@ -409,6 +410,13 @@ async fn index(headers: HeaderMap) -> impl IntoResponse {
 
 async fn troops_admin() -> Html<&'static str> {
     Html(include_str!("../../client/troops-admin.html"))
+}
+
+async fn troop_scale_js() -> ([(header::HeaderName, &'static str); 1], &'static str) {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../../client/js/00-troop-scale.js"),
+    )
 }
 
 async fn troops_config_js() -> ([(header::HeaderName, &'static str); 1], &'static str) {

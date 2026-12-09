@@ -63,10 +63,10 @@ fn default_scale_level() -> u8 {
 }
 
 fn validate_scale_level(level: u8) -> Result<u8, String> {
-    if (1..=5).contains(&level) {
+    if (1..=10).contains(&level) {
         Ok(level)
     } else {
-        Err("o nível de escala deve estar entre 1 e 5".into())
+        Err("o nível de escala deve estar entre 1 e 10".into())
     }
 }
 
@@ -476,11 +476,11 @@ mod tests {
         assert_eq!(DIRECTIONS.len(), 8);
     }
     #[test]
-    fn escala_aceita_apenas_niveis_de_um_a_cinco() {
+    fn escala_aceita_apenas_niveis_de_um_a_dez() {
         assert_eq!(validate_scale_level(1).unwrap(), 1);
-        assert_eq!(validate_scale_level(5).unwrap(), 5);
+        assert_eq!(validate_scale_level(10).unwrap(), 10);
         assert!(validate_scale_level(0).is_err());
-        assert!(validate_scale_level(6).is_err());
+        assert!(validate_scale_level(11).is_err());
     }
     #[test]
     fn list_informa_has_mask_conforme_arquivos_no_disco() {
