@@ -517,8 +517,6 @@ function computePreviewPath(army, fromId, toId) {
       if (visited.has(v)) continue;
       const vSea = Boolean(state?.provinces?.[v]?.is_sea || provMeta[v]?.isSea);
       if (pureNavy && !vSea) continue;
-      const coastal = uSea !== vSea ? state?.provinces?.[uSea ? v : u] : null;
-      if (!pureNavy && !pureAir && uSea !== vSea && !(coastal?.buildings?.Port?.hp > 0)) continue;
       const cA = centroids[u], cB = centroids[v];
       let step = 1;
       if (cA && cB) {
@@ -877,8 +875,7 @@ function updateOrderPreview(targetId, pt) {
       } else {
         const res = maritimePlan || computePreviewPath(army, startId, targetId);
         if (!res) {
-          blockedReason = (pv?.is_sea || isSeaProvince(army.location)) && !isNavyArmy(army)
-            ? t('noPortRoute') : 'Sem rota disponível';
+          blockedReason = 'Sem rota disponível';
           if (startCoord && dstCoord) coords = [startCoord, dstCoord];
         } else {
           maritimeOrder = res.amphibious || Boolean(pv?.is_sea);

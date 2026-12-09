@@ -290,15 +290,6 @@ pub(super) fn movement(state: &mut GameState) {
                 .armies
                 .get(&aid)
                 .and_then(|a| a.movement.as_ref()?.path.front().copied());
-            if next_hop.is_some_and(|next| {
-                !crate::commands::amphibious_port_available(&state.provinces, loc, next)
-            }) && !matches!(amp_state, Some(AmphibiousState::Disembarking { .. }))
-            {
-                if let Some(army) = state.armies.get_mut(&aid) {
-                    army.paused = true;
-                }
-                continue;
-            }
             match amp_state {
                 Some(AmphibiousState::OnLand) => {
                     if let Some(nh) = next_hop {

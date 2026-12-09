@@ -816,7 +816,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             if split_set.is_empty() {
                 return Err(CommandError::EmptySelection);
             }
-            let (location, supplied, home_base, remaining) = {
+            let (mut detached, remaining) = {
                 let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
                 if a.owner != player {
                     return Err(CommandError::NotYourArmy);
@@ -834,20 +834,15 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     .copied()
                     .filter(|uid| !split_set.contains(uid))
                     .collect();
-                (a.location, a.supplied, a.home_base, rem)
+                (a.clone(), rem)
             };
 
             if let Some(a) = state.armies.get_mut(&army) {
                 a.units = remaining;
                 a.keep_separate = true;
             }
-            let new_members: Vec<UnitId> = split_set.into_iter().collect();
-            for &uid in &new_members {
-                if let Some(u) = state.units.get_mut(&uid) {
-                    u.movement = None;
-                }
-            }
-            let new_all_air = new_members.iter().all(|uid| {
+            detached.units = split_set.into_iter().collect();
+            let new_all_air = detached.units.iter().all(|uid| {
                 state
                     .units
                     .get(uid)
@@ -855,35 +850,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             });
             let new_id = state.next_army_id.max(1);
             state.next_army_id = new_id + 1;
-            state.armies.insert(
-                new_id,
-                Army {
-                    id: new_id,
-                    owner: player,
-                    location,
-                    units: new_members,
-                    movement: None,
-                    previous_location: None,
-                    supplied,
-                    stance: ArmyStance::Normal,
-                    paused: false,
-                    attack_target: None,
-                    home_base: if new_all_air {
-                        home_base.or(Some(location))
-                    } else {
-                        None
-                    },
-                    air_mission: None,
-                    repeat_air_strike_target: None,
-                    bombard_target: None,
-                    amphibious: AmphibiousState::OnLand,
-                    embark_canceling: false,
-                    refuel_ticks_left: 0,
-                    aa_cooldown: 0,
-                    ranged_cooldown_ticks: 0,
-                    keep_separate: true,
-                },
-            );
+            detached.id = new_id;
+            detached.keep_separate = true;
+            detached.home_base =
+                new_all_air.then(|| detached.home_base.unwrap_or(detached.location));
+            let movement = detached.movement.take();
+            state.armies.insert(new_id, detached);
+            set_army_movement(state, new_id, movement);
             Ok(())
         }
         Command::MoveArmy { army, to } => {
@@ -2212,24 +2185,6 @@ pub(crate) fn embark_ticks_for(state: &GameState) -> u32 {
     state.config.embark_ticks.max(1)
 }
 
-pub(crate) fn amphibious_port_available(
-    provinces: &BTreeMap<ProvinceId, Province>,
-    from: ProvinceId,
-    to: ProvinceId,
-) -> bool {
-    let (Some(from), Some(to)) = (provinces.get(&from), provinces.get(&to)) else {
-        return false;
-    };
-    match (from.is_sea, to.is_sea) {
-        (false, true) => from.has_operational_building(BuildingKind::Port),
-        (true, false) => to.has_operational_building(BuildingKind::Port),
-        (false, false) => from
-            .neighbor(to.id)
-            .is_some_and(|edge| !edge.uses_sea_without_zone(false, false)),
-        (true, true) => true,
-    }
-}
-
 /// Ticks para um exército de `player` atravessar `from -> to`, aplicando bônus de velocidade pesquisados,
 /// restrições de navegação naval e custo de embarque/desembarque anfíbio (`AmphibiousLink`).
 pub fn army_edge_ticks_for_player(
@@ -2256,11 +2211,6 @@ pub(crate) fn army_march_edge_ticks_for_player(
     kinds: &[UnitKind],
 ) -> Option<u32> {
     let edge_type = state.edge_type(from, to)?;
-    if kinds.iter().any(|kind| kind.domain() == UnitDomain::Land)
-        && !amphibious_port_available(&state.provinces, from, to)
-    {
-        return None;
-    }
     if kinds.contains(&UnitKind::Navy)
         && (edge_type == EdgeType::Road || !naval_can_enter(state, player, to))
     {
@@ -2417,8 +2367,9 @@ pub fn find_army_path(
             let Some(step) = army_edge_ticks(provinces, cur, nb.id, kinds, config) else {
                 continue;
             };
-            if kinds.iter().any(|kind| kind.domain() == UnitDomain::Land)
-                && !amphibious_port_available(provinces, cur, nb.id)
+            if provinces
+                .get(&nb.id)
+                .is_some_and(|to| nb.uses_sea_without_zone(p.is_sea, to.is_sea))
             {
                 continue;
             }

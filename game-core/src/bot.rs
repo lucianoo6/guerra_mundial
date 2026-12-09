@@ -102,6 +102,9 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
     for &pid in &my_provs {
         if let Some(p) = state.provinces.get(&pid) {
             for nb in &p.neighbors {
+                if state.edge_type(pid, nb.id) != Some(EdgeType::Road) {
+                    continue;
+                }
                 if let Some(np) = state.provinces.get(&nb.id) {
                     if !np.is_sea && !np.owner.is_some_and(|o| state.are_allied(player, o)) {
                         frontier.insert(pid);
@@ -240,11 +243,19 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
     let mut stationary_by_prov: BTreeMap<(ProvinceId, UnitDomain), Vec<ArmyId>> = BTreeMap::new();
     let mut my_stationary_armies: Vec<ArmyId> = Vec::new();
     for a in state.armies.values() {
-        if a.owner == player && a.movement.is_none() && a.air_mission.is_none() {
+        if a.owner == player
+            && a.movement.is_none()
+            && a.air_mission.is_none()
+            && matches!(
+                a.amphibious,
+                AmphibiousState::OnLand | AmphibiousState::TransportShip
+            )
+        {
             if let Some(domain) = a
                 .units
                 .iter()
                 .find_map(|uid| state.units.get(uid).map(|u| u.kind.domain()))
+                .filter(|_| a.amphibious == AmphibiousState::OnLand)
             {
                 stationary_by_prov
                     .entry((a.location, domain))
@@ -277,7 +288,11 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
     }
 
     // Pré-computa próximo passo rumo ao alvo não-aliado mais próximo (1 BFS leve por bot!).
-    let step_toward_front = next_step_to_frontline(state, player, &frontier);
+    let step_toward_front = if my_stationary_armies.is_empty() {
+        BTreeMap::new()
+    } else {
+        next_step_to_frontline(state, player, &frontier)
+    };
 
     let mut orders_issued = 0usize;
     for aid in my_stationary_armies {
@@ -314,11 +329,12 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
             let foe_hp = hostile_hp_by_prov.get(&army.location).copied().unwrap_or(0);
             if foe_hp > army_hp * 2 {
                 if let Some(safe) = cur_prov.neighbors.iter().find(|nb| {
-                    state.provinces.get(&nb.id).is_some_and(|np| {
-                        !np.is_sea
-                            && np.owner.is_some_and(|o| state.are_allied(player, o))
-                            && hostile_hp_by_prov.get(&nb.id).copied().unwrap_or(0) == 0
-                    })
+                    state.edge_type(army.location, nb.id) == Some(EdgeType::Road)
+                        && state.provinces.get(&nb.id).is_some_and(|np| {
+                            !np.is_sea
+                                && np.owner.is_some_and(|o| state.are_allied(player, o))
+                                && hostile_hp_by_prov.get(&nb.id).copied().unwrap_or(0) == 0
+                        })
                 }) {
                     cmds.push(Command::RetreatArmy {
                         army: aid,
@@ -332,7 +348,8 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
 
         // 6b) Reforça província aliada vizinha que esteja sob ataque.
         if let Some(help) = cur_prov.neighbors.iter().find(|nb| {
-            contested_provs.contains(&nb.id)
+            state.edge_type(army.location, nb.id) == Some(EdgeType::Road)
+                && contested_provs.contains(&nb.id)
                 && state.provinces.get(&nb.id).is_some_and(|np| {
                     !np.is_sea && np.owner.is_some_and(|o| state.are_allied(player, o))
                 })
@@ -350,6 +367,9 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
         let mut threatened_by_stronger = false;
 
         for nb in &cur_prov.neighbors {
+            if state.edge_type(army.location, nb.id).is_none() {
+                continue;
+            }
             let Some(np) = state.provinces.get(&nb.id) else {
                 continue;
             };
@@ -379,7 +399,7 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
         }
 
         if let Some((_, target_id, is_enemy)) = best_target {
-            if is_enemy {
+            if is_enemy && army.amphibious == AmphibiousState::OnLand {
                 cmds.push(Command::AttackProvince {
                     army: aid,
                     target: target_id,
@@ -497,18 +517,17 @@ fn next_step_to_frontline(
     let mut visited: BTreeSet<ProvinceId> = BTreeSet::new();
     let mut queue: VecDeque<ProvinceId> = VecDeque::new();
 
-    if !frontier.is_empty() {
-        for &f in frontier {
-            visited.insert(f);
-            queue.push_back(f);
-        }
-    } else {
-        // Sem fronteira direta: parte de qualquer província terrestre não-aliada (permite travessia).
-        for p in state.provinces.values() {
-            if !p.is_sea && !p.owner.is_some_and(|o| state.are_allied(player, o)) {
-                visited.insert(p.id);
-                queue.push_back(p.id);
-            }
+    for &f in frontier {
+        visited.insert(f);
+        queue.push_back(f);
+    }
+    for p in state.provinces.values() {
+        if !p.is_sea
+            && !p.owner.is_some_and(|o| state.are_allied(player, o))
+            && (frontier.is_empty() || state.is_coastal(p.id))
+            && visited.insert(p.id)
+        {
+            queue.push_back(p.id);
         }
     }
 
@@ -518,6 +537,9 @@ fn next_step_to_frontline(
         };
         for nb in &p.neighbors {
             if visited.contains(&nb.id) {
+                continue;
+            }
+            if state.edge_type(nb.id, cur).is_none() {
                 continue;
             }
             if let Some(np) = state.provinces.get(&nb.id) {

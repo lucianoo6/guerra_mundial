@@ -1221,6 +1221,30 @@ fn exercito_formar_mover_na_velocidade_da_mais_lenta_e_dividir() {
     assert_eq!(s.armies[&army_id].location, 1);
     assert_eq!(s.units[&2].location, 1);
 
+    let mut mid_route = s.clone();
+    let detached_id = mid_route.next_army_id;
+    let original = mid_route.armies[&army_id].movement.clone().unwrap();
+    apply(
+        &mut mid_route,
+        1,
+        Command::SplitArmy {
+            army: army_id,
+            units: vec![2],
+        },
+    )
+    .unwrap();
+    for movement in [
+        mid_route.armies[&detached_id].movement.as_ref(),
+        mid_route.units[&2].movement.as_ref(),
+    ] {
+        let movement = movement.unwrap();
+        assert_eq!(movement.path, original.path);
+        assert_eq!(movement.ticks_left, original.ticks_left);
+        assert_eq!(movement.ticks_total, original.ticks_total);
+    }
+    run(&mut mid_route, 2);
+    assert_eq!(mid_route.armies[&detached_id].location, 2);
+
     // Após mais 2 ticks (4 total), ambos chegam juntos na província 2.
     run(&mut s, 2);
     assert_eq!(s.armies[&army_id].location, 2);
@@ -3441,31 +3465,14 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
         10,
         mk(10, true, None, vec![nb(1, 100, true), nb(3, 100, true)]),
     );
-    assert!(
-        crate::commands::find_army_path_for_player(&s, 1, 1, 10, &[UnitKind::Infantry]).is_none()
-    );
-    let port = BuildingInstance {
-        kind: BuildingKind::Port,
-        hp: 100,
-        max_hp: 100,
-    };
-    s.provinces
-        .get_mut(&1)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Port, port.clone());
+    // A travessia costeira dispensa o porto de produção nos dois lados.
     assert_eq!(
         crate::commands::find_army_path_for_player(&s, 1, 1, 10, &[UnitKind::Infantry]),
         Some(VecDeque::from([10]))
     );
     assert!(
-        crate::commands::army_edge_ticks_for_player(&s, 1, 10, 3, &[UnitKind::Infantry]).is_none()
+        crate::commands::army_edge_ticks_for_player(&s, 1, 10, 3, &[UnitKind::Infantry]).is_some()
     );
-    s.provinces
-        .get_mut(&3)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Port, port);
     s.players.insert(
         1,
         Player {
@@ -3570,6 +3577,16 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
     let path =
         crate::commands::find_army_path_for_player(&shortcuts, 1, 1, 3, &[UnitKind::Infantry]);
     assert_eq!(path, Some(VecDeque::from([10, 3])));
+
+    shortcuts
+        .provinces
+        .get_mut(&1)
+        .unwrap()
+        .neighbors
+        .push(nb(3, 1, true));
+    assert!(crate::bot::decide_bot_commands(&shortcuts, 1)
+        .iter()
+        .any(|cmd| matches!(cmd, Command::MoveArmy { army, to: 10 } if *army == land_army)));
 
     // 3) Ciclo completo da FSM anfíbia: OnLand -> Embarking -> TransportShip -> Disembarking -> OnLand.
     apply(

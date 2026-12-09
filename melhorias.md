@@ -317,9 +317,9 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - A prévia de deslocamento acompanha a estrada sob o cursor. Para alcançar um ponto em outra estrada, o motor compara seguir em frente e voltar pela ponta mais próxima, preservando a posição atual e a parada marcada.
 - Tropas terrestres dão preferência a estradas. Trechos com água pesam três vezes mais na escolha da rota, sem alterar a duração real da viagem. Travessias continuam disponíveis quando não há uma alternativa por terra próxima.
 - Tropas terrestres embarcam automaticamente no RFA Lyme Bay ao entrar no mar e desembarcam ao chegar à costa. Cada operação leva 1.800 ticks (30 minutos reais a 1×). Durante o transporte, a tropa usa a defesa do navio e fica sem ataque ou captura. O cargueiro sai da lista de produção comum.
-- Embarque e desembarque exigem porto operacional. Uma ordem pode terminar em alto-mar, sem desembarque. Para sair de uma estrada rumo ao mar, a rota compara as duas pontas do trecho e mostra o traçado costeiro disponível.
+- Tropas terrestres embarcam e desembarcam nas travessias costeiras do mapa, inclusive em território ainda não conquistado. O porto de produção é dispensável para o transporte automático. Uma ordem pode terminar em alto-mar. Para sair de uma estrada rumo ao mar, a rota compara as duas pontas do trecho e mostra o traçado costeiro disponível.
 - A prévia marítima oculta a ordem antiga para evitar linhas sobrepostas. O mapa mostra o Lyme Bay ou o símbolo naval no transporte, e a Central de Eventos registra embarques e desembarques mesmo em alta velocidade.
-- Ligações marítimas legadas entre duas províncias terrestres deixam de ser tratadas como estradas. Jogadores e bots usam portos e zonas marítimas nessas travessias.
+- Ligações marítimas legadas entre duas províncias terrestres deixam de ser tratadas como estradas. Jogadores e bots usam as travessias costeiras e as zonas marítimas do mapa.
 
 - Relatórios de baixa informam os exércitos envolvidos quando identificáveis. Uma força oculta pela névoa de guerra aparece como origem inimiga não identificada.
 
@@ -349,3 +349,9 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Em ordens de **Mover** ou **Atacar**, a artilharia pausa no ponto atual ao detectar um inimigo dentro do radar e do alcance de disparo. Quando o alvo é destruído ou sai do alcance, a unidade retoma a rota e pode repetir o ciclo até o destino. A pausa manual e a retirada continuam sob controle do jogador.
 - A perda por falta de suprimento caiu de **5 para 1 HP por unidade a cada 60 ticks**. Partidas novas carregam o valor atualizado. Partidas salvas conservam o valor registrado no save.
 - Um teste passou a verificar que os bots só encomendam tropas quando podem pagar e que o motor desconta o custo. Bots e humanos seguem as mesmas regras de renda e produção, tanto com saves em JSON quanto com PostgreSQL.
+
+- Teste de ritmo em 1×. Velocidade de deslocamento multiplicada por 24 em relação aos valores anteriores ao teste, com um ajuste inicial de 4× seguido de 6× nas categorias e configurações individuais das tropas.
+
+- Ao dividir um exército durante a marcha, os dois grupos conservam a posição no trecho e a ordem de movimento. Cada grupo pode receber novas ordens após a divisão.
+
+- Grupos próprios separados pelo comando Dividir aparecem lado a lado no mapa, inclusive enquanto percorrem o mesmo trecho, e podem ser selecionados individualmente.

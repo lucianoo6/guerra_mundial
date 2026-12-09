@@ -196,6 +196,7 @@ function renderArmies() {
       groupKey = `${slotKey}|O:${a.owner}|D:${armyDomain(a)}`;
     }
     if (armyUsesTransport(a)) groupKey += '|transport';
+    if (a.owner === me() && a.keep_separate) groupKey += `|A:${a.id}`;
     let g = groupBuckets.get(groupKey);
     if (!g) {
       g = { key: groupKey, slotKey, moving, owner: a.owner, armies: [] };
