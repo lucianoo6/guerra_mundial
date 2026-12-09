@@ -319,6 +319,7 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Tropas terrestres embarcam automaticamente no RFA Lyme Bay ao entrar no mar e desembarcam ao chegar à costa. Cada operação leva 1.800 ticks (30 minutos reais a 1×). Durante o transporte, a tropa usa a defesa do navio e fica sem ataque ou captura. O cargueiro sai da lista de produção comum.
 - Embarque e desembarque exigem porto operacional. Uma ordem pode terminar em alto-mar, sem desembarque. Para sair de uma estrada rumo ao mar, a rota compara as duas pontas do trecho e mostra o traçado costeiro disponível.
 - A prévia marítima oculta a ordem antiga para evitar linhas sobrepostas. O mapa mostra o Lyme Bay ou o símbolo naval no transporte, e a Central de Eventos registra embarques e desembarques mesmo em alta velocidade.
+- Ligações marítimas legadas entre duas províncias terrestres deixam de ser tratadas como estradas. Jogadores e bots usam portos e zonas marítimas nessas travessias.
 
 - Relatórios de baixa informam os exércitos envolvidos quando identificáveis. Uma força oculta pela névoa de guerra aparece como origem inimiga não identificada.
 

@@ -125,7 +125,11 @@ pub(super) fn movement(state: &mut GameState) {
         .values()
         .filter_map(|army| {
             let movement = army.movement.as_ref()?;
-            if movement.retreating || army.air_mission.is_some() {
+            let next = *movement.path.front()?;
+            if movement.retreating
+                || army.air_mission.is_some()
+                || state.edge_type(army.location, next) != Some(EdgeType::Road)
+            {
                 return None;
             }
             let is_land = army.units.iter().any(|unit_id| {
@@ -138,7 +142,7 @@ pub(super) fn movement(state: &mut GameState) {
                 army.id,
                 army.owner,
                 army.location,
-                *movement.path.front()?,
+                next,
                 movement.ticks_left,
                 movement.ticks_total.max(1),
                 army.paused,
@@ -198,6 +202,16 @@ pub(super) fn movement(state: &mut GameState) {
         };
         for &uid in &members {
             in_army.insert(uid);
+        }
+        let invalid_leg = !on_air_mission
+            && state
+                .armies
+                .get(&aid)
+                .and_then(|army| army.movement.as_ref()?.path.front().copied())
+                .is_some_and(|next| state.edge_type(loc, next).is_none());
+        if invalid_leg {
+            crate::commands::set_army_movement(state, aid, None);
+            continue;
         }
         let is_moving = state
             .armies

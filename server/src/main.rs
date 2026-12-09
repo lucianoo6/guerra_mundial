@@ -189,10 +189,27 @@ async fn main() {
 
     let world: World = read_json("data/world.json");
     let expected_provinces = world.provinces.len();
+    let sea_zones: std::collections::BTreeSet<_> = world
+        .provinces
+        .iter()
+        .filter(|province| province.is_sea)
+        .map(|province| province.id)
+        .collect();
     let world_graph_map: std::collections::BTreeMap<u32, Vec<u32>> = world
         .provinces
         .iter()
-        .map(|p| (p.id, p.neighbors.iter().map(|n| n.id).collect()))
+        .map(|p| {
+            (
+                p.id,
+                p.neighbors
+                    .iter()
+                    .filter(|neighbor| {
+                        !neighbor.uses_sea_without_zone(p.is_sea, sea_zones.contains(&neighbor.id))
+                    })
+                    .map(|n| n.id)
+                    .collect(),
+            )
+        })
         .collect();
     let world_graph = Bytes::from(
         serde_json::to_vec(&world_graph_map).expect("falha ao serializar grafo do mundo"),

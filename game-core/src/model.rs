@@ -302,6 +302,13 @@ pub struct Neighbor {
     pub sea: bool,
 }
 
+impl Neighbor {
+    /// Ligações marítimas antigas entre terras devem passar pela malha de zonas do mar.
+    pub fn uses_sea_without_zone(&self, from_is_sea: bool, to_is_sea: bool) -> bool {
+        self.sea && !from_is_sea && !to_is_sea
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Province {
     pub id: ProvinceId,
@@ -728,7 +735,9 @@ impl GameState {
     pub fn edge_type(&self, from: ProvinceId, to: ProvinceId) -> Option<EdgeType> {
         let a = self.provinces.get(&from)?;
         let b = self.provinces.get(&to)?;
-        a.neighbor(to)?;
+        if a.neighbor(to)?.uses_sea_without_zone(a.is_sea, b.is_sea) {
+            return None;
+        }
         Some(match (a.is_sea, b.is_sea) {
             (true, true) => EdgeType::SeaLane,
             (false, false) => EdgeType::Road,

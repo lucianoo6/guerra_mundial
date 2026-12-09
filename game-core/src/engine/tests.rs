@@ -3303,6 +3303,40 @@ fn navio_nao_cruza_terra_entre_portos_vizinhos() {
 }
 
 #[test]
+fn ligacao_marinha_de_terra_a_terra_nao_vira_estrada_para_o_bot() {
+    let mut s = GameState::demo();
+    let edge = s
+        .provinces
+        .get_mut(&2)
+        .unwrap()
+        .neighbors
+        .iter_mut()
+        .find(|edge| edge.id == 1)
+        .unwrap();
+    edge.sea = true;
+    assert_eq!(s.edge_type(2, 1), None);
+    let army = s.spawn_army_for_unit(Unit {
+        id: 932,
+        owner: 2,
+        kind: UnitKind::Tank,
+        hp: 100,
+        location: 2,
+        movement: None,
+        supplied: true,
+    });
+    assert_eq!(
+        apply(&mut s, 2, Command::MoveArmy { army, to: 1 }),
+        Err(CommandError::NoPath)
+    );
+    let mut old_route = Movement::new(VecDeque::from([1]), 100, false);
+    old_route.ticks_left = 25;
+    crate::commands::set_army_movement(&mut s, army, Some(old_route));
+    movement(&mut s);
+    assert_eq!(s.armies[&army].location, 2);
+    assert!(s.armies[&army].movement.is_none());
+}
+
+#[test]
 fn tropa_embarcada_usa_defesa_do_transporte_e_nao_ataca() {
     let mut s = GameState::demo();
     let mut stats = s.config.unit(UnitKind::Navy).clone();

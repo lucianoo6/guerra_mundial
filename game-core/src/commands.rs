@@ -2223,7 +2223,10 @@ pub(crate) fn amphibious_port_available(
     match (from.is_sea, to.is_sea) {
         (false, true) => from.has_operational_building(BuildingKind::Port),
         (true, false) => to.has_operational_building(BuildingKind::Port),
-        _ => true,
+        (false, false) => from
+            .neighbor(to.id)
+            .is_some_and(|edge| !edge.uses_sea_without_zone(false, false)),
+        (true, true) => true,
     }
 }
 
@@ -2252,14 +2255,14 @@ pub(crate) fn army_march_edge_ticks_for_player(
     to: ProvinceId,
     kinds: &[UnitKind],
 ) -> Option<u32> {
+    let edge_type = state.edge_type(from, to)?;
     if kinds.iter().any(|kind| kind.domain() == UnitDomain::Land)
         && !amphibious_port_available(&state.provinces, from, to)
     {
         return None;
     }
     if kinds.contains(&UnitKind::Navy)
-        && (state.edge_type(from, to) == Some(EdgeType::Road)
-            || !naval_can_enter(state, player, to))
+        && (edge_type == EdgeType::Road || !naval_can_enter(state, player, to))
     {
         return None;
     }
