@@ -216,6 +216,8 @@ pub struct AirMission {
     pub kind: AirMissionKind,
     pub home_base: ProvinceId,
     pub target: ProvinceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point: Option<[i32; 2]>,
     #[serde(default)]
     pub returning: bool,
     /// Ticks restantes de combustível em patrulha aérea.

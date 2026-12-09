@@ -756,12 +756,19 @@ async function init() {
     map.on('click', 'prov-fill', e => {
       if (e.originalEvent?.__routeStopHandled || e.originalEvent?.__propHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
       selBldgKind = null;
-      onProvince(Number(e.features[0].properties.id));
+      onProvince(Number(e.features[0].properties.id), e.lngLat);
     });
     map.on('click', 'sea-fill', e => {
       if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
-      onProvince(Number(e.features[0].properties.id));
+      onProvince(Number(e.features[0].properties.id), e.lngLat);
+    });
+    map.on('click', e => {
+      if (e.originalEvent?.__routeStopHandled ||
+          map.queryRenderedFeatures(e.point, { layers: ['prov-fill', 'sea-fill'] }).length) return;
+      if ((orderMode === 'move' || orderMode === 'air_recon') && armyIsPureAir(state?.armies?.[selArmy])) {
+        onProvince(null, e.lngLat);
+      }
     });
     map.on('mousemove', 'prov-fill', e => {
       const props = e.features[0].properties;

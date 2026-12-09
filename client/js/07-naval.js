@@ -175,9 +175,10 @@ function getArmyPosition(army, now) {
   const next = mv && mv.path && mv.path.length ? mv.path[0] : null;
   if (army.amphibious?.state === 'Embarking') return armyAnchor(army.location, next, true);
   if (army.amphibious?.state === 'Disembarking') return armyAnchor(army.location, army.previous_location, true);
-  const from = armyAnchor(army.location, next, navy);
+  const flightPoint = army.air_mission?.point?.map(n => n / 1e6);
+  const from = (army.air_mission?.returning && flightPoint) || armyAnchor(army.location, next, navy);
   if (airMissionLoiters(army.air_mission) && !army.air_mission.returning && next == null) {
-    const center = centroids[army.air_mission.target] || from;
+    const center = flightPoint || centroids[army.air_mission.target] || from;
     if (!center) return from || null;
     const tankVision = state?.config?.units?.Tank?.vision_range ?? 2;
     const orbitKm = Math.max(1, tankVision) * 112;
@@ -185,7 +186,7 @@ function getArmyPosition(army, now) {
     return destinationKm(center, orbitKm, bearing);
   }
   if (next == null) return from || null;
-  const to = armyAnchor(next, army.location, navy);
+  const to = (!army.air_mission?.returning && flightPoint) || armyAnchor(next, army.location, navy);
   if (!from || !to) return from || to || null;
   const frac = armyMoveFraction(army, now);
   if (navy) {
@@ -410,6 +411,13 @@ function armyAirMissionRangeKm(army, _isStrike = false) {
 function provinceHasAlliedAirbase(provinceId) {
   const p = state?.provinces?.[provinceId];
   return Boolean(p && !p.is_sea && p.owner != null && isAlliedOrSelf(p.owner) && p.buildings?.Airbase?.hp > 0);
+}
+function airTransferTarget(provinceId, lngLat) {
+  if (!provinceHasAlliedAirbase(provinceId) || !centroids[provinceId]) return false;
+  if (!lngLat) return true;
+  const base = map.project(centroids[provinceId]);
+  const cursor = map.project(lngLat);
+  return Math.hypot(base.x - cursor.x, base.y - cursor.y) <= 14;
 }
 function armyCanLaunchAirMission(army, target) {
   return !airMissionBlockReason(army, target);
@@ -721,7 +729,7 @@ function updateOrderPreview(targetId, pt) {
   const meta = provMeta[targetId] || {};
   const dstName = pv?.name || meta.name || `#${targetId}`;
   const dstTerrain = pv?.is_sea || meta.isSea ? t('seaHint') : terrainLabel(pv?.terrain || meta.terrain || 'Plains');
-  const dstCoord = centroids[targetId];
+  let dstCoord = centroids[targetId];
   const hasEnemyUnit = Object.values(state.armies || {}).some(a => a.location === targetId && !isAlliedOrSelf(a.owner));
   const isEnemyProv = Boolean((pv?.owner != null && !isAlliedOrSelf(pv.owner)) || hasEnemyUnit);
 
@@ -779,9 +787,15 @@ function updateOrderPreview(targetId, pt) {
     const attackIsAir = orderMode === 'attack' && previewUnits.length > 0 && previewUnits.every(u => u.kind === 'Aircraft');
     const attackIsNaval = orderMode === 'attack' && previewUnits.some(u => u.kind === 'Navy') && state.provinces?.[army.location]?.is_sea && !pv?.is_sea;
 
-    if (orderMode === 'air_recon' || attackIsAir) {
+    const airFree = armyIsPureAir(army) && (orderMode === 'air_recon'
+      || (orderMode === 'move' && !airTransferTarget(targetId, pt && map.unproject(pt))));
+    if (airFree && pt) {
+      const point = map.unproject(pt);
+      dstCoord = [point.lng, point.lat];
+    }
+    if (airFree || attackIsAir) {
       isAttack = attackIsAir;
-      actionLabel = attackIsAir ? '✈ ATACAR' : '👁 RECON AÉREO';
+      actionLabel = attackIsAir ? '✈ ATACAR' : orderMode === 'move' ? '✈ VOAR ATÉ AQUI' : '👁 RECON AÉREO';
       tipCls = attackIsAir ? 'is-attack' : 'is-recon';
       cursorCls = attackIsAir ? 'cursor-attack' : 'cursor-recon';
       color = attackIsAir ? '#ef4444' : '#22d3ee';
@@ -792,7 +806,7 @@ function updateOrderPreview(targetId, pt) {
       else if (army.air_mission) blockedReason = 'Aeronave já está em missão aérea';
       else if (Number(army.refuel_ticks_left || 0) > 0) blockedReason = `Reabastecendo na base (${formatEta(army.refuel_ticks_left)})`;
       else if (!provinceHasAlliedAirbase(army.location)) blockedReason = 'Precisa de Base Aérea operacional na origem';
-      else if (distanceKm > maxKm || targetId === army.location) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
+      else if (distanceKm > maxKm || (!airFree && targetId === army.location)) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
       else metaText = `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
     } else if (armyIsPureAir(army) && (orderMode === 'move' || orderMode === 'route')) {
       actionLabel = orderMode === 'route' ? '✈ ROTA (BASE AÉREA)' : '✈ TRANSFERIR BASE';
@@ -1016,7 +1030,7 @@ function updateRoutesAndPositions(now) {
         });
       }
       mv.path.forEach(pid => {
-        const c = armyAnchor(pid, null, false);
+        const c = (!army.air_mission?.returning && army.air_mission?.point?.map(n => n / 1e6)) || armyAnchor(pid, null, false);
         if (c) coords.push(c);
       });
       if (mv.stop) {

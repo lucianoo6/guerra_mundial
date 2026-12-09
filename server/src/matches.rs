@@ -884,6 +884,7 @@ impl MatchManager {
         // pesquisados, mas atualiza custos, requisitos, efeitos e duração.
         record.state.config.techs = current_config.techs.clone();
         record.state.config.embark_ticks = current_config.embark_ticks;
+        record.state.config.air_centers = current_config.air_centers.clone();
         drop(current_config);
         let room = MatchRoom::from_record(record);
         if start_ticks {

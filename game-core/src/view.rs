@@ -853,7 +853,9 @@ impl GameState {
                     && impact.damage.iter().all(|(id, _)| units.contains_key(id))
             })
             .filter_map(|impact| impact.visual.clone())
-            .filter(|visual| visible_set.contains(&visual.to.0) && visible_set.contains(&visual.to.1))
+            .filter(|visual| {
+                visible_set.contains(&visual.to.0) && visible_set.contains(&visual.to.1)
+            })
             .collect();
 
         let alliance_proposals = self
@@ -1947,6 +1949,7 @@ mod tests {
             target: 1,
             home_base: 1,
             returning: false,
+            point: None,
             patrol_fuel_ticks: 20,
             intercept_cooldown_ticks: 0,
         });

@@ -128,6 +128,7 @@ fn esquadroes_aereos_se_fundem_em_exercito_real_ao_pousar() {
             home_base: 1,
             target: 2,
             returning: true,
+            point: None,
             patrol_fuel_ticks: 0,
             intercept_cooldown_ticks: 0,
         });
@@ -869,6 +870,7 @@ fn patrulha_aerea_nao_contesta_suprimento_terrestre() {
         home_base: 1,
         target: 2,
         returning: false,
+        point: None,
         patrol_fuel_ticks: 300,
         intercept_cooldown_ticks: 0,
     });
@@ -2187,6 +2189,55 @@ fn ataque_aereo_usa_posicao_real_do_alvo_em_movimento() {
     .expect("alvo a 100 km no trecho deve estar dentro do alcance de 150 km");
     assert!(s.armies[&aircraft].air_mission.is_some());
     assert!(s.armies[&aircraft].movement.is_some());
+}
+
+#[test]
+fn voo_livre_usa_coordenadas_consume_combustivel_e_retorna() {
+    let mut s = GameState::demo();
+    s.config.victory_control_percent = 100;
+    s.config.air_refuel_ticks = 3;
+    s.config.air_centers = BTreeMap::from([(1, [0, 0]), (2, [2_000_000, 0])]);
+    s.provinces.get_mut(&1).unwrap().buildings.insert(
+        BuildingKind::Airbase,
+        BuildingInstance {
+            kind: BuildingKind::Airbase,
+            hp: 140,
+            max_hp: 140,
+        },
+    );
+    let army = s.spawn_army_for_unit(Unit {
+        id: 811,
+        owner: 1,
+        kind: UnitKind::Aircraft,
+        hp: 120,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    let point = [2_000_000, 500_000];
+    let fuel = s.players[&1].fuel_aviation;
+    apply(
+        &mut s,
+        1,
+        Command::FlyToPoint {
+            army,
+            point,
+            patrol: false,
+        },
+    )
+    .unwrap();
+    let flight = &s.armies[&army];
+    assert_eq!(flight.air_mission.as_ref().unwrap().point, Some(point));
+    let outbound = flight.movement.as_ref().unwrap().ticks_total;
+    assert!(s.players[&1].fuel_aviation < fuel);
+    run(&mut s, outbound as _);
+    let returning = &s.armies[&army];
+    assert!(returning.air_mission.as_ref().unwrap().returning);
+    let duration = returning.movement.as_ref().unwrap().ticks_total;
+    run(&mut s, duration as _);
+    assert_eq!(s.armies[&army].location, 1);
+    assert!(s.armies[&army].air_mission.is_none());
+    assert_eq!(s.armies[&army].refuel_ticks_left, 3);
 }
 
 #[test]

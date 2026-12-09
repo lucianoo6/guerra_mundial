@@ -415,7 +415,7 @@ function render() {
   syncWarHud();
 }
 
-function onProvince(id) {
+function onProvince(id, lngLat = null) {
   if (orderMode === 'missile' && missileFromProv != null) {
     send({ type: 'LaunchTacticalMissile', from_province: missileFromProv, target_province: id });
     orderMode = 'idle';
@@ -426,6 +426,17 @@ function onProvince(id) {
   }
   if (selArmy != null && orderMode !== 'idle' && state?.armies?.[selArmy]) {
     const cur = state.armies[selArmy];
+    if (lngLat && armyIsPureAir(cur) && (orderMode === 'air_recon' ||
+        (orderMode === 'move' && !airTransferTarget(id, lngLat)))) {
+      const [lon, lat] = wrapLonLat([lngLat.lng, lngLat.lat]);
+      const point = [Math.round(lon * 1e6), Math.round(lat * 1e6)];
+      const patrol = orderMode === 'air_recon';
+      selectedArmyIds().forEach(army => send({ type: 'FlyToPoint', army, point, patrol }));
+      orderMode = 'idle';
+      clearOrderPreview();
+      render();
+      return;
+    }
     if (orderMode === 'route') {
       if (armyIsPureAir(cur) && !provinceHasAlliedAirbase(id)) {
         logMsg('Aeronaves só podem transferir para uma Base Aérea aliada. Use Atacar ou Recon Aéreo.', true);

@@ -370,3 +370,5 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Removida a estrada direta entre a Malásia (Bornéu) e a Tailândia. As demais conexões continuam disponíveis.
 
 - O anel de alcance de voo fica centrado na base de decolagem durante a missão. A cobertura dos sensores continua acompanhando a aeronave.
+
+- Aeronaves podem voar até um ponto livre em linha reta e retornar à base. Mover perto do centro de uma base aliada continua transferindo o esquadrão. Reconhecimento pode patrulhar o ponto clicado. A ordem valida alcance e reserva de combustível.

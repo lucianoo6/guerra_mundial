@@ -224,6 +224,17 @@ pub(super) fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, miss
         return;
     };
     let ferry_max = state.config.air_mission_max_km.saturating_mul(2);
+    let distance_to = |pid| {
+        if let Some(point) = mission.point {
+            state
+                .config
+                .air_centers
+                .get(&pid)
+                .map(|center| crate::commands::air_point_distance_km(point, *center))
+        } else {
+            shortest_distance_km(&state.provinces, loc, pid)
+        }
+    };
     let is_valid_base = |pid: ProvinceId| -> bool {
         state.provinces.get(&pid).is_some_and(|p| {
             !p.is_sea
@@ -242,7 +253,7 @@ pub(super) fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, miss
                 && p.owner.is_some_and(|o| state.are_allied(owner, o))
                 && p.has_operational_building(BuildingKind::Airbase)
             {
-                if let Some(d) = shortest_distance_km(&state.provinces, loc, pid) {
+                if let Some(d) = distance_to(pid) {
                     if d <= ferry_max && best.is_none_or(|(bd, _)| d < bd) {
                         best = Some((d, pid));
                     }
@@ -271,7 +282,7 @@ pub(super) fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, miss
         return;
     };
 
-    if dest == loc {
+    if dest == loc && mission.point.is_none() {
         if let Some(a) = state.armies.get_mut(&aid) {
             a.air_mission = None;
             a.home_base = Some(loc);
@@ -280,8 +291,10 @@ pub(super) fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, miss
         return;
     }
 
-    if let Some(ticks) = air_direct_ticks(state, owner, loc, dest, &surviving_members) {
-        let km = shortest_distance_km(&state.provinces, loc, dest).unwrap_or(0);
+    if let Some((km, ticks)) = distance_to(dest).and_then(|km| {
+        crate::commands::air_direct_ticks_for_km(state, owner, km, &surviving_members)
+            .map(|ticks| (km, ticks))
+    }) {
         let mv = Movement::direct(dest, ticks, km);
         if let Some(a) = state.armies.get_mut(&aid) {
             a.movement = Some(mv.clone());
@@ -290,6 +303,7 @@ pub(super) fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, miss
                 home_base: dest,
                 target: mission.target,
                 returning: true,
+                point: mission.point,
                 patrol_fuel_ticks: 0,
                 intercept_cooldown_ticks: 0,
             });

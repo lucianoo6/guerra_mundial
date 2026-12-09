@@ -1,4 +1,4 @@
-use crate::model::{ArmorClass, BuildingKind, Resources, Terrain, UnitKind};
+use crate::model::{ArmorClass, BuildingKind, ProvinceId, Resources, Terrain, UnitKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -759,6 +759,8 @@ impl UnitStats {
 /// Configuração global de regras e balanceamento da partida.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameConfig {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub air_centers: BTreeMap<ProvinceId, [i32; 2]>,
     pub income_interval: u64,
     /// Porcentagem de pontos de vitória (ou território) necessária quando não há meta fixa de VP.
     pub victory_control_percent: u32,
@@ -1234,6 +1236,7 @@ impl Default for GameConfig {
         );
 
         Self {
+            air_centers: BTreeMap::new(),
             income_interval: 10,
             victory_control_percent: 60,
             key_province_vp: default_key_province_vp(),

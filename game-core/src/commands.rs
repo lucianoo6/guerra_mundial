@@ -102,6 +102,11 @@ pub enum Command {
         tech_id: String,
     },
     /// J7: Lança missão aérea (ataque ou reconhecimento) a partir da base com retorno obrigatório.
+    FlyToPoint {
+        army: ArmyId,
+        point: [i32; 2],
+        patrol: bool,
+    },
     LaunchAirMission {
         army: ArmyId,
         target: ProvinceId,
@@ -319,7 +324,7 @@ fn visible_hostile_distance_km(
         .min()
 }
 
-fn air_direct_ticks_for_km(
+pub(crate) fn air_direct_ticks_for_km(
     state: &GameState,
     player: PlayerId,
     distance_km: u32,
@@ -1277,10 +1282,31 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 // imediatamente, sem obrigar o esquadrão a alcançar o alvo antigo.
                 let (mut mission, return_movement) = {
                     let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
-                    let mission = a.air_mission.clone().ok_or(CommandError::InvalidTarget)?;
+                    let mut mission = a.air_mission.clone().ok_or(CommandError::InvalidTarget)?;
                     let movement = if mission.returning {
                         a.movement.clone()
                     } else if let Some(outbound) = a.movement.as_ref() {
+                        if let Some(point) = mission.point {
+                            let base = *state
+                                .config
+                                .air_centers
+                                .get(&mission.home_base)
+                                .ok_or(CommandError::InvalidTarget)?;
+                            let fraction =
+                                f64::from(outbound.ticks_total.saturating_sub(outbound.ticks_left))
+                                    / f64::from(outbound.ticks_total.max(1));
+                            let lon_diff = (point[0] - base[0] + 540_000_000)
+                                .rem_euclid(360_000_000)
+                                - 180_000_000;
+                            let lon = (base[0]
+                                + (f64::from(lon_diff) * fraction).round() as i32
+                                + 540_000_000)
+                                .rem_euclid(360_000_000)
+                                - 180_000_000;
+                            let lat =
+                                base[1] + (f64::from(point[1] - base[1]) * fraction).round() as i32;
+                            mission.point = Some([lon, lat]);
+                        }
                         let elapsed = outbound
                             .ticks_total
                             .saturating_sub(outbound.ticks_left)
@@ -1630,11 +1656,44 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             });
             Ok(())
         }
-        Command::LaunchAirMission {
-            army,
-            target,
-            mission,
-        } => {
+        order @ (Command::LaunchAirMission { .. } | Command::FlyToPoint { .. }) => {
+            let (army, target, mission, point) = match order {
+                Command::LaunchAirMission {
+                    army,
+                    target,
+                    mission,
+                } => (army, target, mission, None),
+                Command::FlyToPoint {
+                    army,
+                    point,
+                    patrol,
+                } => {
+                    if !(-180_000_000..=180_000_000).contains(&point[0])
+                        || !(-85_000_000..=85_000_000).contains(&point[1])
+                    {
+                        return Err(CommandError::InvalidTarget);
+                    }
+                    let target = state
+                        .config
+                        .air_centers
+                        .iter()
+                        .filter(|(id, _)| state.provinces.contains_key(id))
+                        .min_by_key(|(_, center)| air_point_distance_km(**center, point))
+                        .map(|(&id, _)| id)
+                        .ok_or(CommandError::InvalidTarget)?;
+                    (
+                        army,
+                        target,
+                        if patrol {
+                            AirMissionKind::Patrol
+                        } else {
+                            AirMissionKind::Recon
+                        },
+                        Some(point),
+                    )
+                }
+                _ => unreachable!(),
+            };
             if !state.provinces.contains_key(&target) {
                 return Err(CommandError::UnknownProvince);
             }
@@ -1659,7 +1718,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 }
                 (a.location, a.units.clone())
             };
-            if from == target {
+            if from == target && point.is_none() {
                 return Err(CommandError::InvalidTarget);
             }
             let has_airbase = state
@@ -1679,8 +1738,16 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     return Err(CommandError::BuildingRequired);
                 }
             }
-            let province_dist_km =
-                shortest_distance_km(&state.provinces, from, target).ok_or(CommandError::NoPath)?;
+            let province_dist_km = if let Some(point) = point {
+                let from_center = state
+                    .config
+                    .air_centers
+                    .get(&from)
+                    .ok_or(CommandError::InvalidTarget)?;
+                air_point_distance_km(*from_center, point).max(1)
+            } else {
+                shortest_distance_km(&state.provinces, from, target).ok_or(CommandError::NoPath)?
+            };
             let dist_km = if mission == AirMissionKind::Strike {
                 visible_hostile_distance_km(state, player, from, target).unwrap_or(province_dist_km)
             } else {
@@ -1723,6 +1790,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     home_base: from,
                     target,
                     returning: false,
+                    point,
                     patrol_fuel_ticks: if mission.loiters() {
                         state.config.air_patrol_fuel_ticks.max(1)
                     } else {
@@ -2460,4 +2528,13 @@ fn route_step_cost(
     (u64::from(ticks) * u64::from(water_cost_pct))
         .div_ceil(100)
         .min(u64::from(u32::MAX)) as u32
+}
+
+pub(crate) fn air_point_distance_km(from: [i32; 2], to: [i32; 2]) -> u32 {
+    let radians = |n: i32| (f64::from(n) / 1_000_000.0).to_radians();
+    let [lon1, lat1] = from.map(radians);
+    let [lon2, lat2] = to.map(radians);
+    let hav = ((lat2 - lat1) / 2.0).sin().powi(2)
+        + lat1.cos() * lat2.cos() * ((lon2 - lon1) / 2.0).sin().powi(2);
+    (12_742.0 * hav.clamp(0.0, 1.0).sqrt().asin()).ceil() as u32
 }

@@ -294,6 +294,7 @@ mod tests {
             home_base: home,
             target,
             returning: false,
+            point: None,
             patrol_fuel_ticks: 20,
             intercept_cooldown_ticks: 0,
         }

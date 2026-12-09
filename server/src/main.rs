@@ -219,6 +219,23 @@ async fn main() {
     let troops = Arc::new(TroopStore::load(troops_dir).expect("falha ao carregar tropas"));
     let mut config: GameConfig = load_config("data/config.json", "data/techs.json");
     config.unit_definitions = troops.definitions(&config);
+    let world_geojson = read_text("data/world.geojson");
+    let geo: serde_json::Value = serde_json::from_str(&world_geojson).expect("GeoJSON inválido");
+    if let Some(features) = geo["features"].as_array() {
+        config.air_centers = features
+            .iter()
+            .filter_map(|feature| {
+                let p = &feature["properties"];
+                Some((
+                    u32::try_from(p["id"].as_u64()?).ok()?,
+                    [
+                        (p["cx"].as_f64()? * 1_000_000.0).round() as i32,
+                        (p["cy"].as_f64()? * 1_000_000.0).round() as i32,
+                    ],
+                ))
+            })
+            .collect();
+    }
     let current_unit_definitions = config.unit_definitions.clone();
     let current_air_refuel_ticks = config.air_refuel_ticks;
     let mut mgr_builder = MatchManager::new(
@@ -333,7 +350,7 @@ async fn main() {
         accounts: Arc::clone(&accounts),
         metrics: Arc::clone(&metrics_collector),
         admin_token,
-        geojson: Bytes::from(read_text("data/world.geojson")),
+        geojson: Bytes::from(world_geojson),
         countries_geojson: Bytes::from(countries_geojson),
         sea_routes: Bytes::from(sea_routes),
         world_graph,

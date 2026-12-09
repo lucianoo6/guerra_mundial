@@ -366,7 +366,7 @@ function renderArmies() {
       wrap.addEventListener('click', ev => {
         if (state?.armies?.[selArmy]?.owner === me()) {
           // Deixa o mapa receber as coordenadas originais do clique.
-          if (orderMode === 'move' || orderMode === 'attack') return;
+          if (orderMode === 'move' || orderMode === 'attack' || orderMode === 'air_recon') return;
           if (orderMode === 'idle') {
             const rect = map.getCanvas().getBoundingClientRect();
             const point = [ev.clientX - rect.left, ev.clientY - rect.top];

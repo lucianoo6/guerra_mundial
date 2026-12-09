@@ -1,6 +1,5 @@
 use crate::commands::{
-    air_direct_ticks, apply, edge_ticks, embark_ticks_for, shortest_distance_km, Command,
-    CommandError,
+    apply, edge_ticks, embark_ticks_for, shortest_distance_km, Command, CommandError,
 };
 use crate::model::*;
 use std::cmp::Reverse;
