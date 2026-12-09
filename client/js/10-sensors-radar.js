@@ -175,7 +175,10 @@ function renderArmies() {
           unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id, sensor: sensorType });
         }
       }
-      if (aircraft && a.id === selArmy) radarFeatures.push(...sensorGradientFeatures(pos, armyAirMissionRangeKm(a, true), 'air-range', a.id));
+      if (aircraft && a.id === selArmy) {
+        const base = armyAnchor(a.air_mission?.home_base ?? a.location, null, false);
+        if (base) radarFeatures.push(...sensorGradientFeatures(base, armyAirMissionRangeKm(a, true), 'air-range', a.id));
+      }
       const interceptKm = state.config?.air_intercept_radius_km ?? 0;
       const interceptor = a.air_mission?.kind === 'Intercept' || (a.air_mission?.kind === 'Patrol' && !moving);
       if (aircraft && interceptKm > 0 && interceptor && !a.air_mission.returning) {
@@ -263,6 +266,31 @@ function renderArmies() {
     });
   }
 
+  // Se frentes hostis se sobrepõem na tela, dê a cada marcador uma área clicável.
+  const markerGap = Math.max(48, Math.round(spriteZoom ? spritePx * scale : 48));
+  const screenEntries = displayEntries.map(({ rep }) => ({
+    rep,
+    point: map.project(posById.get(rep.id)),
+  })).sort((a, b) => a.point.x - b.point.x || a.rep.id - b.rep.id);
+  for (let i = 0; i < screenEntries.length; i++) {
+    const { rep: first, point: a } = screenEntries[i];
+    const firstOffset = offsetById.get(first.id);
+    for (let j = i + 1; j < screenEntries.length; j++) {
+      const { rep: second, point: b } = screenEntries[j];
+      if (b.x - a.x >= markerGap) break;
+      if (Math.abs(b.y - a.y) >= markerGap || first.owner === second.owner ||
+          state.alliances.some(([x, y]) => (x === first.owner && y === second.owner) ||
+            (x === second.owner && y === first.owner))) continue;
+
+      const secondOffset = offsetById.get(second.id);
+      const gap = b.x + secondOffset[0] - a.x - firstOffset[0];
+      if (Math.abs(gap) >= markerGap) continue;
+      const shift = Math.ceil((markerGap - Math.abs(gap)) / 2) * (gap < 0 ? -1 : 1);
+      firstOffset[0] -= shift;
+      secondOffset[0] += shift;
+    }
+  }
+
   for (const { rep: army, groupArmies } of displayEntries) {
     const units = [];
     for (const ga of groupArmies) {
@@ -280,7 +308,8 @@ function renderArmies() {
     const fac = factionOf(army.owner) || FACTIONS[0];
     const moving = Boolean(army.movement && army.movement.path && army.movement.path.length);
     const retreating = Boolean(moving && army.movement.retreating);
-    const inCombat = combatProvs.has(army.location) && !moving;
+    const firingAtRange = groupArmies.some(member => member.bombard_target != null);
+    const inCombat = firingAtRange || (combatProvs.has(army.location) && !moving);
     const unsupplied = groupArmies.some(ga => !ga.supplied);
     const isSel = groupArmies.some(ga => ga.id === selArmy);
 
@@ -335,6 +364,15 @@ function renderArmies() {
       wrap.appendChild(inner);
       const aid = army.id;
       wrap.addEventListener('click', ev => {
+        if (state?.armies?.[selArmy]?.owner === me()) {
+          // Deixa o mapa receber as coordenadas originais do clique.
+          if (orderMode === 'move' || orderMode === 'attack') return;
+          if (orderMode === 'idle') {
+            const rect = map.getCanvas().getBoundingClientRect();
+            const point = [ev.clientX - rect.left, ev.clientY - rect.top];
+            if (map.queryRenderedFeatures(point, { layers: ['preview-free-hit', 'route-hit'] }).length) return;
+          }
+        }
         ev.stopPropagation();
         const ids = (wrap.dataset.groupArmyIds || String(aid)).split(',').map(Number).filter(Number.isFinite);
         onArmyClick(aid, ids);
@@ -398,7 +436,6 @@ function renderArmies() {
       warn: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M8 3v6M8 12.2v.6"/></svg>',
       pause: '<svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="3" width="3" height="10"/><rect x="9.5" y="3" width="3" height="10"/></svg>',
       air: '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5 9.6 6l4.9 2.6v1.4L9.6 8.8l-.4 3.4 1.8 1.3v1L8 13.7l-3 .8v-1l1.8-1.3-.4-3.4-4.9 1.2V8.6L6.4 6Z"/></svg>',
-      bombard: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><circle cx="8" cy="8" r="4.5"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></svg>',
       fort: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter"><path d="M8 2 13 4v4c0 3.2-2.1 5.2-5 6.2C5.1 13.2 3 11.2 3 8V4Z"/></svg>',
       retreat: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"><path d="M6 4 3 7l3 3"/><path d="M3.5 7H10a3 3 0 0 1 0 6H7"/></svg>',
       assault: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><circle cx="8" cy="8" r="4.8"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><path d="M8 1.2v2.4M8 12.4v2.4M1.2 8h2.4M12.4 8h2.4"/></svg>',
@@ -409,7 +446,6 @@ function renderArmies() {
     else if (unsupplied) stateKind = 'warn';
     else if (army.paused) stateKind = 'pause';
     else if (army.air_mission) stateKind = 'air';
-    else if (army.bombard_target != null) stateKind = 'bombard';
     else if (army.stance === 'Fortified' && !moving) stateKind = 'fort';
     else if (retreating) stateKind = 'retreat';
     else if (moving && army.attack_target != null) stateKind = 'assault';
@@ -436,7 +472,8 @@ function renderArmies() {
       m.etaEl.textContent = `${t(phase)} · ${formatEta(remaining)}`;
     } else if (moving) {
       m.etaEl.style.display = 'block';
-      m.etaEl.textContent = army.paused ? `${t('paused').toUpperCase()} (${formatEta(etaTicks)})` : formatEta(etaTicks);
+      m.etaEl.textContent = firingAtRange && army.paused ? t('inCombat') :
+        army.paused ? `${t('paused').toUpperCase()} (${formatEta(etaTicks)})` : formatEta(etaTicks);
     } else {
       m.etaEl.style.display = 'none';
     }

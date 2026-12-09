@@ -453,6 +453,8 @@ fn start_production(
     Ok(())
 }
 
+const PROVINCE_SNAP_PER_MILLE: u16 = 50;
+
 fn move_army_to_road_point(
     state: &mut GameState,
     player: PlayerId,
@@ -473,6 +475,16 @@ fn move_army_to_road_point(
         || state.edge_type(from, to) != Some(EdgeType::Road)
     {
         return Err(CommandError::InvalidTarget);
+    }
+    let destination = if progress <= PROVINCE_SNAP_PER_MILLE {
+        Some(from)
+    } else if progress >= 1000 - PROVINCE_SNAP_PER_MILLE {
+        Some(to)
+    } else {
+        None
+    };
+    if let Some(to) = destination {
+        return apply(state, player, Command::MoveArmy { army, to });
     }
     let origin = a.location;
     let current = a.movement.as_ref().and_then(|mv| {
@@ -1219,7 +1231,22 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     ((u64::from(elapsed) * 1000) / u64::from(movement.ticks_total.max(1))) as u16;
                 (a.location, current)
             };
-            let clicked = progress_per_mille.min(1000);
+            if progress_per_mille >= 1000 - PROVINCE_SNAP_PER_MILLE {
+                return apply(
+                    state,
+                    player,
+                    Command::SetArmyRouteStop {
+                        army,
+                        leg_index: 0,
+                        progress_per_mille: 1000,
+                    },
+                );
+            }
+            let clicked = if progress_per_mille <= PROVINCE_SNAP_PER_MILLE {
+                0
+            } else {
+                progress_per_mille
+            };
             if clicked >= current_progress {
                 return Err(CommandError::InvalidTarget);
             }
@@ -1498,12 +1525,19 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                     / u64::from(movement.ticks_total.max(1))) as u16;
                 progress = progress.max(current);
             }
-            movement.stop = Some(MovementStop {
-                from,
-                to,
-                progress_per_mille: progress,
-            });
+            if progress >= 1000 - PROVINCE_SNAP_PER_MILLE {
+                movement.path.truncate(leg_index + 1);
+                movement.stop = None;
+            } else {
+                movement.stop = Some(MovementStop {
+                    from,
+                    to,
+                    progress_per_mille: progress,
+                });
+            }
             a.paused = false;
+            let movement = a.movement.clone();
+            set_army_movement(state, army, movement);
             Ok(())
         }
         Command::Construct { province, kind } => {

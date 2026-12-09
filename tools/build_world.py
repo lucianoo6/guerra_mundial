@@ -607,6 +607,13 @@ def main():
             return sea_edge_km[pair]
         return max(1, round(haversine(any_pos(a), any_pos(b))))
 
+    # Os centros de MYS (Bornéu) e THA são separados pelo mar.
+    province_ids = {it["iso"]: it["id"] for it in items}
+    malaysia, thailand = province_ids.get("MYS"), province_ids.get("THA")
+    if malaysia is not None and thailand is not None:
+        adj[malaysia].discard(thailand)
+        adj[thailand].discard(malaysia)
+
     biggest = max(i["area"] for i in items) or 1.0
     provinces, features = [], []
     for it in items:

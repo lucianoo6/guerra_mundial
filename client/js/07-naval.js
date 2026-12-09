@@ -597,7 +597,14 @@ function roadUnderCursor(pt) {
     const from = Number(edge.properties.from), to = Number(edge.properties.to);
     if (!centroids[from] || !centroids[to]) continue;
     const point = previewRoutePoint({ geometry: { coordinates: [centroids[from], centroids[to]] } }, cursor);
-    if (!point || point.distance2 > radius * radius || point.progress <= 0.015 || point.progress >= 0.985) continue;
+    if (!point || point.distance2 > radius * radius) continue;
+    if (point.progress <= 0.05) {
+      point.progress = 0;
+      point.coordinate = centroids[from];
+    } else if (point.progress >= 0.95) {
+      point.progress = 1;
+      point.coordinate = centroids[to];
+    }
     if (!nearest || point.distance2 < nearest.distance2) nearest = { from, to, ...point };
   }
   return nearest;

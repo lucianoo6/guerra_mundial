@@ -585,7 +585,8 @@ pub(super) fn combat(state: &mut GameState) {
             } else {
                 (u64::from(distance) * u64::from(state.config.travel_time_scale.max(1)))
                     .div_ceil(u64::from(speed))
-            };
+            }
+            .div_ceil(24);
             let impact_tick = state.tick.saturating_add(travel_ticks.max(1));
             let visual = hostile_armies_in_range
                 .iter()

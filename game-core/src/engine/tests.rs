@@ -837,7 +837,7 @@ fn artilharia_adquire_e_ataca_alvo_visivel_automaticamente() {
     assert_eq!(s.armies[&artillery].bombard_target, Some(2));
     assert_eq!(s.units[&707].hp, 200, "dano não pode ser instantâneo");
     assert_eq!(s.armies[&artillery].ranged_cooldown_ticks, 95);
-    assert_eq!(s.ranged_impacts[0].impact_tick - s.tick, 100);
+    assert_eq!(s.ranged_impacts[0].impact_tick - s.tick, 5);
     resolve_next_ranged_impact(&mut s);
     assert!(s.units.get(&707).is_none_or(|unit| unit.hp < 200));
     assert_eq!(s.armies[&artillery].location, 1);

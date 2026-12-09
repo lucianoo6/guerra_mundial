@@ -32,6 +32,8 @@
       },
       "fuel_liters_per_km": 5,
       "attack_range_km": 70,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
       "flight_range_km": 70,
       "radar_range_km": 70,
       "max_hp": 120,
@@ -84,6 +86,8 @@
       },
       "fuel_liters_per_km": 4,
       "attack_range_km": 60,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
       "flight_range_km": 0,
       "radar_range_km": 60,
       "max_hp": 90,
@@ -125,6 +129,106 @@
     }
   },
   {
+    "id": "proc-blindado-8x8",
+    "name": "Blindado 8x8",
+    "category": "mechanized",
+    "scale_level": 3,
+    "images": {
+      "leste": "procedural/proc-blindado-8x8/leste.png",
+      "nordeste": "procedural/proc-blindado-8x8/nordeste.png",
+      "noroeste": "procedural/proc-blindado-8x8/noroeste.png",
+      "norte": "procedural/proc-blindado-8x8/norte.png",
+      "oeste": "procedural/proc-blindado-8x8/oeste.png",
+      "sudeste": "procedural/proc-blindado-8x8/sudeste.png",
+      "sudoeste": "procedural/proc-blindado-8x8/sudoeste.png",
+      "sul": "procedural/proc-blindado-8x8/sul.png"
+    },
+    "transforms": {},
+    "stats": {
+      "cost": {
+        "money": 210,
+        "metal": 30,
+        "oil": 15
+      },
+      "upkeep": {
+        "money": 10,
+        "metal": 1,
+        "oil": 0
+      },
+      "fuel_liters_per_km": 4,
+      "attack_range_km": 0,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
+      "flight_range_km": 0,
+      "radar_range_km": 30,
+      "max_hp": 150,
+      "attack": 20,
+      "defense": 6,
+      "build_ticks": 600,
+      "speed_km_per_hour": 2280,
+      "sea_speed_percent": 45,
+      "vision_range": 1,
+      "required_building": "Factory",
+      "required_tech": "mechanized_doctrine",
+      "bonus_vs": {
+        "Infantry": 135,
+        "Artillery": 130,
+        "AntiAir": 125
+      },
+      "stealth": false
+    }
+  },
+  {
+    "id": "proc-tank-medio",
+    "name": "Carro de Combate Médio",
+    "category": "tank",
+    "scale_level": 3,
+    "images": {
+      "leste": "procedural/proc-tank-medio/leste.png",
+      "nordeste": "procedural/proc-tank-medio/nordeste.png",
+      "noroeste": "procedural/proc-tank-medio/noroeste.png",
+      "norte": "procedural/proc-tank-medio/norte.png",
+      "oeste": "procedural/proc-tank-medio/oeste.png",
+      "sudeste": "procedural/proc-tank-medio/sudeste.png",
+      "sudoeste": "procedural/proc-tank-medio/sudoeste.png",
+      "sul": "procedural/proc-tank-medio/sul.png"
+    },
+    "transforms": {},
+    "stats": {
+      "cost": {
+        "money": 300,
+        "metal": 50,
+        "oil": 30
+      },
+      "upkeep": {
+        "money": 15,
+        "metal": 2,
+        "oil": 0
+      },
+      "fuel_liters_per_km": 7,
+      "attack_range_km": 0,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
+      "flight_range_km": 0,
+      "radar_range_km": 30,
+      "max_hp": 200,
+      "attack": 28,
+      "defense": 8,
+      "build_ticks": 500,
+      "speed_km_per_hour": 1560,
+      "sea_speed_percent": 45,
+      "vision_range": 1,
+      "required_building": "Factory",
+      "required_tech": null,
+      "bonus_vs": {
+        "Infantry": 150,
+        "Artillery": 120,
+        "AntiAir": 140
+      },
+      "stealth": false
+    }
+  },
+  {
     "id": "f-16-fighting-falcon",
     "name": "F-16 Fighting Falcon",
     "category": "aircraft",
@@ -157,6 +261,8 @@
       },
       "fuel_liters_per_km": 5,
       "attack_range_km": 900,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
       "flight_range_km": 900,
       "radar_range_km": 900,
       "max_hp": 120,
@@ -164,58 +270,6 @@
       "defense": 4,
       "build_ticks": 600,
       "speed_km_per_hour": 22296,
-      "sea_speed_percent": 100,
-      "vision_range": 2,
-      "required_building": "Airbase",
-      "required_tech": null,
-      "bonus_vs": {
-        "Mechanized": 140,
-        "Tank": 150,
-        "Artillery": 170
-      },
-      "stealth": false
-    }
-  },
-  {
-    "id": "f-16-fighting-falcon-xxxx",
-    "name": "Rafale C",
-    "category": "aircraft",
-    "scale_level": 3,
-    "images": {
-      "leste": "custom/f-16-fighting-falcon-xxxx/leste.png",
-      "nordeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
-      "noroeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
-      "norte": "custom/f-16-fighting-falcon-xxxx/norte.png",
-      "oeste": "custom/f-16-fighting-falcon-xxxx/leste.png",
-      "sudeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
-      "sudoeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
-      "sul": "custom/f-16-fighting-falcon-xxxx/sul.png"
-    },
-    "transforms": {
-      "noroeste": "scaleX(-1)",
-      "oeste": "scaleX(-1)",
-      "sudoeste": "scaleX(-1)"
-    },
-    "stats": {
-      "cost": {
-        "money": 1600,
-        "metal": 200,
-        "oil": 160
-      },
-      "upkeep": {
-        "money": 55,
-        "metal": 6,
-        "oil": 14
-      },
-      "fuel_liters_per_km": 5,
-      "attack_range_km": 900,
-      "flight_range_km": 900,
-      "radar_range_km": 900,
-      "max_hp": 120,
-      "attack": 34,
-      "defense": 4,
-      "build_ticks": 7200,
-      "speed_km_per_hour": 35520,
       "sea_speed_percent": 100,
       "vision_range": 2,
       "required_building": "Airbase",
@@ -260,7 +314,9 @@
         "oil": 0
       },
       "fuel_liters_per_km": 5,
-      "attack_range_km": 2000,
+      "attack_range_km": 200,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
       "flight_range_km": 2000,
       "radar_range_km": 200,
       "max_hp": 120,
@@ -278,7 +334,7 @@
         "Artillery": 170,
         "Aircraft": 50
       },
-      "stealth": false
+      "stealth": true
     }
   },
   {
@@ -310,6 +366,8 @@
       },
       "fuel_liters_per_km": 8,
       "attack_range_km": 1150,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
       "flight_range_km": 1150,
       "radar_range_km": 1250,
       "max_hp": 150,
@@ -363,6 +421,8 @@
       },
       "fuel_liters_per_km": 1,
       "attack_range_km": 0,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
       "flight_range_km": 0,
       "radar_range_km": 30,
       "max_hp": 100,
@@ -414,6 +474,8 @@
       },
       "fuel_liters_per_km": 7,
       "attack_range_km": 0,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
       "flight_range_km": 0,
       "radar_range_km": 30,
       "max_hp": 200,
@@ -447,7 +509,8 @@
       "sudeste": "custom/mig-23mf-flogger/sudeste.png",
       "sudoeste": "custom/mig-23mf-flogger/sudoeste.png",
       "sul": "custom/mig-23mf-flogger/sul.png"
-    }
+    },
+    "transforms": {}
   },
   {
     "id": "northrop-grumman-b-2-spirit",
@@ -474,17 +537,19 @@
       "upkeep": {
         "money": 65,
         "metal": 40,
-        "oil": 18
+        "oil": 0
       },
       "fuel_liters_per_km": 12,
-      "attack_range_km": 3200,
-      "flight_range_km": 3200,
-      "radar_range_km": 900,
+      "attack_range_km": 200,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
+      "flight_range_km": 3000,
+      "radar_range_km": 200,
       "max_hp": 180,
       "attack": 72,
       "defense": 5,
       "build_ticks": 1200,
-      "speed_km_per_hour": 21600,
+      "speed_km_per_hour": 21720,
       "sea_speed_percent": 100,
       "vision_range": 2,
       "required_building": "Airbase",
@@ -502,54 +567,6 @@
     }
   },
   {
-    "id": "proc-blindado-8x8",
-    "name": "Blindado 8x8",
-    "category": "mechanized",
-    "scale_level": 3,
-    "images": {
-      "leste": "procedural/proc-blindado-8x8/leste.png",
-      "nordeste": "procedural/proc-blindado-8x8/nordeste.png",
-      "noroeste": "procedural/proc-blindado-8x8/noroeste.png",
-      "norte": "procedural/proc-blindado-8x8/norte.png",
-      "oeste": "procedural/proc-blindado-8x8/oeste.png",
-      "sudeste": "procedural/proc-blindado-8x8/sudeste.png",
-      "sudoeste": "procedural/proc-blindado-8x8/sudoeste.png",
-      "sul": "procedural/proc-blindado-8x8/sul.png"
-    },
-    "transforms": {},
-    "stats": {
-      "cost": {
-        "money": 210,
-        "metal": 30,
-        "oil": 15
-      },
-      "upkeep": {
-        "money": 10,
-        "metal": 1,
-        "oil": 0
-      },
-      "fuel_liters_per_km": 4,
-      "attack_range_km": 0,
-      "flight_range_km": 0,
-      "radar_range_km": 30,
-      "max_hp": 150,
-      "attack": 20,
-      "defense": 6,
-      "build_ticks": 600,
-      "speed_km_per_hour": 2280,
-      "sea_speed_percent": 45,
-      "vision_range": 1,
-      "required_building": "Factory",
-      "required_tech": "mechanized_doctrine",
-      "bonus_vs": {
-        "Infantry": 135,
-        "Artillery": 130,
-        "AntiAir": 125
-      },
-      "stealth": false
-    }
-  },
-  {
     "id": "proc-obus-autopropulsado",
     "name": "Obus Autopropulsado",
     "category": "artillery",
@@ -564,52 +581,37 @@
       "sudoeste": "procedural/proc-obus-autopropulsado/sudoeste.png",
       "sul": "procedural/proc-obus-autopropulsado/sul.png"
     },
-    "transforms": {}
-  },
-  {
-    "id": "proc-tank-medio",
-    "name": "Carro de Combate Médio",
-    "category": "tank",
-    "scale_level": 3,
-    "images": {
-      "leste": "procedural/proc-tank-medio/leste.png",
-      "nordeste": "procedural/proc-tank-medio/nordeste.png",
-      "noroeste": "procedural/proc-tank-medio/noroeste.png",
-      "norte": "procedural/proc-tank-medio/norte.png",
-      "oeste": "procedural/proc-tank-medio/oeste.png",
-      "sudeste": "procedural/proc-tank-medio/sudeste.png",
-      "sudoeste": "procedural/proc-tank-medio/sudoeste.png",
-      "sul": "procedural/proc-tank-medio/sul.png"
-    },
     "transforms": {},
     "stats": {
       "cost": {
-        "money": 300,
-        "metal": 50,
-        "oil": 30
+        "money": 900,
+        "metal": 1200,
+        "oil": 5000
       },
       "upkeep": {
-        "money": 15,
-        "metal": 2,
+        "money": 32,
+        "metal": 10,
         "oil": 0
       },
-      "fuel_liters_per_km": 7,
-      "attack_range_km": 0,
+      "fuel_liters_per_km": 4,
+      "attack_range_km": 40,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 150,
       "flight_range_km": 0,
-      "radar_range_km": 30,
-      "max_hp": 200,
-      "attack": 28,
-      "defense": 8,
-      "build_ticks": 500,
-      "speed_km_per_hour": 1560,
-      "sea_speed_percent": 45,
+      "radar_range_km": 40,
+      "max_hp": 90,
+      "attack": 32,
+      "defense": 2,
+      "build_ticks": 4500,
+      "speed_km_per_hour": 50,
+      "sea_speed_percent": 50,
       "vision_range": 1,
       "required_building": "Factory",
       "required_tech": null,
       "bonus_vs": {
-        "Infantry": 150,
-        "Artillery": 120,
-        "AntiAir": 140
+        "Infantry": 130,
+        "Mechanized": 135,
+        "Tank": 160
       },
       "stealth": false
     }
@@ -636,10 +638,64 @@
     }
   },
   {
+    "id": "f-16-fighting-falcon-xxxx",
+    "name": "Rafale C",
+    "category": "aircraft",
+    "scale_level": 3,
+    "images": {
+      "leste": "custom/f-16-fighting-falcon-xxxx/leste.png",
+      "nordeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
+      "noroeste": "custom/f-16-fighting-falcon-xxxx/nordeste.png",
+      "norte": "custom/f-16-fighting-falcon-xxxx/norte.png",
+      "oeste": "custom/f-16-fighting-falcon-xxxx/leste.png",
+      "sudeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
+      "sudoeste": "custom/f-16-fighting-falcon-xxxx/sudeste.png",
+      "sul": "custom/f-16-fighting-falcon-xxxx/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 1600,
+        "metal": 200,
+        "oil": 160
+      },
+      "upkeep": {
+        "money": 55,
+        "metal": 6,
+        "oil": 14
+      },
+      "fuel_liters_per_km": 5,
+      "attack_range_km": 900,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
+      "flight_range_km": 900,
+      "radar_range_km": 900,
+      "max_hp": 120,
+      "attack": 34,
+      "defense": 4,
+      "build_ticks": 7200,
+      "speed_km_per_hour": 35520,
+      "sea_speed_percent": 100,
+      "vision_range": 2,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": {
+        "Mechanized": 140,
+        "Tank": 150,
+        "Artillery": 170
+      },
+      "stealth": false
+    }
+  },
+  {
     "id": "rfa-lyme-bay",
     "name": "RFA Lyme Bay",
     "category": "navy",
-    "scale_level": 10,
+    "scale_level": 8,
     "images": {
       "leste": "custom/rfa-lyme-bay/leste.png",
       "nordeste": "custom/rfa-lyme-bay/nordeste.png",
@@ -654,6 +710,39 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 0,
+        "metal": 0,
+        "oil": 0
+      },
+      "upkeep": {
+        "money": 0,
+        "metal": 0,
+        "oil": 0
+      },
+      "fuel_liters_per_km": 40,
+      "attack_range_km": 0,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
+      "flight_range_km": 0,
+      "radar_range_km": 0,
+      "max_hp": 100,
+      "attack": 0,
+      "defense": 10,
+      "build_ticks": 9000,
+      "speed_km_per_hour": 160,
+      "sea_speed_percent": 160,
+      "vision_range": 2,
+      "required_building": "Port",
+      "required_tech": null,
+      "bonus_vs": {
+        "Infantry": 0,
+        "Tank": 0,
+        "Aircraft": 0
+      },
+      "stealth": false
     }
   },
   {
@@ -710,6 +799,8 @@
       },
       "fuel_liters_per_km": 5,
       "attack_range_km": 900,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
       "flight_range_km": 900,
       "radar_range_km": 900,
       "max_hp": 120,

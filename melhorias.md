@@ -322,6 +322,7 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Ligações marítimas legadas entre duas províncias terrestres deixam de ser tratadas como estradas. Jogadores e bots usam as travessias costeiras e as zonas marítimas do mapa.
 
 - Relatórios de baixa informam os exércitos envolvidos quando identificáveis. Uma força oculta pela névoa de guerra aparece como origem inimiga não identificada.
+- O toast de baixa mostra só o local e a quantidade quando há várias baixas. A identificação do atacante fica na Central de Eventos.
 
 - Tropas com parada programada no meio da estrada deixam de trocar dano corpo a corpo com unidades recém-produzidas no centro da província. Encontros na estrada continuam entrando em combate.
 
@@ -355,3 +356,17 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Ao dividir um exército durante a marcha, os dois grupos conservam a posição no trecho e a ordem de movimento. Cada grupo pode receber novas ordens após a divisão.
 
 - Grupos próprios separados pelo comando Dividir aparecem lado a lado no mapa, inclusive enquanto percorrem o mesmo trecho, e podem ser selecionados individualmente.
+
+- Os projéteis dos ataques à distância chegam até 24 vezes mais rápido que antes dos ajustes de velocidade. A cadência de disparo continua igual.
+
+- Marcadores de tropas deixam o mapa receber o clique em ordens de mover ou atacar e nos pontos selecionáveis da rota.
+
+- Marcadores de exércitos hostis que se sobrepõem no mapa ganham espaço lateral para seleção individual durante o confronto.
+
+- Durante o bombardeio, o marcador mostra o sinal de combate. Se a marcha estiver interrompida pelo ataque, a etiqueta também indica Em combate.
+
+- Cliques nos 5% finais de um trecho encaixam a ordem no centro da província, permitindo ocupar o destino quando as regras de conquista forem atendidas.
+
+- Removida a estrada direta entre a Malásia (Bornéu) e a Tailândia. As demais conexões continuam disponíveis.
+
+- O anel de alcance de voo fica centrado na base de decolagem durante a missão. A cobertura dos sensores continua acompanhando a aeronave.
