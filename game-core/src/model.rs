@@ -275,6 +275,8 @@ pub struct SalvoVisual {
     /// Extremidades do trecho e progresso em milésimos na hora do disparo.
     pub from: (ProvinceId, ProvinceId, u16),
     pub to: (ProvinceId, ProvinceId, u16),
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinates: Option<[[i32; 2]; 2]>,
 }
 
 /// Míssil tático convencional em voo (J8, interceptável por Antiaérea com HP próprio).

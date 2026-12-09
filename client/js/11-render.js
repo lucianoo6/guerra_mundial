@@ -50,6 +50,7 @@ function updateArmyActionButtons() {
     (curArmy.air_mission?.sortie || armyLocProv?.buildings?.Airbase?.hp > 0)
   );
   $('btnAirRecon').disabled = !canAirMission;
+  $('btnAirRecon').textContent = t(state?.config?.aggressive_air_patrol ? 'btnAggressivePatrol' : 'btnAirRecon');
   $('btnAirRecon').classList.toggle('active-mode', orderMode === 'air_recon');
 }
 
@@ -377,7 +378,7 @@ function render() {
     }
     if (orderMode === 'retreat') parts.push(t('clickRetreatHint'));
     else if (orderMode === 'attack') parts.push(t('clickAttackHint'));
-    else if (orderMode === 'air_recon') parts.push(t('clickAirReconHint'));
+    else if (orderMode === 'air_recon') parts.push(t(state?.config?.aggressive_air_patrol ? 'clickAggressivePatrolHint' : 'clickAirReconHint'));
     else if (orderMode === 'route') {
       const wNames = routeWaypoints.map((wp, index) => state.provinces[wp.id ?? wp]?.name || (wp.point ? `Ponto ${index + 1}` : wp)).join(' → ');
       parts.push(routeWaypoints.length ? t('routeConfirmHint', { w: wNames }) : t('clickRouteHint'));

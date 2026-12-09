@@ -4057,3 +4057,61 @@ fn refino_proporcao_real_bloqueio_qav_sem_aviacao_e_otimizacao_pesquisa() {
     assert_eq!(s.players[&1].fuel_aviation, (batch_liters * 13) / 100);
     assert!(s.players[&1].resources.money > money_before);
 }
+
+#[test]
+fn patrulha_agressiva_dispara_da_posicao_na_orbita() {
+    let mut s = GameState::demo();
+    s.config.air_centers.insert(1, [0, 0]);
+    let stats = s.config.units.get_mut(&UnitKind::Aircraft).unwrap();
+    stats.attack_range_km = 100;
+    stats.radar_range_km = 80;
+    let air = s.spawn_army_for_unit(Unit {
+        id: 881,
+        owner: 1,
+        kind: UnitKind::Aircraft,
+        hp: 120,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    let mission = AirMission {
+        kind: AirMissionKind::Patrol,
+        home_base: 1,
+        target: 1,
+        returning: false,
+        point: Some([0, 0]),
+        sortie: None,
+        leg_origin: None,
+        patrol_fuel_ticks: 20,
+        intercept_cooldown_ticks: 0,
+    };
+    s.tick = u64::from(air) % 5;
+    let from = crate::commands::air_current_point(&s, &s.armies[&air], &mission).unwrap();
+    assert_ne!(from, [0, 0]);
+    s.armies.get_mut(&air).unwrap().air_mission = Some(mission);
+    let target = [from[0] + 50_000, from[1]];
+    s.config.air_centers.insert(2, target);
+    s.spawn_army_for_unit(Unit {
+        id: 882,
+        owner: 2,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 2,
+        movement: None,
+        supplied: true,
+    });
+    combat(&mut s);
+    assert!(s.ranged_impacts.is_empty());
+    s.config.aggressive_air_patrol = true;
+    combat(&mut s);
+    let salvo = s.ranged_impacts.first().unwrap();
+    assert_eq!(
+        salvo.visual.as_ref().unwrap().coordinates,
+        Some([from, target])
+    );
+    assert_eq!(s.units[&882].hp, 100);
+    assert!(s.armies[&air].ranged_cooldown_ticks > 0);
+    s.tick = salvo.impact_tick;
+    combat(&mut s);
+    assert!(s.units[&882].hp < 100);
+}

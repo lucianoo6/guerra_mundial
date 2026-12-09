@@ -879,6 +879,8 @@ pub struct GameConfig {
     pub air_patrol_fuel_ticks: u32,
     #[serde(default)]
     pub air_sortie_ticks: u32,
+    #[serde(default)]
+    pub aggressive_air_patrol: bool,
     /// Cooldown (ticks) do disparo automático passivo de baterias Antiaéreas (AA).
     #[serde(default = "default_aa_cooldown_ticks")]
     pub aa_cooldown_ticks: u32,
@@ -1290,6 +1292,7 @@ impl Default for GameConfig {
             air_refuel_ticks: default_air_refuel_ticks(),
             air_patrol_fuel_ticks: default_air_patrol_fuel_ticks(),
             air_sortie_ticks: 0,
+            aggressive_air_patrol: false,
             aa_cooldown_ticks: default_aa_cooldown_ticks(),
             base_heal_per_interval: default_base_heal_per_interval(),
             missile_hp: default_missile_hp(),

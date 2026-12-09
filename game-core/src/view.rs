@@ -5,7 +5,7 @@ use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-const VISION_KM_PER_LEVEL: u32 = 112;
+pub(crate) const VISION_KM_PER_LEVEL: u32 = 112;
 /// Domínios de radar: 0 = Terra, 1 = Mar, 2 = Ar.
 const RADAR_DOMAINS: usize = 3;
 
@@ -947,11 +947,16 @@ impl GameState {
             .iter()
             .filter(|impact| {
                 impact.attacker == viewer
-                    && impact.damage.iter().all(|(id, _)| units.contains_key(id))
+                    && (impact
+                        .visual
+                        .as_ref()
+                        .is_some_and(|v| v.coordinates.is_some())
+                        || impact.damage.iter().all(|(id, _)| units.contains_key(id)))
             })
             .filter_map(|impact| impact.visual.clone())
             .filter(|visual| {
-                visible_set.contains(&visual.to.0) && visible_set.contains(&visual.to.1)
+                visual.coordinates.is_some()
+                    || (visible_set.contains(&visual.to.0) && visible_set.contains(&visual.to.1))
             })
             .collect();
 
@@ -2120,7 +2125,7 @@ mod tests {
     }
 }
 
-fn radar_position(
+pub(crate) fn radar_position(
     centers: &BTreeMap<ProvinceId, [i32; 2]>,
     location: ProvinceId,
     movement: Option<&Movement>,

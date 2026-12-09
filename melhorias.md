@@ -391,3 +391,5 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Aeronaves em patrulha podem receber a ordem Atacar na própria província sobrevoada. A nova rota parte da posição do avião na órbita.
 
 - A Central de Eventos mostra a unidade abatida, o exército atingido e o HP efetivamente perdido no golpe final. Contatos ocultos continuam anônimos. O log combat em nível debug registra também ataques sem baixa e a origem do dano.
+
+- A patrulha aérea agressiva dispara rajadas contra forças de superfície detectadas dentro do alcance de ataque e radar. O disparo sai da posição atual da aeronave, usa a cadência da unidade e causa dano no impacto.

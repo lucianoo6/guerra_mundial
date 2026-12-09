@@ -136,7 +136,8 @@ function renderSalvoTraces(now) {
       visibleSalvoFlights.delete(key);
       continue;
     }
-    const from = salvoCoordinates(salvo.from), to = salvoCoordinates(salvo.to);
+    const [from, to] = salvo.coordinates?.map(point => point.map(value => value / 1e6))
+      ?? [salvoCoordinates(salvo.from), salvoCoordinates(salvo.to)];
     // Um pacote atrasado não faz o projétil voltar nem sumir antes do impacto confirmado.
     flight.tick = Math.min(salvo.impact_tick - 0.1, Math.max(flight.tick, tick));
     const progress = Math.max(0, (flight.tick - salvo.launch_tick) / Math.max(1, salvo.impact_tick - salvo.launch_tick));

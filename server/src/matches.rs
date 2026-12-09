@@ -885,6 +885,7 @@ impl MatchManager {
         record.state.config.techs = current_config.techs.clone();
         record.state.config.embark_ticks = current_config.embark_ticks;
         record.state.config.air_sortie_ticks = current_config.air_sortie_ticks;
+        record.state.config.aggressive_air_patrol = current_config.aggressive_air_patrol;
         record.state.config.refining.barrels_per_cycle = current_config.refining.barrels_per_cycle;
         record.state.config.air_centers = current_config.air_centers.clone();
         drop(current_config);

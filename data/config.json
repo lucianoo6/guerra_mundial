@@ -39,6 +39,7 @@
   "air_refuel_ticks": 300,
   "air_patrol_fuel_ticks": 3600,
   "air_sortie_ticks": 1200,
+  "aggressive_air_patrol": true,
   "aa_cooldown_ticks": 600,
   "refining": {
     "liters_per_barrel": 159,
