@@ -372,3 +372,22 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O anel de alcance de voo fica centrado na base de decolagem durante a missão. A cobertura dos sensores continua acompanhando a aeronave.
 
 - Aeronaves podem voar até um ponto livre em linha reta e retornar à base. Mover perto do centro de uma base aliada continua transferindo o esquadrão. Reconhecimento pode patrulhar o ponto clicado. A ordem valida alcance e reserva de combustível.
+
+- No voo livre, o sprite aponta para as coordenadas reais do trecho de ida ou retorno e usa o ângulo disponível mais próximo.
+
+- Ataque, reconhecimento e patrulha aérea reservam QAV para até 20 minutos reais em 1×, incluindo o retorno. Mudanças de rumo em voo usam o saldo da mesma saída. Patrulhas repetem depois do reabastecimento e aceitam vários pontos pelo botão Rota. Parar cancela a ordem e manda retornar à base.
+- O limite de refino passou de 50 para 100 barris por ciclo, com o mesmo rendimento por barril.
+
+- Com uma aeronave selecionada, um clique no mapa inicia patrulha naquele ponto. Ataques exigem selecionar o modo Atacar.
+
+- Limite de refino elevado para 1.000 barris por ciclo para testar a oferta de QAV, com o mesmo rendimento por barril.
+
+- O radar aéreo usa a distância até a posição do alvo. Aviões identificam contatos aéreos e mostram apenas um ponto anônimo para forças de superfície. Aeronaves com perfil Voo baixo identificam também forças de superfície em seu alcance. O perfil é editável no painel de tropas.
+
+- Na patrulha aérea, o círculo de interceptação fica no ponto da missão e o radar acompanha a órbita da aeronave. Cliente e servidor calculam a posição da órbita pelo mesmo tick.
+
+- Aeronaves em órbita não contam como forças paradas no solo para revelar tropas ou marcar combate terrestre na província.
+
+- Aeronaves em patrulha podem receber a ordem Atacar na própria província sobrevoada. A nova rota parte da posição do avião na órbita.
+
+- A Central de Eventos mostra a unidade abatida, o exército atingido e o HP efetivamente perdido no golpe final. Contatos ocultos continuam anônimos. O log combat em nível debug registra também ataques sem baixa e a origem do dano.

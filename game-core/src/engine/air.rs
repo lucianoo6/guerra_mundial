@@ -19,6 +19,18 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
                 && p.has_operational_building(BuildingKind::Airbase)
         });
         if base_ok {
+            if let Some(sortie) = &mission.sortie {
+                let elapsed = state
+                    .tick
+                    .saturating_sub(sortie.launched_at)
+                    .min(u64::from(sortie.ticks));
+                let spare = u64::from(sortie.ticks).saturating_sub(elapsed);
+                let refund = (i128::from(sortie.reserved_liters) * i128::from(spare)
+                    / i128::from(sortie.ticks.max(1))) as i64;
+                if let Some(player) = state.players.get_mut(&owner) {
+                    player.fuel_aviation = player.fuel_aviation.saturating_add(refund);
+                }
+            }
             if let Some(a) = state.armies.get_mut(&aid) {
                 a.air_mission = None;
                 a.home_base = Some(loc);
@@ -32,6 +44,7 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
     }
 
     let target = mission.target;
+    let reveal_province = state.config.air_centers.is_empty();
     let target_name = state
         .provinces
         .get(&target)
@@ -57,8 +70,17 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
             return;
         }
         AirMissionKind::Patrol | AirMissionKind::Intercept => {
+            if let Some(a) = state
+                .armies
+                .get_mut(&aid)
+                .filter(|a| !a.patrol_waypoints.is_empty())
+            {
+                if let Some(mission) = a.air_mission.as_mut() {
+                    mission.patrol_fuel_ticks = mission.patrol_fuel_ticks.min(60);
+                }
+            }
             let until = state.tick + mission.patrol_fuel_ticks.max(1) as u64;
-            if let Some(pl) = state.players.get_mut(&owner) {
+            if let Some(pl) = state.players.get_mut(&owner).filter(|_| reveal_province) {
                 pl.recon_reveals
                     .entry(target)
                     .and_modify(|t| *t = (*t).max(until))
@@ -71,7 +93,7 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
         }
         AirMissionKind::Recon => {
             let until = state.tick + state.config.air_recon_duration_ticks as u64;
-            if let Some(pl) = state.players.get_mut(&owner) {
+            if let Some(pl) = state.players.get_mut(&owner).filter(|_| reveal_province) {
                 pl.recon_reveals
                     .entry(target)
                     .and_modify(|t| *t = (*t).max(until))
@@ -202,7 +224,7 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
             );
             // Mantém o contato conhecido durante o reabastecimento, permitindo
             // que a ordem automática repita a missão se ainda houver inimigos.
-            if let Some(player) = state.players.get_mut(&owner) {
+            if let Some(player) = state.players.get_mut(&owner).filter(|_| reveal_province) {
                 player.recon_reveals.insert(
                     target,
                     state.tick + u64::from(state.config.air_refuel_ticks.max(1)) + 1,
@@ -304,6 +326,8 @@ pub(super) fn start_air_return_or_crash(state: &mut GameState, aid: ArmyId, miss
                 target: mission.target,
                 returning: true,
                 point: mission.point,
+                sortie: mission.sortie,
+                leg_origin: None,
                 patrol_fuel_ticks: 0,
                 intercept_cooldown_ticks: 0,
             });

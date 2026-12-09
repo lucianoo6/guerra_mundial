@@ -113,6 +113,7 @@ function renderArmies() {
   // Detecta combate por província (facções hostis presentes na mesma província)
   const ownersByProv = {};
   for (const a of armies) {
+    if (a.air_mission || a.movement?.path?.length) continue;
     (ownersByProv[a.location] ||= new Set()).add(a.owner);
   }
   const combatProvs = new Set();
@@ -169,10 +170,11 @@ function renderArmies() {
       const aircraft = units.every(unit => unit.kind === 'Aircraft');
       if (!aircraft || aircraftInFlight) {
         const sensorType = aircraft ? 'aircraft' : 'unit';
-        const sensorKey = `${sensorType}|${pos[0].toFixed(3)}|${pos[1].toFixed(3)}`;
+        const sensorPos = pos;
+        const sensorKey = `${sensorType}|${sensorPos[0].toFixed(3)}|${sensorPos[1].toFixed(3)}`;
         const current = unitSensorByPosition.get(sensorKey);
         if (!current || current.radiusKm < radiusKm) {
-          unitSensorByPosition.set(sensorKey, { pos, radiusKm, id: a.id, sensor: sensorType });
+          unitSensorByPosition.set(sensorKey, { pos: sensorPos, radiusKm, id: a.id, sensor: sensorType });
         }
       }
       if (aircraft && a.id === selArmy) {
@@ -183,7 +185,8 @@ function renderArmies() {
       const interceptor = a.air_mission?.kind === 'Intercept' || (a.air_mission?.kind === 'Patrol' && !moving);
       if (aircraft && interceptKm > 0 && interceptor && !a.air_mission.returning) {
         const ready = !(a.air_mission.intercept_cooldown_ticks > 0);
-        radarFeatures.push(sensorCircleFeature(pos, interceptKm, 'intercept', `${a.id}-intercept`, { role: 'intercept', fillOpacity: 0, ready }));
+        const center = a.air_mission.point?.map(n => n / 1e6) ?? centroids[a.air_mission.target];
+        if (center) radarFeatures.push(sensorCircleFeature(center, interceptKm, 'intercept', `${a.id}-intercept`, { role: 'intercept', fillOpacity: 0, ready }));
       }
     }
     let slotKey, groupKey;
@@ -211,7 +214,7 @@ function renderArmies() {
     if (sensor.sensor === 'aircraft') {
       // A área de radar real vem do servidor por província; aqui fica só o anel de visão
       // (a varredura animada continua como indicação de radar ativo).
-      radarFeatures.push(sensorCircleFeature(sensor.pos, Math.min(sensor.radiusKm, 2 * VISION_KM_PER_LEVEL), 'unit', `${sensor.id}-sight`, { role: 'rim', fillOpacity: 0 }));
+      radarFeatures.push(sensorCircleFeature(sensor.pos, sensor.radiusKm, 'unit', `${sensor.id}-sight`, { role: 'rim', fillOpacity: 0 }));
       continue;
     }
     radarFeatures.push(...sensorGradientFeatures(sensor.pos, sensor.radiusKm, sensor.sensor, sensor.id));
@@ -309,7 +312,7 @@ function renderArmies() {
     const moving = Boolean(army.movement && army.movement.path && army.movement.path.length);
     const retreating = Boolean(moving && army.movement.retreating);
     const firingAtRange = groupArmies.some(member => member.bombard_target != null);
-    const inCombat = firingAtRange || (combatProvs.has(army.location) && !moving);
+    const inCombat = firingAtRange || (combatProvs.has(army.location) && !moving && !army.air_mission);
     const unsupplied = groupArmies.some(ga => !ga.supplied);
     const isSel = groupArmies.some(ga => ga.id === selArmy);
 
@@ -364,9 +367,11 @@ function renderArmies() {
       wrap.appendChild(inner);
       const aid = army.id;
       wrap.addEventListener('click', ev => {
-        if (state?.armies?.[selArmy]?.owner === me()) {
+        const selected = state?.armies?.[selArmy];
+        if (selected?.owner === me()) {
           // Deixa o mapa receber as coordenadas originais do clique.
-          if (orderMode === 'move' || orderMode === 'attack' || orderMode === 'air_recon') return;
+          if (orderMode === 'move' || orderMode === 'attack' || orderMode === 'air_recon' ||
+              (orderMode === 'route' && armyIsPureAir(selected))) return;
           if (orderMode === 'idle') {
             const rect = map.getCanvas().getBoundingClientRect();
             const point = [ev.clientX - rect.left, ev.clientY - rect.top];
@@ -602,6 +607,7 @@ function renderRadarBlips() {
   for (const c of contacts) {
     const pos = radarBlipPosition(c);
     if (!pos) continue;
+    if (c.air_only && !activeAirRadarSensors.some(sensor => haversineKm(sensor.pos, pos) <= sensor.radiusKm)) continue;
     const key = `${c.province}|${c.next_province ?? ''}|${c.signature}`;
     seen.add(key);
     const meta = sigMeta[c.signature] || sigMeta.GroundRadar;

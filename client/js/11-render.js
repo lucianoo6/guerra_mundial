@@ -37,7 +37,7 @@ function updateArmyActionButtons() {
   $('btnPauseArmy').textContent = airPatrolling ? t('btnResume') : t('btnPause');
   $('btnPauseArmy').classList.toggle('active-mode', Boolean(curArmy?.paused || airPatrolling));
 
-  $('btnCancelMove').disabled = !isMoving && !airActive;
+  $('btnCancelMove').disabled = !isMoving && !airActive && !curArmy?.repeat_air_patrol_point;
 
   $('btnRetreat').disabled = !isOwnArmy || (isAircraftArmy && !airActive && !curArmy?.repeat_air_strike_target);
   $('btnRetreat').classList.toggle('active-mode', orderMode === 'retreat');
@@ -47,7 +47,7 @@ function updateArmyActionButtons() {
   const armyLocProv = isOwnArmy ? state?.provinces?.[curArmy.location] : null;
   const canAirMission = Boolean(
     isOwnArmy && armyUnits.length > 0 && armyUnits.every(u => u.kind === 'Aircraft') &&
-    armyLocProv?.buildings?.Airbase?.hp > 0
+    (curArmy.air_mission?.sortie || armyLocProv?.buildings?.Airbase?.hp > 0)
   );
   $('btnAirRecon').disabled = !canAirMission;
   $('btnAirRecon').classList.toggle('active-mode', orderMode === 'air_recon');
@@ -379,7 +379,7 @@ function render() {
     else if (orderMode === 'attack') parts.push(t('clickAttackHint'));
     else if (orderMode === 'air_recon') parts.push(t('clickAirReconHint'));
     else if (orderMode === 'route') {
-      const wNames = routeWaypoints.map(pid => state.provinces[pid]?.name || pid).join(' → ');
+      const wNames = routeWaypoints.map((wp, index) => state.provinces[wp.id ?? wp]?.name || (wp.point ? `Ponto ${index + 1}` : wp)).join(' → ');
       parts.push(routeWaypoints.length ? t('routeConfirmHint', { w: wNames }) : t('clickRouteHint'));
     } else {
       parts.push(t('clickMoveHint'));
@@ -424,19 +424,30 @@ function onProvince(id, lngLat = null) {
     render();
     return;
   }
-  if (selArmy != null && orderMode !== 'idle' && state?.armies?.[selArmy]) {
-    const cur = state.armies[selArmy];
-    if (lngLat && armyIsPureAir(cur) && (orderMode === 'air_recon' ||
-        (orderMode === 'move' && !airTransferTarget(id, lngLat)))) {
-      const [lon, lat] = wrapLonLat([lngLat.lng, lngLat.lat]);
-      const point = [Math.round(lon * 1e6), Math.round(lat * 1e6)];
-      const patrol = orderMode === 'air_recon';
-      selectedArmyIds().forEach(army => send({ type: 'FlyToPoint', army, point, patrol }));
+  const cur = state?.armies?.[selArmy];
+  const pureAir = cur?.owner === me() && armyIsPureAir(cur);
+  if (lngLat && pureAir && ['idle', 'move', 'air_recon', 'route'].includes(orderMode)) {
+    const [lon, lat] = wrapLonLat([lngLat.lng, lngLat.lat]);
+    const point = [Math.round(lon * 1e6), Math.round(lat * 1e6)];
+    const base = airTransferTarget(id, lngLat);
+    if (orderMode === 'route') {
+      if (routeWaypoints.length >= 17) return;
+      const previous = routeWaypoints.at(-1);
+      if (!previous || previous.point[0] !== point[0] || previous.point[1] !== point[1]) {
+        routeWaypoints.push({ id, point, coord: [lon, lat], base });
+      }
+      render();
+      return;
+    }
+    if (orderMode !== 'move' || !base) {
+      selectedArmyIds().forEach(army => send({ type: 'FlyToPoint', army, point, patrol: true }));
       orderMode = 'idle';
       clearOrderPreview();
       render();
       return;
     }
+  }
+  if (cur && orderMode !== 'idle') {
     if (orderMode === 'route') {
       if (armyIsPureAir(cur) && !provinceHasAlliedAirbase(id)) {
         logMsg('Aeronaves só podem transferir para uma Base Aérea aliada. Use Atacar ou Recon Aéreo.', true);
@@ -462,7 +473,8 @@ function onProvince(id, lngLat = null) {
       return;
     }
     const isReversingMove = orderMode === 'move' && Boolean(cur.movement?.path?.length) && id === cur.location;
-    if (id !== cur.location || isReversingMove) {
+    const isAirAttack = orderMode === 'attack' && pureAir;
+    if (id !== cur.location || isReversingMove || isAirAttack) {
       if (orderMode === 'retreat') {
         selectedArmyIds().forEach(armyId => send({ type: 'RetreatArmy', army: armyId, to: id }));
       } else if (orderMode === 'attack') {

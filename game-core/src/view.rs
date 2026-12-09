@@ -168,6 +168,8 @@ fn is_zero_u8(value: &u8) -> bool {
 pub struct RadarContact {
     pub province: ProvinceId,
     pub signature: DetectionSignature,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub air_only: bool,
     /// Próxima província do trecho atual quando o contato está em movimento (sem revelar rota futura).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_province: Option<ProvinceId>,
@@ -568,9 +570,91 @@ impl GameState {
     /// Gera a visão completa filtrada por Fog of War para o jogador `viewer`.
     pub fn visible_for(&self, viewer: PlayerId) -> PlayerView {
         let visible_set = self.visible_provinces_for(viewer);
-        let radar = self.radar_coverage_for(viewer);
+        let exact_air = !self.config.air_centers.is_empty();
+        let radar = self.radar_coverage(viewer, !exact_air);
         let mut friendly_owners = self.allies_of(viewer);
         friendly_owners.insert(viewer);
+
+        let mut air_sensors = BTreeMap::<[i32; 2], (u32, u32)>::new();
+        let mut aircraft_positions = BTreeMap::new();
+        if exact_air {
+            for army in self
+                .armies
+                .values()
+                .filter(|a| a.air_mission.is_some() || a.movement.is_some())
+            {
+                let Some(position) = army
+                    .air_mission
+                    .as_ref()
+                    .and_then(|mission| crate::commands::air_current_point(self, army, mission))
+                    .or_else(|| {
+                        radar_position(
+                            &self.config.air_centers,
+                            army.location,
+                            army.movement.as_ref(),
+                        )
+                    })
+                else {
+                    continue;
+                };
+                for id in &army.units {
+                    let Some(unit) = self
+                        .units
+                        .get(id)
+                        .filter(|u| u.hp > 0 && u.kind == UnitKind::Aircraft)
+                    else {
+                        continue;
+                    };
+                    aircraft_positions.insert(*id, position);
+                    if friendly_owners.contains(&army.owner) {
+                        let range = self
+                            .stats_for_unit(unit)
+                            .effective_radar_range_km()
+                            .saturating_add(
+                                u32::from(self.tech_vision_bonus(unit.owner, unit.kind))
+                                    * VISION_KM_PER_LEVEL,
+                            );
+                        let ranges = air_sensors.entry(position).or_default();
+                        ranges.0 = ranges.0.max(range);
+                        if self.stats_for_unit(unit).low_flight {
+                            ranges.1 = ranges.1.max(range);
+                        }
+                    }
+                }
+            }
+        }
+        let mut air_contacts = BTreeSet::new();
+        let mut air_identified = BTreeSet::new();
+        if !air_sensors.is_empty() {
+            for unit in self.units.values().filter(|u| {
+                u.hp > 0 && !friendly_owners.contains(&u.owner) && !self.unit_is_stealth(u)
+            }) {
+                let Some(position) = aircraft_positions.get(&unit.id).copied().or_else(|| {
+                    radar_position(
+                        &self.config.air_centers,
+                        unit.location,
+                        unit.movement.as_ref(),
+                    )
+                }) else {
+                    continue;
+                };
+                for (&center, &(range, low_range)) in &air_sensors {
+                    if range == 0 || center[1].abs_diff(position[1]) > range.saturating_mul(9100) {
+                        continue;
+                    }
+                    let distance = crate::commands::air_point_distance_km(center, position);
+                    if distance <= range {
+                        if unit.kind == UnitKind::Aircraft
+                            || (low_range > 0 && distance <= low_range)
+                        {
+                            air_identified.insert(unit.id);
+                            break;
+                        }
+                        air_contacts.insert(unit.id);
+                    }
+                }
+            }
+        }
 
         // Visão direta das unidades amigas. Ela é separada da visão territorial
         // para que uma construção ou uma província conhecida não revele, por si
@@ -587,7 +671,9 @@ impl GameState {
             if !friendly_owners.contains(&unit.owner) {
                 continue;
             }
-            if unit.kind == UnitKind::Aircraft && !active_air_units.contains(&unit.id) {
+            if unit.kind == UnitKind::Aircraft
+                && (exact_air || !active_air_units.contains(&unit.id))
+            {
                 continue;
             }
             let base_sight = if unit.kind == UnitKind::Aircraft {
@@ -636,6 +722,17 @@ impl GameState {
             })
             .map(|u| u.location)
             .collect();
+        let friendly_stationary_provinces: BTreeSet<_> = self
+            .units
+            .values()
+            .filter(|unit| {
+                unit.hp > 0
+                    && unit.movement.is_none()
+                    && friendly_owners.contains(&unit.owner)
+                    && !active_air_units.contains(&unit.id)
+            })
+            .map(|unit| unit.location)
+            .collect();
         let force_is_visible = |owner: PlayerId,
                                 location: ProvinceId,
                                 movement: Option<&Movement>,
@@ -645,12 +742,8 @@ impl GameState {
             }
             // O combate tem prioridade sobre a névoa. Apenas forças realmente
             // paradas juntas contam; atravessar a mesma província não revela tudo.
-            let engaged_with_friendly = movement.is_none()
-                && self.units.values().any(|unit| {
-                    unit.location == location
-                        && unit.movement.is_none()
-                        && friendly_owners.contains(&unit.owner)
-                });
+            let engaged_with_friendly =
+                movement.is_none() && friendly_stationary_provinces.contains(&location);
             if engaged_with_friendly {
                 return true;
             }
@@ -769,12 +862,13 @@ impl GameState {
             .units
             .iter()
             .filter(|(_, u)| {
-                force_is_visible(
-                    u.owner,
-                    u.location,
-                    u.movement.as_ref(),
-                    self.unit_is_stealth(u),
-                )
+                air_identified.contains(&u.id)
+                    || force_is_visible(
+                        u.owner,
+                        u.location,
+                        u.movement.as_ref(),
+                        self.unit_is_stealth(u),
+                    )
             })
             .map(|(&id, u)| {
                 let mut cloned = u.clone();
@@ -797,12 +891,13 @@ impl GameState {
             .armies
             .iter()
             .filter(|(_, a)| {
-                force_is_visible(
-                    a.owner,
-                    a.location,
-                    a.movement.as_ref(),
-                    self.army_is_stealth(a),
-                )
+                a.units.iter().any(|id| air_identified.contains(id))
+                    || force_is_visible(
+                        a.owner,
+                        a.location,
+                        a.movement.as_ref(),
+                        self.army_is_stealth(a),
+                    )
             })
             .map(|(&id, a)| {
                 let mut cloned = a.clone();
@@ -813,6 +908,8 @@ impl GameState {
                     cloned.air_mission = None;
                     cloned.home_base = None;
                     cloned.bombard_target = None;
+                    cloned.repeat_air_patrol_point = None;
+                    cloned.patrol_waypoints.clear();
                 }
                 (id, cloned)
             })
@@ -892,7 +989,9 @@ impl GameState {
                     .filter(|(anchor, _)| domain_radar.contains(anchor))
                     .min_by_key(|(_, distance)| *distance)
                     .map(|(anchor, _)| anchor);
-            if let Some(prov) = radar_location {
+            if let Some(prov) =
+                radar_location.or_else(|| air_contacts.contains(&u.id).then_some(u.location))
+            {
                 let (contact_prov, next_province, progress_milli) = match u.movement.as_ref() {
                     Some(mv) if !mv.path.is_empty() => {
                         let next = mv.path.front().copied();
@@ -907,6 +1006,7 @@ impl GameState {
                 radar_contacts_set.insert(RadarContact {
                     province: contact_prov,
                     signature: sig,
+                    air_only: radar_location.is_none(),
                     next_province,
                     progress_milli,
                 });
@@ -942,6 +1042,10 @@ impl GameState {
     /// - `Navy`: cobre Mar e Ar.
     /// - `AntiAir`: radar de longa distância dedicado a Ar.
     pub fn radar_coverage_for(&self, viewer: PlayerId) -> RadarCoverage {
+        self.radar_coverage(viewer, true)
+    }
+
+    fn radar_coverage(&self, viewer: PlayerId, include_aircraft: bool) -> RadarCoverage {
         let mut friendly = self.allies_of(viewer);
         friendly.insert(viewer);
         let max_id = self.provinces.keys().next_back().copied().unwrap_or(0) as usize;
@@ -983,7 +1087,9 @@ impl GameState {
                 continue;
             }
             let domains: &[usize] = match u.kind {
-                UnitKind::Aircraft if active_air_units.contains(&u.id) => &[0, 1, 2],
+                UnitKind::Aircraft if include_aircraft && active_air_units.contains(&u.id) => {
+                    &[0, 1, 2]
+                }
                 UnitKind::Navy => &[1, 2],
                 UnitKind::AntiAir => &[2],
                 _ => continue,
@@ -1855,6 +1961,8 @@ mod tests {
                 air_mission: None,
                 home_base: Some(4),
                 repeat_air_strike_target: None,
+                repeat_air_patrol_point: None,
+                patrol_waypoints: Default::default(),
                 refuel_ticks_left: 0,
                 aa_cooldown: 0,
                 ranged_cooldown_ticks: 0,
@@ -1926,6 +2034,7 @@ mod tests {
         assert!(v1.radar_contacts.contains(&RadarContact {
             province: 2,
             signature: DetectionSignature::GroundRadar,
+            air_only: false,
             next_province: None,
             progress_milli: None,
         }));
@@ -1950,6 +2059,8 @@ mod tests {
             home_base: 1,
             returning: false,
             point: None,
+            sortie: None,
+            leg_origin: None,
             patrol_fuel_ticks: 20,
             intercept_cooldown_ticks: 0,
         });
@@ -1970,8 +2081,58 @@ mod tests {
         assert!(v1.radar_contacts.contains(&RadarContact {
             province: 2,
             signature: DetectionSignature::GroundRadar,
+            air_only: false,
             next_province: None,
             progress_milli: None,
         }));
+
+        s.config.air_centers = BTreeMap::from([(1, [0, 0]), (2, [1_000_000, 0])]);
+        let view = s.visible_for(1);
+        assert!(!view.units.contains_key(&89));
+        assert!(!view.armies.contains_key(&enemy));
+        assert!(view
+            .radar_contacts
+            .iter()
+            .any(|contact| contact.air_only && contact.province == 2));
+
+        // Uma patrulha que tem a província como localização não está em combate terrestre.
+        s.units.get_mut(&88).unwrap().location = 2;
+        s.armies.get_mut(&air_id).unwrap().location = 2;
+        let view = s.visible_for(1);
+        assert!(!view.units.contains_key(&89));
+        assert!(!view.armies.contains_key(&enemy));
+        assert!(view.radar_contacts.iter().any(|contact| contact.air_only));
+
+        s.config.air_centers.insert(2, [20_000_000, 0]);
+        let view = s.visible_for(1);
+        assert!(!view.units.contains_key(&89));
+        assert!(view.radar_contacts.is_empty());
+
+        s.config.air_centers.insert(2, [1_000_000, 0]);
+        s.config
+            .units
+            .get_mut(&UnitKind::Aircraft)
+            .unwrap()
+            .low_flight = true;
+        let view = s.visible_for(1);
+        assert!(view.units.contains_key(&89));
+        assert!(view.armies.contains_key(&enemy));
     }
+}
+
+fn radar_position(
+    centers: &BTreeMap<ProvinceId, [i32; 2]>,
+    location: ProvinceId,
+    movement: Option<&Movement>,
+) -> Option<[i32; 2]> {
+    let from = *centers.get(&location)?;
+    let Some(movement) = movement else {
+        return Some(from);
+    };
+    let Some(to) = movement.path.front().and_then(|id| centers.get(id)) else {
+        return Some(from);
+    };
+    let total = movement.ticks_total.max(1);
+    let fraction = f64::from(total.saturating_sub(movement.ticks_left)) / f64::from(total);
+    Some(crate::commands::interpolate_air_point(from, *to, fraction))
 }

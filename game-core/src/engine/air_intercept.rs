@@ -295,6 +295,8 @@ mod tests {
             target,
             returning: false,
             point: None,
+            sortie: None,
+            leg_origin: None,
             patrol_fuel_ticks: 20,
             intercept_cooldown_ticks: 0,
         }

@@ -129,6 +129,8 @@ fn esquadroes_aereos_se_fundem_em_exercito_real_ao_pousar() {
             target: 2,
             returning: true,
             point: None,
+            sortie: None,
+            leg_origin: None,
             patrol_fuel_ticks: 0,
             intercept_cooldown_ticks: 0,
         });
@@ -155,7 +157,7 @@ fn esquadroes_aereos_se_fundem_em_exercito_real_ao_pousar() {
 }
 
 #[test]
-fn relatorio_de_baixa_identifica_exercito_visivel() {
+fn relatorio_de_baixa_mostra_alvo_e_hp_perdido() {
     let mut s = GameState::demo();
     let attacker = s.spawn_army_for_unit(Unit {
         id: 920,
@@ -166,7 +168,7 @@ fn relatorio_de_baixa_identifica_exercito_visivel() {
         movement: None,
         supplied: true,
     });
-    s.spawn_army_for_unit(Unit {
+    let defender = s.spawn_army_for_unit(Unit {
         id: 921,
         owner: 2,
         kind: UnitKind::Infantry,
@@ -183,7 +185,14 @@ fn relatorio_de_baixa_identifica_exercito_visivel() {
         .filter(|r| r.category == "Baixa Própria")
         .collect();
     assert_eq!(losses.len(), 1);
-    assert!(losses[0].detail.contains(&format!("exército #{attacker}")));
+    assert_eq!(
+        losses[0].detail,
+        format!("#921 · Infantaria · Exército #{defender} · −1 HP")
+    );
+    assert!(s.players[&1]
+        .intel_reports
+        .iter()
+        .any(|report| report.category == "Baixa Inimiga" && report.detail == losses[0].detail));
 }
 
 #[test]
@@ -871,6 +880,8 @@ fn patrulha_aerea_nao_contesta_suprimento_terrestre() {
         target: 2,
         returning: false,
         point: None,
+        sortie: None,
+        leg_origin: None,
         patrol_fuel_ticks: 300,
         intercept_cooldown_ticks: 0,
     });
@@ -2215,6 +2226,54 @@ fn voo_livre_usa_coordenadas_consume_combustivel_e_retorna() {
         supplied: true,
     });
     let point = [2_000_000, 500_000];
+    let mut timed = s.clone();
+    timed.config.air_sortie_ticks = 1_200;
+    timed.config.travel_time_scale = 600;
+    let first = [200_000, 0];
+    let second = [450_000, 100_000];
+    apply(
+        &mut timed,
+        1,
+        Command::FlyToPoint {
+            army,
+            point: first,
+            patrol: true,
+        },
+    )
+    .unwrap();
+    let reserved = timed.players[&1].fuel_aviation;
+    run(&mut timed, 2);
+    apply(
+        &mut timed,
+        1,
+        Command::FlyToPoint {
+            army,
+            point: second,
+            patrol: true,
+        },
+    )
+    .unwrap();
+    let mission = timed.armies[&army].air_mission.as_ref().unwrap();
+    assert_eq!(mission.point, Some(second));
+    assert_ne!(mission.leg_origin, Some([0, 0]));
+    assert_eq!(mission.sortie.as_ref().unwrap().ticks, 1_200);
+    assert_eq!(timed.players[&1].fuel_aviation, reserved);
+    apply(
+        &mut timed,
+        1,
+        Command::SetAirPatrolRoute {
+            army,
+            points: vec![second, first],
+        },
+    )
+    .unwrap();
+    run(&mut timed, 160);
+    assert_eq!(timed.armies[&army].repeat_air_patrol_point, Some(first));
+    apply(&mut timed, 1, Command::CancelArmyMove { army }).unwrap();
+    assert!(timed.armies[&army].air_mission.as_ref().unwrap().returning);
+    assert!(timed.armies[&army].patrol_waypoints.is_empty());
+    assert!(timed.armies[&army].repeat_air_patrol_point.is_none());
+
     let fuel = s.players[&1].fuel_aviation;
     apply(
         &mut s,

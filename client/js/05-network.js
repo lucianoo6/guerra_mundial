@@ -431,8 +431,10 @@ function processCasualtyReports(reports, notify) {
     const place = state?.provinces?.[province]?.name ?? `#${province}`;
     const detail = group.length > 1 ? `${group.length}× · ${place}` : place;
     if (notify) showGameToast({ type: 'casualty', title, message: detail, province });
-    const attribution = [...new Set(group.map(report => report.detail).filter(Boolean))];
-    pushEvent({ kind: 'intel', tick, category: title, text: [title, detail, ...attribution].join(' · '), province });
+    const targets = group.map(report => report.detail)
+      .filter(text => text?.includes(' HP'));
+    const text = targets.length ? [place, ...targets].join(' · ') : detail;
+    pushEvent({ kind: 'intel', tick, category: title, text, province });
   }
 }
 

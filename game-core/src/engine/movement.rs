@@ -42,6 +42,33 @@ pub(super) fn movement(state: &mut GameState) {
         }
     }
 
+    let repeat_patrols: Vec<_> = state
+        .armies
+        .values()
+        .filter_map(|army| {
+            (army.refuel_ticks_left == 0 && army.air_mission.is_none() && army.movement.is_none())
+                .then_some((army.id, army.owner, army.repeat_air_patrol_point?))
+        })
+        .collect();
+    for (army, owner, point) in repeat_patrols {
+        match apply(
+            state,
+            owner,
+            Command::FlyToPoint {
+                army,
+                point,
+                patrol: true,
+            },
+        ) {
+            Ok(()) | Err(CommandError::NotEnoughAviationFuel) => {}
+            Err(_) => {
+                if let Some(army) = state.armies.get_mut(&army) {
+                    army.repeat_air_patrol_point = None;
+                }
+            }
+        }
+    }
+
     // Ataques aéreos repetidos: pousa, conclui o reabastecimento e decola
     // novamente. A ordem é descartada se o contato deixar de ser válido.
     let repeat_strikes: Vec<(ArmyId, PlayerId, ProvinceId)> = state
@@ -59,7 +86,11 @@ pub(super) fn movement(state: &mut GameState) {
         if target_still_exists {
             // A missão repetida mantém o contato original durante o ciclo de
             // pouso/reabastecimento; não exige que outro radar o redescubra.
-            if let Some(player) = state.players.get_mut(&owner) {
+            if let Some(player) = state
+                .players
+                .get_mut(&owner)
+                .filter(|_| state.config.air_centers.is_empty())
+            {
                 player.recon_reveals.insert(target, state.tick + 2);
             }
         } else {
@@ -529,6 +560,28 @@ pub(super) fn movement(state: &mut GameState) {
         }
     }
     for (aid, mission) in patrol_returns {
+        let next = state.armies.get_mut(&aid).and_then(|army| {
+            let next = army.patrol_waypoints.pop_front()?;
+            if let Some(point) = army.repeat_air_patrol_point.replace(next) {
+                army.patrol_waypoints.push_back(point);
+            }
+            Some((army.owner, next))
+        });
+        if let Some((owner, point)) = next {
+            if apply(
+                state,
+                owner,
+                Command::FlyToPoint {
+                    army: aid,
+                    point,
+                    patrol: true,
+                },
+            )
+            .is_ok()
+            {
+                continue;
+            }
+        }
         start_air_return_or_crash(state, aid, mission);
         if state.armies.get(&aid).is_some_and(|a| {
             a.movement.is_none() && a.air_mission.is_none() && a.bombard_target.is_none()

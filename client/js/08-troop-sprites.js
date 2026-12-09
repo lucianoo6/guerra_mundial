@@ -57,7 +57,7 @@ function armyScreenDirection(army, now = performance.now()) {
   if (!map) return null;
   const mv = army.movement;
   if (airMissionLoiters(army.air_mission) && !army.air_mission.returning && (!mv || !mv.path || !mv.path.length)) {
-    const bearing = ((now * 0.025) + army.id * 47) % 360;
+    const bearing = patrolOrbitBearing(army);
     const mapBearing = typeof map.getBearing === 'function' ? (map.getBearing() || 0) : 0;
     const deg = ((bearing + 90 - mapBearing) % 360 + 360) % 360;
     return SPRITE_DIRECTIONS[Math.round(deg / 45) % 8];
@@ -66,6 +66,12 @@ function armyScreenDirection(army, now = performance.now()) {
   const navy = usesSeaMovementLine(army);
   let from = armyAnchor(army.location, mv.path[0], navy);
   let to = armyAnchor(mv.path[0], army.location, navy);
+  from = army.air_mission?.leg_origin?.map(value => value / 1e6) || from;
+  const flightPoint = army.air_mission?.point?.map(value => value / 1e6);
+  if (flightPoint) {
+    if (army.air_mission.returning) from = flightPoint;
+    else to = flightPoint;
+  }
   if (!from || !to) return null;
   if (navy) {
     // Direção do segmento do traçado marítimo onde o navio está agora.
@@ -83,6 +89,17 @@ function armyScreenDirection(army, now = performance.now()) {
   if (Math.hypot(dx, dy) < 0.5) return null;
   const deg = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
   return SPRITE_DIRECTIONS[Math.round(deg / 45) % 8];
+}
+
+function closestSpriteDirection(images, direction) {
+  const index = SPRITE_DIRECTIONS.indexOf(direction);
+  for (let step = 0; step <= 4; step++) {
+    const clockwise = SPRITE_DIRECTIONS[(index + step) % 8];
+    const counterclockwise = SPRITE_DIRECTIONS[(index - step + 8) % 8];
+    if (images?.[clockwise]) return clockwise;
+    if (images?.[counterclockwise]) return counterclockwise;
+  }
+  return direction;
 }
 
 function loadSpriteImage(url) {
@@ -179,7 +196,7 @@ function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
     : (definitionId && troopById[definitionId]) || troopByCategory[UNIT_KIND_CATEGORY[kind]];
   if (!troop) return null;
   m.spriteDir = armyScreenDirection(army) || m.spriteDir || SPRITE_DEFAULT_DIR;
-  const dir = m.spriteDir;
+  const dir = closestSpriteDirection(troop.images, m.spriteDir);
   const size = displayPx * troopScaleFactor(troop.scale_level);
   const small = size * scale * (window.devicePixelRatio || 1) <= SPRITE_HIRES_DEVICE_PX;
   const { key, entry } = requestTintedSprite(troop, dir, small, fac.color);

@@ -38,10 +38,11 @@
   "land_route_water_cost_pct": 300,
   "air_refuel_ticks": 300,
   "air_patrol_fuel_ticks": 3600,
+  "air_sortie_ticks": 1200,
   "aa_cooldown_ticks": 600,
   "refining": {
     "liters_per_barrel": 159,
-    "barrels_per_cycle": 50,
+    "barrels_per_cycle": 1000,
     "ground_fuel_pct": 72,
     "aviation_fuel_pct": 10,
     "byproducts_pct": 18,

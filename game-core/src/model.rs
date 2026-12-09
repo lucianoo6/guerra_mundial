@@ -218,6 +218,10 @@ pub struct AirMission {
     pub target: ProvinceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point: Option<[i32; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sortie: Option<AirSortie>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg_origin: Option<[i32; 2]>,
     #[serde(default)]
     pub returning: bool,
     /// Ticks restantes de combustível em patrulha aérea.
@@ -226,6 +230,13 @@ pub struct AirMission {
     /// Ticks até a patrulha poder interceptar de novo (0 = pronta).
     #[serde(default)]
     pub intercept_cooldown_ticks: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AirSortie {
+    pub launched_at: u64,
+    pub ticks: u32,
+    pub reserved_liters: i64,
 }
 
 /// Tipo de operação de espionagem (J8).
@@ -460,6 +471,10 @@ pub struct Army {
     /// Alvo de ataque aéreo repetido após pouso e reabastecimento.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat_air_strike_target: Option<ProvinceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_air_patrol_point: Option<[i32; 2]>,
+    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
+    pub patrol_waypoints: VecDeque<[i32; 2]>,
     /// Província costeira alvo de bombardeio naval contínuo (J7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard_target: Option<ProvinceId>,
@@ -721,6 +736,8 @@ impl GameState {
                 home_base: is_air.then_some(location),
                 air_mission: None,
                 repeat_air_strike_target: None,
+                repeat_air_patrol_point: None,
+                patrol_waypoints: Default::default(),
                 bombard_target: None,
                 amphibious: AmphibiousState::OnLand,
                 embark_canceling: false,
@@ -1338,6 +1355,8 @@ impl GameState {
                             home_base: None,
                             air_mission: None,
                             repeat_air_strike_target: None,
+                            repeat_air_patrol_point: None,
+                            patrol_waypoints: Default::default(),
                             bombard_target: None,
                             amphibious: AmphibiousState::OnLand,
                             embark_canceling: false,

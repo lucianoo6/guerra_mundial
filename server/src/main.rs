@@ -1109,6 +1109,7 @@ async fn admin_update_unit_config(
     }
     if kind != "Aircraft" {
         stats.flight_range_km = 0;
+        stats.low_flight = false;
     }
     if let Err(error) = validate_unit_stats(&stats) {
         return (

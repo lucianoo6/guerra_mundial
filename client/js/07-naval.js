@@ -169,6 +169,10 @@ function armyMoveFraction(army, now) {
   return Math.max(0, Math.min(1, (elapsedTicks + subTick) / total));
 }
 
+function patrolOrbitBearing(army) {
+  return ((Number(state?.tick || 0) % 120) * 3 + army.id * 47) % 360;
+}
+
 function getArmyPosition(army, now) {
   const mv = army.movement;
   const navy = usesSeaMovementLine(army);
@@ -176,14 +180,14 @@ function getArmyPosition(army, now) {
   if (army.amphibious?.state === 'Embarking') return armyAnchor(army.location, next, true);
   if (army.amphibious?.state === 'Disembarking') return armyAnchor(army.location, army.previous_location, true);
   const flightPoint = army.air_mission?.point?.map(n => n / 1e6);
-  const from = (army.air_mission?.returning && flightPoint) || armyAnchor(army.location, next, navy);
+  const from = (army.air_mission?.returning && flightPoint) || army.air_mission?.leg_origin?.map(n => n / 1e6) || armyAnchor(army.location, next, navy);
   if (airMissionLoiters(army.air_mission) && !army.air_mission.returning && next == null) {
     const center = flightPoint || centroids[army.air_mission.target] || from;
     if (!center) return from || null;
     const tankVision = state?.config?.units?.Tank?.vision_range ?? 2;
-    const orbitKm = Math.max(1, tankVision) * 112;
-    const bearing = ((now * 0.025) + army.id * 47) % 360;
-    return destinationKm(center, orbitKm, bearing);
+    const envelope = state?.config?.air_intercept_radius_km || Infinity;
+    const orbitKm = Math.min(Math.max(1, tankVision) * 112, envelope);
+    return wrapLonLat(destinationKm(center, orbitKm, patrolOrbitBearing(army)));
   }
   if (next == null) return from || null;
   const to = (!army.air_mission?.returning && flightPoint) || armyAnchor(next, army.location, navy);
@@ -413,7 +417,7 @@ function provinceHasAlliedAirbase(provinceId) {
   return Boolean(p && !p.is_sea && p.owner != null && isAlliedOrSelf(p.owner) && p.buildings?.Airbase?.hp > 0);
 }
 function airTransferTarget(provinceId, lngLat) {
-  if (!provinceHasAlliedAirbase(provinceId) || !centroids[provinceId]) return false;
+  if (state?.armies?.[selArmy]?.air_mission || !provinceHasAlliedAirbase(provinceId) || !centroids[provinceId]) return false;
   if (!lngLat) return true;
   const base = map.project(centroids[provinceId]);
   const cursor = map.project(lngLat);
@@ -425,7 +429,7 @@ function armyCanLaunchAirMission(army, target) {
 function airMissionBlockReason(army, target) {
   if (!army || !armyIsPureAir(army)) return 'AirUnitRequired';
   if (Number(army.refuel_ticks_left || 0) > 0) return 'AircraftRefueling';
-  if (army.air_mission) return 'AircraftOnMission';
+  if (army.air_mission) return army.air_mission.sortie ? null : 'AircraftOnMission';
   if (army.location === target) return 'AirTargetIsBase';
   if (!(state?.provinces?.[army.location]?.buildings?.Airbase?.hp > 0)) return 'AirbaseRequired';
   return null;
@@ -777,17 +781,17 @@ function updateOrderPreview(targetId, pt) {
       maritimePlan = maritimeReturn ? back : forward;
     }
     const startId = (orderMode === 'route' && routeWaypoints.length > 0)
-      ? routeWaypoints[routeWaypoints.length - 1]
+      ? (routeWaypoints.at(-1).id ?? routeWaypoints.at(-1))
       : (reverseCurrent || maritimeReturn ? army.location : (currentNext ?? army.location));
     const startCoord = (orderMode === 'route' && routeWaypoints.length > 0)
-      ? centroids[startId]
+      ? (routeWaypoints.at(-1).coord ?? centroids[startId])
       : (getArmyPosition(army, performance.now()) || centroids[army.location]);
 
     const previewUnits = (army.units || []).map(uid => state.units?.[uid]).filter(Boolean);
     const attackIsAir = orderMode === 'attack' && previewUnits.length > 0 && previewUnits.every(u => u.kind === 'Aircraft');
     const attackIsNaval = orderMode === 'attack' && previewUnits.some(u => u.kind === 'Navy') && state.provinces?.[army.location]?.is_sea && !pv?.is_sea;
 
-    const airFree = armyIsPureAir(army) && (orderMode === 'air_recon'
+    const airFree = armyIsPureAir(army) && (orderMode === 'air_recon' || orderMode === 'route'
       || (orderMode === 'move' && !airTransferTarget(targetId, pt && map.unproject(pt))));
     if (airFree && pt) {
       const point = map.unproject(pt);
@@ -795,7 +799,7 @@ function updateOrderPreview(targetId, pt) {
     }
     if (airFree || attackIsAir) {
       isAttack = attackIsAir;
-      actionLabel = attackIsAir ? '✈ ATACAR' : orderMode === 'move' ? '✈ VOAR ATÉ AQUI' : '👁 RECON AÉREO';
+      actionLabel = attackIsAir ? '✈ ATACAR' : orderMode === 'route' ? '✈ PONTO DA ROTA' : '👁 PATRULHAR AQUI';
       tipCls = attackIsAir ? 'is-attack' : 'is-recon';
       cursorCls = attackIsAir ? 'cursor-attack' : 'cursor-recon';
       color = attackIsAir ? '#ef4444' : '#22d3ee';
@@ -803,10 +807,10 @@ function updateOrderPreview(targetId, pt) {
       const distanceKm = startCoord && dstCoord ? haversineKm(startCoord, dstCoord) : Infinity;
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
-      else if (army.air_mission) blockedReason = 'Aeronave já está em missão aérea';
+      else if (army.air_mission && !army.air_mission.sortie) blockedReason = 'Aeronave já está em missão aérea';
       else if (Number(army.refuel_ticks_left || 0) > 0) blockedReason = `Reabastecendo na base (${formatEta(army.refuel_ticks_left)})`;
-      else if (!provinceHasAlliedAirbase(army.location)) blockedReason = 'Precisa de Base Aérea operacional na origem';
-      else if (distanceKm > maxKm || (!airFree && targetId === army.location)) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
+      else if (!army.air_mission && !provinceHasAlliedAirbase(army.location)) blockedReason = 'Precisa de Base Aérea operacional na origem';
+      else if (!army.air_mission && (distanceKm > maxKm || (!airFree && targetId === army.location))) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
       else metaText = `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
     } else if (armyIsPureAir(army) && (orderMode === 'move' || orderMode === 'route')) {
       actionLabel = orderMode === 'route' ? '✈ ROTA (BASE AÉREA)' : '✈ TRANSFERIR BASE';
@@ -1127,7 +1131,7 @@ function updateRoutesAndPositions(now) {
     if (startPos) {
       const coords = [startPos];
       for (const wp of routeWaypoints) {
-        const c = centroids[wp];
+        const c = wp.coord ?? centroids[wp];
         if (c) {
           coords.push(c);
           features.push({

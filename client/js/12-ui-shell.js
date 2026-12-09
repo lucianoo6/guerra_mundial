@@ -243,7 +243,11 @@ $('btnRouteMode').onclick = () => {
 };
 $('btnSendRoute').onclick = () => {
   if (selArmy == null || !routeWaypoints.length) return;
-  send({ type: 'MoveArmyRoute', army: selArmy, waypoints: routeWaypoints.slice() });
+  if (routeWaypoints[0]?.point && !routeWaypoints.every(wp => wp.base)) {
+    send({ type: 'SetAirPatrolRoute', army: selArmy, points: routeWaypoints.map(wp => wp.point) });
+  } else {
+    send({ type: 'MoveArmyRoute', army: selArmy, waypoints: routeWaypoints.map(wp => wp.id ?? wp) });
+  }
   orderMode = 'idle';
   routeWaypoints = [];
   clearOrderPreview();

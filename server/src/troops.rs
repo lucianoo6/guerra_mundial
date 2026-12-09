@@ -176,6 +176,7 @@ impl TroopStore {
             .ok_or("tropa não encontrada")?;
         if category_kind(&troop.category) != Some(UnitKind::Aircraft) {
             stats.flight_range_km = 0;
+            stats.low_flight = false;
         }
         troop.stats = Some(stats);
         let result = troop.clone();

@@ -603,6 +603,9 @@ pub struct UnitStats {
     /// Distância máxima de voo a partir da base, em quilômetros. Usado apenas por aeronaves.
     #[serde(default)]
     pub flight_range_km: u32,
+    /// Identifica forças de superfície no alcance visual de voo baixo.
+    #[serde(default)]
+    pub low_flight: bool,
     /// Alcance de detecção da unidade em quilômetros.
     #[serde(default)]
     pub radar_range_km: u32,
@@ -874,6 +877,8 @@ pub struct GameConfig {
     /// Duração padrão (ticks) de combustível em patrulha aérea.
     #[serde(default = "default_air_patrol_fuel_ticks")]
     pub air_patrol_fuel_ticks: u32,
+    #[serde(default)]
+    pub air_sortie_ticks: u32,
     /// Cooldown (ticks) do disparo automático passivo de baterias Antiaéreas (AA).
     #[serde(default = "default_aa_cooldown_ticks")]
     pub aa_cooldown_ticks: u32,
@@ -1004,6 +1009,7 @@ impl Default for GameConfig {
                 flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
+                low_flight: false,
                 max_hp: 100,
                 attack: 10,
                 defense: 3,
@@ -1037,6 +1043,7 @@ impl Default for GameConfig {
                 flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
+                low_flight: false,
                 max_hp: 150,
                 attack: 20,
                 defense: 6,
@@ -1074,6 +1081,7 @@ impl Default for GameConfig {
                 flight_range_km: 0,
                 radar_range_km: 112,
                 stealth: false,
+                low_flight: false,
                 max_hp: 200,
                 attack: 28,
                 defense: 8,
@@ -1111,6 +1119,7 @@ impl Default for GameConfig {
                 flight_range_km: 0,
                 radar_range_km: 250,
                 stealth: false,
+                low_flight: false,
                 max_hp: 90,
                 attack: 32,
                 defense: 2,
@@ -1148,6 +1157,7 @@ impl Default for GameConfig {
                 flight_range_km: 0,
                 radar_range_km: 224,
                 stealth: false,
+                low_flight: false,
                 max_hp: 110,
                 attack: 22,
                 defense: 5,
@@ -1181,6 +1191,7 @@ impl Default for GameConfig {
                 flight_range_km: default_air_mission_max_km(),
                 radar_range_km: 900,
                 stealth: false,
+                low_flight: false,
                 max_hp: 120,
                 attack: 34,
                 defense: 4,
@@ -1218,6 +1229,7 @@ impl Default for GameConfig {
                 flight_range_km: 0,
                 radar_range_km: 450,
                 stealth: false,
+                low_flight: false,
                 max_hp: 260,
                 attack: 30,
                 defense: 10,
@@ -1277,6 +1289,7 @@ impl Default for GameConfig {
             max_air_stack: default_max_air_stack(),
             air_refuel_ticks: default_air_refuel_ticks(),
             air_patrol_fuel_ticks: default_air_patrol_fuel_ticks(),
+            air_sortie_ticks: 0,
             aa_cooldown_ticks: default_aa_cooldown_ticks(),
             base_heal_per_interval: default_base_heal_per_interval(),
             missile_hp: default_missile_hp(),

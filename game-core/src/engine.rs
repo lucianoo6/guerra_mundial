@@ -363,66 +363,73 @@ fn apply_combat_damage(
     province: ProvinceId,
     attackers: impl IntoIterator<Item = (PlayerId, Option<ArmyId>)>,
 ) {
-    let Some(unit) = state.units.get_mut(&unit_id) else {
+    let Some(unit) = state.units.get(&unit_id) else {
         return;
     };
-    let was_alive = unit.hp > 0;
-    unit.hp = unit.hp.saturating_sub(damage);
-    if was_alive && damage > 0 && unit.hp > 0 {
+    let hp_before = unit.hp;
+    if hp_before <= 0 || damage <= 0 {
+        return;
+    }
+    let hp_after = hp_before.saturating_sub(damage);
+    let hp_lost = hp_before - hp_after.max(0);
+    let owner = unit.owner;
+    let lethal = hp_after <= 0;
+    let debug_enabled = tracing::enabled!(target: "combat", tracing::Level::DEBUG);
+    let attackers: BTreeSet<_> = if lethal || debug_enabled {
+        attackers
+            .into_iter()
+            .filter(|(attacker, _)| !state.are_allied(*attacker, owner))
+            .collect()
+    } else {
+        BTreeSet::new()
+    };
+    let army = if lethal || debug_enabled {
+        state.army_of_unit(unit_id)
+    } else {
+        None
+    };
+    if debug_enabled {
+        tracing::debug!(target: "combat", tick = state.tick, province, owner, unit_id,
+            kind = ?unit.kind, target_army = ?army, sources = ?attackers, damage, hp_lost,
+            hp_before, hp_after = hp_after.max(0), "Dano de combate");
+    }
+    if lethal && !attackers.is_empty() {
+        let name = state
+            .unit_definition_id(unit_id)
+            .and_then(|id| state.config.unit_definitions.get(id))
+            .map(|definition| definition.name.as_str())
+            .unwrap_or(match unit.kind {
+                UnitKind::Infantry => "Infantaria",
+                UnitKind::Mechanized => "Brigada mecanizada",
+                UnitKind::Tank => "Blindado",
+                UnitKind::Artillery => "Artilharia",
+                UnitKind::AntiAir => "Antiaérea",
+                UnitKind::Aircraft => "Aeronave",
+                UnitKind::Navy => "Embarcação",
+            });
+        let army_label = army
+            .map(|id| format!(" · Exército #{id}"))
+            .unwrap_or_default();
+        let identified = format!("#{unit_id} · {name}{army_label} · −{hp_lost} HP");
+        let viewers: BTreeSet<_> = attackers.into_iter().map(|(p, _)| p).collect();
+        for viewer in viewers {
+            let visible = state.visible_for(viewer).units.contains_key(&unit_id);
+            let detail = if visible {
+                identified.clone()
+            } else {
+                format!("Unidade não identificada · −{hp_lost} HP")
+            };
+            state.push_intel_report(viewer, province, "Baixa Inimiga", true, detail);
+        }
+        state.push_intel_report(owner, province, "Baixa Própria", false, identified);
+    }
+    if let Some(unit) = state.units.get_mut(&unit_id) {
+        unit.hp = hp_after;
+    }
+    if !lethal {
         let until = state
             .tick
             .saturating_add(u64::from(state.config.combat_recovery_delay_ticks));
         state.recovery_blocked_until.insert(unit_id, until);
-    }
-    if was_alive && unit.hp <= 0 {
-        let owner = unit.owner;
-        let attackers: BTreeSet<_> = attackers
-            .into_iter()
-            .filter(|(attacker, _)| !state.are_allied(*attacker, owner))
-            .collect();
-        if attackers.is_empty() {
-            return;
-        }
-        let visible = state.visible_for(owner);
-        let sources: BTreeSet<_> = attackers
-            .iter()
-            .map(|(player, army)| {
-                if let Some(army) = army.filter(|id| visible.armies.contains_key(id)) {
-                    let name = state
-                        .players
-                        .get(player)
-                        .map(|p| p.name.as_str())
-                        .unwrap_or("Inimigo");
-                    format!("{name} — exército #{army}")
-                } else {
-                    "força inimiga não identificada".to_string()
-                }
-            })
-            .collect();
-        state.push_intel_report(
-            owner,
-            province,
-            "Baixa Própria",
-            false,
-            format!(
-                "#{unit_id} · Ataque de {}",
-                sources.into_iter().collect::<Vec<_>>().join(", ")
-            ),
-        );
-        let mut by_player: BTreeMap<PlayerId, Vec<String>> = BTreeMap::new();
-        for (player, army) in attackers {
-            let entries = by_player.entry(player).or_default();
-            if let Some(army) = army {
-                entries.push(format!("#{army}"));
-            }
-        }
-        for (player, armies) in by_player {
-            let detail = if armies.is_empty() {
-                String::new()
-            } else {
-                format!("Seus exércitos {}", armies.join(", "))
-            };
-            state.push_intel_report(player, province, "Baixa Inimiga", true, detail);
-        }
     }
 }
