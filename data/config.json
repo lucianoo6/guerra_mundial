@@ -64,7 +64,7 @@
   "buildings": {
     "Barracks": {
       "cost": { "money": 500, "metal": 50, "oil": 0 },
-      "build_ticks": 36000,
+      "build_ticks": 3600,
       "max_hp": 120,
       "defense_bonus": 0,
       "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
@@ -74,7 +74,7 @@
     },
     "Factory": {
       "cost": { "money": 1100, "metal": 140, "oil": 45 },
-      "build_ticks": 36000,
+      "build_ticks": 3600,
       "max_hp": 160,
       "defense_bonus": 0,
       "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
@@ -84,7 +84,7 @@
     },
     "Airbase": {
       "cost": { "money": 1400, "metal": 160, "oil": 85 },
-      "build_ticks": 36000,
+      "build_ticks": 3600,
       "max_hp": 140,
       "defense_bonus": 0,
       "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
@@ -94,7 +94,7 @@
     },
     "Port": {
       "cost": { "money": 1250, "metal": 170, "oil": 60 },
-      "build_ticks": 36000,
+      "build_ticks": 3600,
       "max_hp": 150,
       "defense_bonus": 0,
       "income_bonus": { "money": 30, "metal": 0, "oil": 0 },
@@ -104,7 +104,7 @@
     },
     "SupplyDepot": {
       "cost": { "money": 800, "metal": 90, "oil": 45 },
-      "build_ticks": 36000,
+      "build_ticks": 3600,
       "max_hp": 110,
       "defense_bonus": 0,
       "income_bonus": { "money": 35, "metal": 5, "oil": 3 },
@@ -114,7 +114,7 @@
     },
     "Fortification": {
       "cost": { "money": 700, "metal": 110, "oil": 15 },
-      "build_ticks": 36000,
+      "build_ticks": 3600,
       "max_hp": 200,
       "defense_bonus": 5,
       "income_bonus": { "money": 0, "metal": 0, "oil": 0 },
@@ -124,7 +124,7 @@
     },
     "RadarStation": {
       "cost": { "money": 900, "metal": 110, "oil": 50 },
-      "build_ticks": 36000,
+      "build_ticks": 3600,
       "max_hp": 100,
       "defense_bonus": 0,
       "income_bonus": { "money": 0, "metal": 0, "oil": 0 },

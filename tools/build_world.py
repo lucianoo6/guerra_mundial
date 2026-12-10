@@ -15,9 +15,9 @@ Saída (pasta data/):
 
 Observação: dividir exige os arquivos 10m do Natural Earth (dezenas de MB no total).
 Eles ficam em data/cache/ depois do primeiro download.
-Só usa a biblioteca padrão do Python.
+Usa Node.js para acrescentar os entroncamentos das estradas após gerar o mapa base.
 """
-import argparse, json, math, urllib.request
+import argparse, json, math, shutil, subprocess, urllib.request
 from collections import defaultdict
 from pathlib import Path
 
@@ -488,6 +488,9 @@ def main():
     ap.add_argument("--marnet", default="data/cache/marnet_plus_20km.gpkg",
                     help="rede marítima do searoute (GeoPackage) para os traçados de navios; ausente = sem traçados")
     args = ap.parse_args()
+    node = shutil.which("node")
+    if not node:
+        ap.error("Node.js é necessário para calcular os entroncamentos terrestres")
 
     split = set() if args.split.lower() == "none" else {c.strip().upper() for c in args.split.split(",") if c.strip()}
     res = args.res or ("10m" if split else "110m")
@@ -619,8 +622,8 @@ def main():
         return max(1, round(haversine(any_pos(a), any_pos(b))))
 
     province_ids = {it["iso"]: it["id"] for it in items}
-    # Ligações entre centroides que atravessam mar aberto.
-    for first, second in (("MYS", "THA"), ("MYS", "SGP"), ("CA-NU", "CA-QC")):
+    # Ligações diretas removidas na revisão das travessias.
+    for first, second in (("MYS", "THA"), ("MYS", "SGP"), ("CA-NU", "CA-QC"), ("FIN", "NOR")):
         a, b = province_ids.get(first), province_ids.get(second)
         if a is not None and b is not None:
             adj[a].discard(b)
@@ -730,6 +733,8 @@ def main():
     print("Ilhas ligadas por mar:", ", ".join(by_id[i]["iso"] for i in islands) or "nenhuma")
     print(f"sea-routes.json: {len(sea_routes)} traçados ({dropped_routes} descartados por desvio) | "
           f"{len(routes_text) / 1e6:.2f} MB")
+    junction_script = Path(__file__).with_name("build_road_junctions.js")
+    subprocess.run([node, str(junction_script), str(out)], check=True)
     print("Gravado em", out.resolve())
 
 

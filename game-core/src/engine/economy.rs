@@ -82,8 +82,9 @@ pub(super) fn supplied_provinces(
                 np.owner.is_some_and(|o| state.are_allied(player, o))
                     && np.has_operational_building(BuildingKind::Port)
             } else {
-                // Terra para terra: província aliada.
-                np.owner.is_some_and(|o| state.are_allied(player, o))
+                // Entroncamentos conectam os trechos entre províncias aliadas.
+                state.road_junctions.contains(&np.id)
+                    || np.owner.is_some_and(|o| state.are_allied(player, o))
             };
             if can_propagate {
                 visited[nb_idx] = true;

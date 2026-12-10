@@ -51,8 +51,10 @@ async function init() {
       country: p.country || p.iso,
       terrain: p.terrain || 'Plains',
       isSea,
+      isRoadJunction: Boolean(p.road_junction),
       seaKind: isSea ? (p.sea_kind || 'ocean') : null,
     };
+    if (p.road_junction) return;
     if (isSea) seaGeo.features.push(f);
     else landGeo.features.push(f);
   });
@@ -336,7 +338,7 @@ async function init() {
       const aSea = Boolean(provMeta[a]?.isSea);
       netFeatures.push({
         type: 'Feature',
-        properties: { role: 'node', kind: aSea ? 'sea' : 'land', seaKind: provMeta[a]?.seaKind || '' },
+        properties: { role: 'node', kind: aSea ? 'sea' : (provMeta[a]?.isRoadJunction ? 'junction' : 'land'), seaKind: provMeta[a]?.seaKind || '' },
         geometry: { type: 'Point', coordinates: cA },
       });
       const nbs = worldGraph[rawId] || [];
@@ -457,6 +459,7 @@ async function init() {
           ['==', ['get', 'seaKind'], 'choke'], 3.8,
           ['==', ['get', 'seaKind'], 'coastal'], 2.8,
           ['==', ['get', 'kind'], 'sea'], 2.4,
+          ['==', ['get', 'kind'], 'junction'], 2.8,
           1.8,
         ],
         'circle-color': [
@@ -464,6 +467,7 @@ async function init() {
           ['==', ['get', 'seaKind'], 'choke'], 'rgba(250, 204, 21, 0.85)',
           ['==', ['get', 'seaKind'], 'coastal'], 'rgba(56, 189, 248, 0.72)',
           ['==', ['get', 'kind'], 'sea'], 'rgba(56, 189, 248, 0.48)',
+          ['==', ['get', 'kind'], 'junction'], 'rgba(226, 232, 240, 0.85)',
           'rgba(226, 232, 240, 0.36)',
         ],
         'circle-stroke-color': 'rgba(4, 9, 15, 0.75)',
@@ -927,7 +931,7 @@ function renderLabels() {
       if (lon < bounds.getWest() || lon > bounds.getEast() ||
           lat < bounds.getSouth() || lat > bounds.getNorth()) continue;
       const meta = provMeta[pid];
-      if (!meta) continue;
+      if (!meta || meta.isRoadJunction) continue;
       const pt = map.project([lon, lat]);
       const el = document.createElement('div');
       el.className = 'map-label province';

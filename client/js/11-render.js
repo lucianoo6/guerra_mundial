@@ -305,7 +305,9 @@ function render() {
       const fogOpacity = pr.visible ? 0.0 : (radar ? 0.62 : 0.78);
       const key = `${mapLayerMode}|${c}|${ownerOpacity}|${fogOpacity}|${radar}`;
       if (appliedVisual.get(pr.id) !== key) {
-        map.setFeatureState({ source: 'prov', id: pr.id }, { color: c, ownerOpacity, fogOpacity, radar });
+        if (!provMeta[pr.id]?.isRoadJunction) {
+          map.setFeatureState({ source: 'prov', id: pr.id }, { color: c, ownerOpacity, fogOpacity, radar });
+        }
         appliedVisual.set(pr.id, key);
       }
     });

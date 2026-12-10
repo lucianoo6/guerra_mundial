@@ -4147,3 +4147,60 @@ fn patrulha_agressiva_dispara_da_posicao_na_orbita() {
         .any(|report| report.category == "Rajada aérea"
             && report.detail.contains(&format!("−{loss} HP"))));
 }
+
+#[test]
+fn infantaria_muda_de_estrada_no_entroncamento_sem_conquista() {
+    let mut s = GameState::demo();
+    let template = s.provinces[&1].clone();
+    for (id, neighbors) in [
+        (101, vec![102]),
+        (102, vec![101, 103, 104, 105]),
+        (103, vec![102]),
+        (104, vec![102]),
+        (105, vec![102]),
+    ] {
+        s.provinces.insert(
+            id,
+            Province {
+                id,
+                owner: None,
+                neighbors: neighbors.into_iter().map(|id| Neighbor { id, km: 50, sea: false }).collect(),
+                victory_points: 0,
+                ..template.clone()
+            },
+        );
+    }
+    s.road_junctions.insert(102);
+    s.players.get_mut(&1).unwrap().fuel_ground = 100_000;
+    let army = s.spawn_army_for_unit(Unit {
+        id: 990,
+        owner: 1,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 101,
+        movement: None,
+        supplied: true,
+    });
+    apply(&mut s, 1, Command::MoveArmy { army, to: 103 }).unwrap();
+    let mut march = s.armies[&army].movement.clone().unwrap();
+    march.ticks_total = 20;
+    march.ticks_left = 10;
+    let elapsed = march.ticks_left;
+    crate::commands::set_army_movement(&mut s, army, Some(march));
+    apply(&mut s, 1, Command::MoveArmyToRoadPoint {
+        army, from: 102, to: 104, progress_per_mille: 500,
+    }).unwrap();
+    let march = s.armies[&army].movement.as_ref().unwrap();
+    assert_eq!(s.armies[&army].location, 101);
+    assert_eq!(march.ticks_left, elapsed);
+    assert_eq!(march.path, VecDeque::from([102, 104]));
+
+    apply(&mut s, 1, Command::MoveArmy { army, to: 102 }).unwrap();
+    let remaining = s.armies[&army].movement.as_ref().unwrap().ticks_left;
+    for _ in 0..remaining {
+        movement(&mut s);
+    }
+    assert_eq!(s.armies[&army].location, 102);
+    super::conquest::capture(&mut s);
+    assert_eq!(s.provinces[&102].owner, None);
+}

@@ -1711,7 +1711,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                         .config
                         .air_centers
                         .iter()
-                        .filter(|(id, _)| state.provinces.contains_key(id))
+                        .filter(|(id, _)| state.provinces.contains_key(id) && !state.road_junctions.contains(id))
                         .min_by_key(|(_, center)| air_point_distance_km(**center, point))
                         .map(|(&id, _)| id)
                         .ok_or(CommandError::InvalidTarget)?;

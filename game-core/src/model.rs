@@ -653,6 +653,8 @@ pub struct Player {
 pub struct GameState {
     pub tick: u64,
     pub provinces: BTreeMap<ProvinceId, Province>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub road_junctions: BTreeSet<ProvinceId>,
     pub players: BTreeMap<PlayerId, Player>,
     pub units: BTreeMap<UnitId, Unit>,
     #[serde(default)]
@@ -1211,7 +1213,11 @@ impl GameState {
         let key_vp = s.config.key_province_vp.max(1);
         for wp in &world.provinces {
             let is_sea = wp.is_sea || wp.terrain == Terrain::Sea;
-            let is_key = !is_sea && scenario.key_provinces.iter().any(|c| c == &wp.iso);
+            let is_junction = wp.country == "JCT";
+            if is_junction {
+                s.road_junctions.insert(wp.id);
+            }
+            let is_key = !is_sea && !is_junction && scenario.key_provinces.iter().any(|c| c == &wp.iso);
             s.provinces.insert(
                 wp.id,
                 Province {
@@ -1225,7 +1231,7 @@ impl GameState {
                     buildings: BTreeMap::new(),
                     morale: 100,
                     occupation_ticks: 0,
-                    victory_points: if is_sea {
+                    victory_points: if is_sea || is_junction {
                         0
                     } else if is_key {
                         key_vp
@@ -1244,7 +1250,7 @@ impl GameState {
                 let matches: Vec<(ProvinceId, &str)> = world
                     .provinces
                     .iter()
-                    .filter(|p| !p.is_sea && (&p.iso == code || &p.country == code))
+                    .filter(|p| !p.is_sea && !s.road_junctions.contains(&p.id) && (&p.iso == code || &p.country == code))
                     .map(|p| (p.id, p.iso.as_str()))
                     .collect();
                 if matches.is_empty() {

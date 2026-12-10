@@ -32,7 +32,7 @@ pub(super) fn capture(state: &mut GameState) {
         if has_hostiles(state, &set) {
             continue;
         }
-        if state.provinces.get(&pid).is_none_or(|p| p.is_sea) {
+        if state.road_junctions.contains(&pid) || state.provinces.get(&pid).is_none_or(|p| p.is_sea) {
             for a in state.armies.values_mut() {
                 if a.location == pid && a.attack_target == Some(pid) {
                     a.attack_target = None;

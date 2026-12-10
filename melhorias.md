@@ -409,3 +409,10 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Países de uma província recebem no início a diferença positiva de cinco horas de renda líquida em 1×, calculada por recurso em relação à mediana dos países com várias províncias.
 
 - Reajustadas as estradas Suécia–Finlândia e Chile–Peru para cruzarem a fronteira por terra, com distância recalculada e traçado usado pelos marcadores e pela mira de parada. Removidas as estradas diretas Bornéu–Singapura e Nunavut–Québec que atravessavam o mar.
+
+- Removida a estrada direta Finlândia–Noruega. O caminho terrestre entre elas passa pela Suécia.
+
+## 10/12/2026 — Entroncamentos terrestres
+
+- O gerador verifica o mapa inteiro e conecta as estradas nos cruzamentos em terra. O mapa mundial atual ganhou 41 entroncamentos, incluindo conexões em rotas ligadas ao Chile.
+- A tropa pode mudar de estrada no cruzamento e continuar até um ponto do outro trecho. Os entroncamentos não têm dono, renda ou pontos de vitória.
