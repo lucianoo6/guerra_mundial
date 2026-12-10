@@ -70,13 +70,14 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
             return;
         }
         AirMissionKind::Patrol | AirMissionKind::Intercept => {
+            let route_fuel_cap = state.config.air_patrol_route_fuel_ticks;
             if let Some(a) = state
                 .armies
                 .get_mut(&aid)
                 .filter(|a| !a.patrol_waypoints.is_empty())
             {
                 if let Some(mission) = a.air_mission.as_mut() {
-                    mission.patrol_fuel_ticks = mission.patrol_fuel_ticks.min(60);
+                    mission.patrol_fuel_ticks = mission.patrol_fuel_ticks.min(route_fuel_cap);
                 }
             }
             let until = state.tick + mission.patrol_fuel_ticks.max(1) as u64;

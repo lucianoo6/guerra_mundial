@@ -191,7 +191,7 @@ function spriteDisplayPx() {
 function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
   if (!troopByCategory) return null;
   const definitionId = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
-  const troop = armyUsesTransport(army) ? troopById[TRANSPORT_SHIP_ID]
+  const troop = armyUsesTransport(army) ? troopById[transportShipId()]
     : (definitionId && troopById[definitionId]) || troopByCategory[UNIT_KIND_CATEGORY[kind]];
   if (!troop) return null;
   m.spriteDir = armyScreenDirection(army) || m.spriteDir || SPRITE_DEFAULT_DIR;

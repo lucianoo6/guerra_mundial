@@ -306,7 +306,7 @@ function renderProductionButtons() {
   lastProdSig = sig;
   grid.replaceChildren();
 
-  const definitions = Object.values(state?.config?.unit_definitions || {}).filter(def => def.id !== TRANSPORT_SHIP_ID);
+  const definitions = Object.values(state?.config?.unit_definitions || {}).filter(def => def.id !== transportShipId());
   const choices = definitions.map(def => ({ kind: def.kind, definitionId: def.id, name: def.name, stats: def.stats }));
   for (const kind of UNIT_ORDER) {
     if (!definitions.some(def => def.kind === kind)) {

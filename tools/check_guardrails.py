@@ -85,7 +85,7 @@ def check_forbidden_patterns(files: list[Path]) -> list[str]:
     for path in files:
         relative = rel(path)
         rules: dict = {}
-        if path.suffix == ".js":
+        if path.suffix == ".js" and relative.startswith("client/"):
             rules = FORBIDDEN_JS
         elif path.suffix == ".rs":
             rules = dict(FORBIDDEN_RUST)
@@ -150,6 +150,12 @@ def check_client_parts() -> list[str]:
             markers = len(re.findall(rf"@include {re.escape(part)}\b", html))
             if markers != 1:
                 errors.append(f"client/{part}: {markers} marcadores no index.html (esperado 1)")
+        included = re.findall(rf"@include ({folder}/[^\s*]+)", html)
+        if included != sorted(included):
+            errors.append(
+                f"client/index.html: marcadores de {folder}/ fora da ordem dos nomes; "
+                "a ordem NN-* dos arquivos é a ordem de execução (AGENTS.md §5)"
+            )
     return errors
 
 

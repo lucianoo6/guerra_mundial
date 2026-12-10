@@ -805,39 +805,6 @@ function detectProgressEvents() {
   prevOwnedProvs = curOwned;
 }
 
-function applyStaticI18n() {
-  document.documentElement.lang = currentLang;
-  document.title = t('pageTitle');
-  document.querySelectorAll('[data-i18n]').forEach(el => {
-    el.textContent = t(el.dataset.i18n);
-  });
-  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-    el.placeholder = t(el.dataset.i18nPlaceholder);
-  });
-  document.querySelectorAll('[data-i18n-title]').forEach(el => {
-    el.title = t(el.dataset.i18nTitle);
-  });
-  if ($('langSelect')) $('langSelect').value = currentLang;
-  if ($('btnNotifyToggle')) $('btnNotifyToggle').textContent = browserAlertsEnabled ? t('alertsOn') : t('alertsOff');
-  if ($('chatChanLabel')) $('chatChanLabel').textContent = $('chatChan').value === 'allies' ? t('chanAllies') : t('chanGlobal');
-  if ($('status')) {
-    const isOn = $('led')?.classList.contains('on');
-    $('status').textContent = isOn ? t('online') : t('offline');
-  }
-  if (!accountProfile && $('accountBadge')) $('accountBadge').textContent = t('guest');
-  buildTerrainLegend();
-  fillSlotSelect();
-  lastRosterSig = '';
-  lastBldgSig = '';
-  lastProdSig = '';
-  lastTechSig = '';
-  lastIntelSig = '';
-  lastVpSig = '';
-  setActiveTab(activeTab, false);
-  renderEventsFeed();
-  if (state) render();
-}
-
 async function api(url, opts = {}) {
   const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
   if (accountToken) headers['Authorization'] = 'Bearer ' + accountToken;
@@ -846,4 +813,3 @@ async function api(url, opts = {}) {
   if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
   return data;
 }
-

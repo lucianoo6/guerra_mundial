@@ -375,8 +375,7 @@ fn apply_combat_damage(
     let hp_lost = hp_before - hp_after.max(0);
     let owner = unit.owner;
     let lethal = hp_after <= 0;
-    let debug_enabled = tracing::enabled!(target: "combat", tracing::Level::DEBUG);
-    let attackers: BTreeSet<_> = if lethal || debug_enabled {
+    let attackers: BTreeSet<_> = if lethal {
         attackers
             .into_iter()
             .filter(|(attacker, _)| !state.are_allied(*attacker, owner))
@@ -384,16 +383,11 @@ fn apply_combat_damage(
     } else {
         BTreeSet::new()
     };
-    let army = if lethal || debug_enabled {
+    let army = if lethal {
         state.army_of_unit(unit_id)
     } else {
         None
     };
-    if debug_enabled {
-        tracing::debug!(target: "combat", tick = state.tick, province, owner, unit_id,
-            kind = ?unit.kind, target_army = ?army, sources = ?attackers, damage, hp_lost,
-            hp_before, hp_after = hp_after.max(0), "Dano de combate");
-    }
     if lethal && !attackers.is_empty() {
         let name = state
             .unit_definition_id(unit_id)

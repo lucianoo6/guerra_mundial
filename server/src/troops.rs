@@ -375,6 +375,16 @@ pub fn category_kind(category: &str) -> Option<UnitKind> {
     }
 }
 
+/// Configuração com o catálogo real de `troops/` aplicado, como o servidor faz ao iniciar.
+/// Usado por testes que carregam cenários com modelos de tropa (`starting_unit_models`).
+#[cfg(test)]
+pub(crate) fn with_repo_troops(mut config: GameConfig) -> GameConfig {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../troops");
+    let store = TroopStore::load(root).expect("troops/registry.json do repositório deve carregar");
+    config.unit_definitions = store.definitions(&config);
+    config
+}
+
 fn mirrored_directions() -> [(&'static str, &'static str, &'static str); 3] {
     [
         ("noroeste", "nordeste", "scaleX(-1)"),

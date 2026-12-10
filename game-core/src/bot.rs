@@ -106,8 +106,10 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
                     continue;
                 }
                 if let Some(np) = state.provinces.get(&nb.id) {
-                    if !np.is_sea && !state.road_junctions.contains(&np.id)
-                        && !np.owner.is_some_and(|o| state.are_allied(player, o)) {
+                    if !np.is_sea
+                        && !state.road_junctions.contains(&np.id)
+                        && !np.owner.is_some_and(|o| state.are_allied(player, o))
+                    {
                         frontier.insert(pid);
                         break;
                     }
@@ -526,8 +528,11 @@ fn next_step_to_frontline(
         if !p.is_sea
             && !p.owner.is_some_and(|o| state.are_allied(player, o))
             && !state.road_junctions.contains(&p.id)
-            && (frontier.is_empty() || state.is_coastal(p.id)
-                || p.neighbors.iter().any(|n| state.road_junctions.contains(&n.id)))
+            && (frontier.is_empty()
+                || state.is_coastal(p.id)
+                || p.neighbors
+                    .iter()
+                    .any(|n| state.road_junctions.contains(&n.id)))
             && visited.insert(p.id)
         {
             queue.push_back(p.id);
@@ -547,8 +552,10 @@ fn next_step_to_frontline(
             }
             if let Some(np) = state.provinces.get(&nb.id) {
                 // Só propaga por províncias próprias/aliadas ou mar (para atravessar até o alvo).
-                if np.is_sea || state.road_junctions.contains(&np.id)
-                    || np.owner.is_some_and(|o| state.are_allied(player, o)) {
+                if np.is_sea
+                    || state.road_junctions.contains(&np.id)
+                    || np.owner.is_some_and(|o| state.are_allied(player, o))
+                {
                     visited.insert(nb.id);
                     next_hop.insert(nb.id, cur);
                     queue.push_back(nb.id);

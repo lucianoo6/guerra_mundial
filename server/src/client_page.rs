@@ -47,6 +47,10 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../client/js/03-state-ui-core.js"),
     ),
     (
+        "js/04-map-labels.js",
+        include_str!("../../client/js/04-map-labels.js"),
+    ),
+    (
         "js/04-map-setup.js",
         include_str!("../../client/js/04-map-setup.js"),
     ),
@@ -61,6 +65,10 @@ const PARTS: &[(&str, &str)] = &[
     (
         "js/07-naval.js",
         include_str!("../../client/js/07-naval.js"),
+    ),
+    (
+        "js/07-order-preview.js",
+        include_str!("../../client/js/07-order-preview.js"),
     ),
     (
         "js/08-troop-sprites.js",

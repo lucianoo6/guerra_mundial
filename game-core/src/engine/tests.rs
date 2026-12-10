@@ -3501,7 +3501,7 @@ fn tropa_embarcada_usa_defesa_do_transporte_e_nao_ataca() {
     let mut s = GameState::demo();
     let mut stats = s.config.unit(UnitKind::Navy).clone();
     stats.defense = 10_000;
-    let ship_id = crate::config::GameConfig::TRANSPORT_SHIP_ID.to_string();
+    let ship_id = crate::config::GameConfig::default().transport_ship_id;
     s.config.unit_definitions.insert(
         ship_id.clone(),
         crate::config::UnitDefinition {
@@ -4111,7 +4111,7 @@ fn patrulha_agressiva_dispara_da_posicao_na_orbita() {
         patrol_fuel_ticks: 20,
         intercept_cooldown_ticks: 0,
     };
-    s.tick = u64::from(air) % 5;
+    s.tick = air % 5;
     let from = crate::commands::air_current_point(&s, &s.armies[&air], &mission).unwrap();
     assert_ne!(from, [0, 0]);
     s.armies.get_mut(&air).unwrap().air_mission = Some(mission);
@@ -4164,7 +4164,14 @@ fn infantaria_muda_de_estrada_no_entroncamento_sem_conquista() {
             Province {
                 id,
                 owner: None,
-                neighbors: neighbors.into_iter().map(|id| Neighbor { id, km: 50, sea: false }).collect(),
+                neighbors: neighbors
+                    .into_iter()
+                    .map(|id| Neighbor {
+                        id,
+                        km: 50,
+                        sea: false,
+                    })
+                    .collect(),
                 victory_points: 0,
                 ..template.clone()
             },
@@ -4187,9 +4194,17 @@ fn infantaria_muda_de_estrada_no_entroncamento_sem_conquista() {
     march.ticks_left = 10;
     let elapsed = march.ticks_left;
     crate::commands::set_army_movement(&mut s, army, Some(march));
-    apply(&mut s, 1, Command::MoveArmyToRoadPoint {
-        army, from: 102, to: 104, progress_per_mille: 500,
-    }).unwrap();
+    apply(
+        &mut s,
+        1,
+        Command::MoveArmyToRoadPoint {
+            army,
+            from: 102,
+            to: 104,
+            progress_per_mille: 500,
+        },
+    )
+    .unwrap();
     let march = s.armies[&army].movement.as_ref().unwrap();
     assert_eq!(s.armies[&army].location, 101);
     assert_eq!(march.ticks_left, elapsed);

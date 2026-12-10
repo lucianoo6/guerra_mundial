@@ -457,16 +457,32 @@ mod tests {
             .expect("data/config.json inválido");
         let tree: TechTreeFile = serde_json::from_str(include_str!("../../data/techs.json"))
             .expect("data/techs.json inválido");
-        let state =
-            game_core::GameState::from_data_with_config(&world, &sc, cfg.with_tech_tree(tree))
-                .expect("cenário mundial 50 nações deve inicializar sem erro");
+        let state = game_core::GameState::from_data_with_config(
+            &world,
+            &sc,
+            crate::troops::with_repo_troops(cfg.with_tech_tree(tree)),
+        )
+        .expect("cenário mundial 50 nações deve inicializar sem erro");
         assert_eq!(state.players.len(), 50);
         assert_eq!(
             state.armies.len(),
             50,
             "cada nação deve iniciar com 1 exército"
         );
-        assert_eq!(state.units.len(), 150, "50 nações x 3 unidades iniciais");
+        let expected_units: usize = sc
+            .players
+            .iter()
+            .map(|p| p.starting_units.len() + p.starting_unit_models.len())
+            .sum();
+        assert!(
+            expected_units >= 150,
+            "cada nação inicia com ao menos 3 unidades"
+        );
+        assert_eq!(
+            state.units.len(),
+            expected_units,
+            "unidades iniciais = tipos + modelos de tropa definidos no cenário"
+        );
         assert_eq!(state.victory_points_target, Some(220));
         let key_count = state
             .provinces

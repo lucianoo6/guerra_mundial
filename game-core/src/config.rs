@@ -2,6 +2,9 @@ use crate::model::{ArmorClass, BuildingKind, ProvinceId, Resources, Terrain, Uni
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod defaults;
+pub use defaults::{default_buildings, default_techs};
+
 /// Modificadores táticos de um bioma/terreno.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerrainStats {
@@ -349,6 +352,26 @@ fn default_legacy_salvo_travel() -> bool {
     true
 }
 
+fn default_transport_ship_id() -> String {
+    "rfa-lyme-bay".to_string()
+}
+
+fn default_legacy_salvo_base_ticks() -> u32 {
+    50
+}
+
+fn default_legacy_salvo_ticks_per_km() -> u32 {
+    2
+}
+
+fn default_salvo_travel_time_divisor() -> u32 {
+    24
+}
+
+fn default_air_patrol_route_fuel_ticks() -> u32 {
+    60
+}
+
 fn default_air_patrol_fuel_ticks() -> u32 {
     30
 }
@@ -369,221 +392,11 @@ fn default_one_u32() -> u32 {
     1
 }
 
-pub fn default_buildings() -> BTreeMap<BuildingKind, BuildingStats> {
-    BTreeMap::from([
-        (
-            BuildingKind::Barracks,
-            BuildingStats {
-                cost: Resources {
-                    money: 180,
-                    metal: 20,
-                    oil: 0,
-                },
-                build_ticks: 6,
-                max_hp: 120,
-                defense_bonus: 0,
-                income_bonus: Resources::default(),
-                vision_bonus: 0,
-                is_supply_hub: false,
-                required_tech: None,
-            },
-        ),
-        (
-            BuildingKind::Factory,
-            BuildingStats {
-                cost: Resources {
-                    money: 320,
-                    metal: 50,
-                    oil: 15,
-                },
-                build_ticks: 10,
-                max_hp: 160,
-                defense_bonus: 0,
-                income_bonus: Resources::default(),
-                vision_bonus: 0,
-                is_supply_hub: false,
-                required_tech: None,
-            },
-        ),
-        (
-            BuildingKind::Airbase,
-            BuildingStats {
-                cost: Resources {
-                    money: 380,
-                    metal: 60,
-                    oil: 35,
-                },
-                build_ticks: 12,
-                max_hp: 140,
-                defense_bonus: 0,
-                income_bonus: Resources::default(),
-                vision_bonus: 1,
-                is_supply_hub: false,
-                required_tech: None,
-            },
-        ),
-        (
-            BuildingKind::Port,
-            BuildingStats {
-                cost: Resources {
-                    money: 360,
-                    metal: 65,
-                    oil: 25,
-                },
-                build_ticks: 12,
-                max_hp: 150,
-                defense_bonus: 0,
-                income_bonus: Resources {
-                    money: 20,
-                    metal: 0,
-                    oil: 0,
-                },
-                vision_bonus: 1,
-                is_supply_hub: false,
-                required_tech: None,
-            },
-        ),
-        (
-            BuildingKind::SupplyDepot,
-            BuildingStats {
-                cost: Resources {
-                    money: 260,
-                    metal: 35,
-                    oil: 20,
-                },
-                build_ticks: 8,
-                max_hp: 110,
-                defense_bonus: 0,
-                income_bonus: Resources {
-                    money: 25,
-                    metal: 3,
-                    oil: 2,
-                },
-                vision_bonus: 0,
-                is_supply_hub: true,
-                required_tech: None,
-            },
-        ),
-        (
-            BuildingKind::Fortification,
-            BuildingStats {
-                cost: Resources {
-                    money: 240,
-                    metal: 45,
-                    oil: 5,
-                },
-                build_ticks: 8,
-                max_hp: 200,
-                defense_bonus: 5,
-                income_bonus: Resources::default(),
-                vision_bonus: 0,
-                is_supply_hub: false,
-                required_tech: None,
-            },
-        ),
-        (
-            BuildingKind::RadarStation,
-            BuildingStats {
-                cost: Resources {
-                    money: 280,
-                    metal: 40,
-                    oil: 20,
-                },
-                build_ticks: 9,
-                max_hp: 100,
-                defense_bonus: 0,
-                income_bonus: Resources::default(),
-                vision_bonus: 2,
-                is_supply_hub: false,
-                required_tech: Some("radar_network".to_string()),
-            },
-        ),
-    ])
-}
-
-pub fn default_techs() -> BTreeMap<String, TechDef> {
-    let list = vec![
-        TechDef {
-            id: "field_logistics".into(),
-            name: "Logística de Campanha".into(),
-            description: "Otimiza comboios e rotas de suprimento, aumentando a velocidade de Infantaria e Artilharia em 15%.".into(),
-            cost: Resources { money: 200, metal: 20, oil: 15 },
-            research_ticks: 15,
-            prerequisites: vec![],
-            effects: vec![
-                TechEffect::UnitSpeedBonus { kind: UnitKind::Infantry, percent: 15 },
-                TechEffect::UnitSpeedBonus { kind: UnitKind::Artillery, percent: 15 },
-            ],
-        },
-        TechDef {
-            id: "mechanized_doctrine".into(),
-            name: "Doutrina Mecanizada".into(),
-            description: "Libera a unidade Brigada Mecanizada e aumenta a velocidade dos Blindados em 10%.".into(),
-            cost: Resources { money: 320, metal: 45, oil: 30 },
-            research_ticks: 20,
-            prerequisites: vec!["field_logistics".into()],
-            effects: vec![
-                TechEffect::UnlockUnit { kind: UnitKind::Mechanized },
-                TechEffect::UnitSpeedBonus { kind: UnitKind::Tank, percent: 10 },
-            ],
-        },
-        TechDef {
-            id: "composite_armor".into(),
-            name: "Blindagem Composta".into(),
-            description: "Reforça a proteção estrutural de Blindados e Brigadas Mecanizadas (+3 de defesa).".into(),
-            cost: Resources { money: 300, metal: 55, oil: 20 },
-            research_ticks: 18,
-            prerequisites: vec![],
-            effects: vec![
-                TechEffect::UnitDefenseBonus { kind: UnitKind::Tank, bonus: 3 },
-                TechEffect::UnitDefenseBonus { kind: UnitKind::Mechanized, bonus: 3 },
-            ],
-        },
-        TechDef {
-            id: "radar_network".into(),
-            name: "Rede de Radar".into(),
-            description: "Desbloqueia a construção Estação de Radar e amplia o alcance de visão da Aviação (+1).".into(),
-            cost: Resources { money: 260, metal: 40, oil: 20 },
-            research_ticks: 16,
-            prerequisites: vec![],
-            effects: vec![
-                TechEffect::UnlockBuilding { kind: BuildingKind::RadarStation },
-                TechEffect::UnitVisionBonus { kind: UnitKind::Aircraft, bonus: 1 },
-            ],
-        },
-        TechDef {
-            id: "air_defense_grid".into(),
-            name: "Defesa Antiaérea Móvel".into(),
-            description: "Libera a unidade Bateria Antiaérea, especializada em abater aviação inimiga.".into(),
-            cost: Resources { money: 340, metal: 50, oil: 25 },
-            research_ticks: 20,
-            prerequisites: vec!["radar_network".into()],
-            effects: vec![TechEffect::UnlockUnit { kind: UnitKind::AntiAir }],
-        },
-        TechDef {
-            id: "precision_ballistics".into(),
-            name: "Balística de Precisão".into(),
-            description: "Sistemas de tiro guiado aumentam o ataque da Artilharia (+25%) e da Marinha (+15%).".into(),
-            cost: Resources { money: 380, metal: 60, oil: 30 },
-            research_ticks: 22,
-            prerequisites: vec!["composite_armor".into()],
-            effects: vec![
-                TechEffect::UnitAttackBonus { kind: UnitKind::Artillery, percent: 25 },
-                TechEffect::UnitAttackBonus { kind: UnitKind::Navy, percent: 15 },
-            ],
-        },
-        TechDef {
-            id: "tactical_missiles".into(),
-            name: "Mísseis Táticos Guiados".into(),
-            description: "Habilita o lançamento de mísseis convencionais de longo alcance a partir de Fábricas ou Bases Aéreas (interceptáveis por Antiaérea).".into(),
-            cost: Resources { money: 420, metal: 80, oil: 40 },
-            research_ticks: 24,
-            prerequisites: vec!["precision_ballistics".into()],
-            effects: vec![],
-        },
-    ];
-    list.into_iter().map(|t| (t.id.clone(), t)).collect()
-}
+/// Velocidade de projétil usada quando a unidade não define `projectile_speed_km_per_hour`.
+const DEFAULT_PROJECTILE_SPEED_KM_PER_HOUR: u32 = 7200;
+/// Intervalo entre salvas usado quando a unidade não define `salvo_interval_ticks`.
+const DEFAULT_GROUND_SALVO_INTERVAL_TICKS: u32 = 150;
+const DEFAULT_NAVAL_SALVO_INTERVAL_TICKS: u32 = 200;
 
 /// Estatísticas e balanceamento de um tipo de unidade (orientado por dados).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -654,7 +467,7 @@ fn default_vision() -> u8 {
 impl UnitStats {
     pub fn projectile_speed(&self) -> u32 {
         if self.projectile_speed_km_per_hour == 0 {
-            7200
+            DEFAULT_PROJECTILE_SPEED_KM_PER_HOUR
         } else {
             self.projectile_speed_km_per_hour
         }
@@ -664,9 +477,9 @@ impl UnitStats {
         if self.salvo_interval_ticks > 0 {
             self.salvo_interval_ticks
         } else if kind == UnitKind::Navy {
-            200
+            DEFAULT_NAVAL_SALVO_INTERVAL_TICKS
         } else {
-            150
+            DEFAULT_GROUND_SALVO_INTERVAL_TICKS
         }
     }
 
@@ -782,6 +595,17 @@ pub struct GameConfig {
     pub combat_recovery_delay_ticks: u32,
     #[serde(default = "default_legacy_salvo_travel")]
     pub legacy_salvo_travel: bool,
+    /// Modo legado: ticks fixos de voo de cada salva, somados a `legacy_salvo_ticks_per_km` × distância.
+    #[serde(default = "default_legacy_salvo_base_ticks")]
+    pub legacy_salvo_base_ticks: u32,
+    #[serde(default = "default_legacy_salvo_ticks_per_km")]
+    pub legacy_salvo_ticks_per_km: u32,
+    /// Divisor de compressão de tempo aplicado ao voo das salvas (os dois modos).
+    #[serde(default = "default_salvo_travel_time_divisor")]
+    pub salvo_travel_time_divisor: u32,
+    /// Definição (`troops/registry.json`) usada como navio de transporte de tropas.
+    #[serde(default = "default_transport_ship_id")]
+    pub transport_ship_id: String,
     /// Bônus de defesa quando um exército está fortificado/defendendo (J4).
     #[serde(default = "default_fortify_defense_bonus")]
     pub fortify_defense_bonus: i32,
@@ -881,6 +705,9 @@ pub struct GameConfig {
     /// Duração padrão (ticks) de combustível em patrulha aérea.
     #[serde(default = "default_air_patrol_fuel_ticks")]
     pub air_patrol_fuel_ticks: u32,
+    /// Teto de combustível (ticks) de uma patrulha com rota de pontos definida.
+    #[serde(default = "default_air_patrol_route_fuel_ticks")]
+    pub air_patrol_route_fuel_ticks: u32,
     #[serde(default)]
     pub air_sortie_ticks: u32,
     #[serde(default)]
@@ -912,11 +739,10 @@ pub struct GameConfig {
 }
 
 impl GameConfig {
-    pub const TRANSPORT_SHIP_ID: &'static str = "rfa-lyme-bay";
-
     pub fn transport_ship_stats(&self) -> &UnitStats {
-        self.definition_stats(Some(Self::TRANSPORT_SHIP_ID), UnitKind::Navy)
+        self.definition_stats(Some(&self.transport_ship_id), UnitKind::Navy)
     }
+
     pub fn unit(&self, kind: UnitKind) -> &UnitStats {
         self.units
             .get(&kind)
@@ -1264,6 +1090,10 @@ impl Default for GameConfig {
             unsupplied_attrition: 1,
             combat_recovery_delay_ticks: default_combat_recovery_delay_ticks(),
             legacy_salvo_travel: default_legacy_salvo_travel(),
+            legacy_salvo_base_ticks: default_legacy_salvo_base_ticks(),
+            legacy_salvo_ticks_per_km: default_legacy_salvo_ticks_per_km(),
+            salvo_travel_time_divisor: default_salvo_travel_time_divisor(),
+            transport_ship_id: default_transport_ship_id(),
             fortify_defense_bonus: default_fortify_defense_bonus(),
             assault_attack_percent: default_assault_attack_percent(),
             building_combat_damage: default_building_combat_damage(),
@@ -1297,6 +1127,7 @@ impl Default for GameConfig {
             max_air_stack: default_max_air_stack(),
             air_refuel_ticks: default_air_refuel_ticks(),
             air_patrol_fuel_ticks: default_air_patrol_fuel_ticks(),
+            air_patrol_route_fuel_ticks: default_air_patrol_route_fuel_ticks(),
             air_sortie_ticks: 0,
             aggressive_air_patrol: false,
             aa_cooldown_ticks: default_aa_cooldown_ticks(),

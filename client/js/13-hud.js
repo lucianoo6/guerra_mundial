@@ -139,7 +139,7 @@ function renderUnitPanel(army) {
 
   const definitionId = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
   const transporting = armyUsesTransport(army);
-  const troop = transporting ? troopById?.[TRANSPORT_SHIP_ID]
+  const troop = transporting ? troopById?.[transportShipId()]
     : (definitionId && troopById[definitionId]) || (troopByCategory && troopByCategory[UNIT_KIND_CATEGORY[mainKind]]) || null;
   const facColor = factionOf(army.owner)?.color || '#38bdf8';
 
@@ -204,7 +204,7 @@ function renderUnitPanel(army) {
     $('upLoc').textContent = t('upAt', { p: here });
   }
   $('upAtk').textContent = String(transporting ? 0 : atk);
-  const shipStats = state.config?.unit_definitions?.[TRANSPORT_SHIP_ID]?.stats ?? state.config?.units?.Navy;
+  const shipStats = state.config?.unit_definitions?.[transportShipId()]?.stats ?? state.config?.units?.Navy;
   $('upDef').textContent = String(transporting ? (shipStats?.defense ?? 0) : def);
   $('upSpd').textContent = Number.isFinite(minSpd) ? String(minSpd) : '—';
   $('upHp').textContent = String(hp);
