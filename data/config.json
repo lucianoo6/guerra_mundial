@@ -1,5 +1,7 @@
 {
   "income_interval": 60,
+  "single_province_head_start_hours": 5,
+  "starting_resources": { "money": 10000, "metal": 1500, "oil": 318000 },
   "victory_control_percent": 60,
   "key_province_vp": 5,
   "unsupplied_attack_percent": 50,

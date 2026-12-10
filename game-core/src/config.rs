@@ -762,6 +762,10 @@ impl UnitStats {
 /// Configuração global de regras e balanceamento da partida.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameConfig {
+    #[serde(default = "default_starting_resources")]
+    pub starting_resources: Resources,
+    #[serde(default)]
+    pub single_province_head_start_hours: u32,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub air_centers: BTreeMap<ProvinceId, [i32; 2]>,
     pub income_interval: u64,
@@ -1250,6 +1254,8 @@ impl Default for GameConfig {
         );
 
         Self {
+            starting_resources: default_starting_resources(),
+            single_province_head_start_hours: 0,
             air_centers: BTreeMap::new(),
             income_interval: 10,
             victory_control_percent: 60,
@@ -1304,5 +1310,13 @@ impl Default for GameConfig {
             buildings: default_buildings(),
             techs: default_techs(),
         }
+    }
+}
+
+fn default_starting_resources() -> Resources {
+    Resources {
+        money: 1_000,
+        metal: 100,
+        oil: 100_000,
     }
 }

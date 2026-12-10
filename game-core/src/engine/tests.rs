@@ -2243,6 +2243,29 @@ fn voo_livre_usa_coordenadas_consume_combustivel_e_retorna() {
     .unwrap();
     let reserved = timed.players[&1].fuel_aviation;
     run(&mut timed, 2);
+    let mut limited = timed.clone();
+    limited
+        .config
+        .units
+        .get_mut(&UnitKind::Aircraft)
+        .unwrap()
+        .flight_range_km = 40;
+    assert_eq!(
+        apply(
+            &mut limited,
+            1,
+            Command::FlyToPoint {
+                army,
+                point: second,
+                patrol: true
+            }
+        ),
+        Err(CommandError::OutOfRange)
+    );
+    assert_eq!(
+        limited.armies[&army].air_mission.as_ref().unwrap().point,
+        Some(first)
+    );
     apply(
         &mut timed,
         1,
@@ -2640,6 +2663,7 @@ fn e2_partida_so_de_bots_termina_por_condicao_de_vitoria() {
                 provinces: vec!["NOR".into()],
                 capital: None,
                 starting_units: vec![UnitKind::Infantry, UnitKind::Infantry, UnitKind::Tank],
+                starting_unit_models: Vec::new(),
                 research_speed_pct: 100,
                 starting_techs: vec![],
                 resource_multipliers: None,
@@ -2650,6 +2674,7 @@ fn e2_partida_so_de_bots_termina_por_condicao_de_vitoria() {
                 provinces: vec!["LES".into()],
                 capital: None,
                 starting_units: vec![UnitKind::Infantry, UnitKind::Tank],
+                starting_unit_models: Vec::new(),
                 research_speed_pct: 100,
                 starting_techs: vec![],
                 resource_multipliers: None,
@@ -2660,6 +2685,7 @@ fn e2_partida_so_de_bots_termina_por_condicao_de_vitoria() {
                 provinces: vec!["SUL".into()],
                 capital: None,
                 starting_units: vec![UnitKind::Infantry],
+                starting_unit_models: Vec::new(),
                 research_speed_pct: 100,
                 starting_techs: vec![],
                 resource_multipliers: None,
@@ -4114,4 +4140,10 @@ fn patrulha_agressiva_dispara_da_posicao_na_orbita() {
     s.tick = salvo.impact_tick;
     combat(&mut s);
     assert!(s.units[&882].hp < 100);
+    let loss = 100 - s.units[&882].hp;
+    assert!(s.players[&1]
+        .intel_reports
+        .iter()
+        .any(|report| report.category == "Rajada aérea"
+            && report.detail.contains(&format!("−{loss} HP"))));
 }

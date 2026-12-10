@@ -5,12 +5,12 @@ use crate::migrations::CURRENT_SCHEMA_VERSION;
 use crate::vp_history::{VpHistory, VpHistoryResponse, VpPlayer};
 use game_core::{
     apply, decide_bot_commands, state_hash, tick, Command, CommandError, GameConfig, GameState,
-    MatchReplay, PlayerId, RecordedCommand, Scenario, UnitDefinition, World,
+    MatchReplay, PlayerId, RecordedCommand, Scenario, UnitDefinition, UnitKind, World,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{broadcast, Notify};
@@ -832,10 +832,25 @@ async fn post_attack_webhook(
     Ok(())
 }
 
+#[derive(Deserialize)]
+pub struct StartingUnitsUpdate {
+    pub starting_units: Vec<UnitKind>,
+    pub starting_unit_models: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct StartingUnitsCountry {
+    pub id: PlayerId,
+    pub name: String,
+    pub iso3: Option<String>,
+    pub starting_units: Vec<UnitKind>,
+    pub starting_unit_models: Vec<String>,
+}
+
 pub struct MatchManager {
     rooms: Mutex<BTreeMap<String, Arc<MatchRoom>>>,
     world: Arc<World>,
-    scenarios: BTreeMap<String, Arc<Scenario>>,
+    scenarios: RwLock<BTreeMap<String, Arc<Scenario>>>,
     default_scenario: String,
     config: std::sync::RwLock<GameConfig>,
     tick_duration: Duration,
@@ -857,7 +872,7 @@ impl MatchManager {
         Self {
             rooms: Mutex::new(BTreeMap::new()),
             world: Arc::new(world),
-            scenarios,
+            scenarios: RwLock::new(scenarios),
             default_scenario: "south_america".to_string(),
             config: std::sync::RwLock::new(config),
             tick_duration,
@@ -867,8 +882,84 @@ impl MatchManager {
     }
 
     pub fn with_scenario(mut self, key: impl Into<String>, scenario: Scenario) -> Self {
-        self.scenarios.insert(key.into(), Arc::new(scenario));
+        self.scenarios
+            .get_mut()
+            .unwrap()
+            .insert(key.into(), Arc::new(scenario));
         self
+    }
+
+    pub fn world_starting_units(&self) -> Result<Vec<StartingUnitsCountry>, String> {
+        let scenarios = self.scenarios.read().unwrap();
+        let world = scenarios
+            .get("world_50")
+            .ok_or("Cenário mundial indisponível.")?;
+        Ok(world
+            .players
+            .iter()
+            .map(|country| StartingUnitsCountry {
+                id: country.id,
+                name: country.name.clone(),
+                iso3: country.provinces.first().and_then(|code| {
+                    self.world
+                        .provinces
+                        .iter()
+                        .find(|p| p.country == *code || p.iso == *code)
+                        .map(|p| p.country.clone())
+                }),
+                starting_units: country.starting_units.clone(),
+                starting_unit_models: country.starting_unit_models.clone(),
+            })
+            .collect())
+    }
+
+    pub fn update_world_starting_units(
+        &self,
+        player: PlayerId,
+        update: StartingUnitsUpdate,
+        path: &std::path::Path,
+    ) -> Result<(), String> {
+        {
+            let config = self.config.read().unwrap();
+            for id in &update.starting_unit_models {
+                if !config.unit_definitions.contains_key(id) {
+                    return Err(format!("Modelo desconhecido no catálogo: {id}"));
+                }
+            }
+        }
+        let mut scenarios = self.scenarios.write().unwrap();
+        if !scenarios.contains_key("world_50") {
+            return Err("Cenário mundial indisponível.".into());
+        }
+        // Preserva os outros campos do cenário, inclusive ajustes externos ao painel.
+        let original = std::fs::read(path).map_err(|err| format!("Ler cenário: {err}"))?;
+        let mut document: serde_json::Value = serde_json::from_slice(&original)
+            .map_err(|err| format!("Interpretar cenário: {err}"))?;
+        let country = document["players"]
+            .as_array_mut()
+            .and_then(|players| {
+                players
+                    .iter_mut()
+                    .find(|value| value["id"].as_u64() == Some(u64::from(player)))
+            })
+            .ok_or("País não encontrado no cenário.")?;
+        country["starting_units"] =
+            serde_json::to_value(update.starting_units).map_err(|err| err.to_string())?;
+        country["starting_unit_models"] =
+            serde_json::to_value(update.starting_unit_models).map_err(|err| err.to_string())?;
+
+        let updated: Scenario =
+            serde_json::from_value(document.clone()).map_err(|err| err.to_string())?;
+        let json = serde_json::to_string_pretty(&document).map_err(|err| err.to_string())?;
+        let temp = path.with_extension(format!("{}.tmp", random_token()));
+        let result =
+            std::fs::write(&temp, format!("{json}\n")).and_then(|()| std::fs::rename(&temp, path));
+        if let Err(error) = result {
+            let _ = std::fs::remove_file(&temp);
+            return Err(format!("Salvar cenário: {error}"));
+        }
+        scenarios.insert("world_50".into(), Arc::new(updated));
+        Ok(())
     }
 
     pub fn load_record(&self, mut record: MatchRecord, start_ticks: bool) -> Arc<MatchRoom> {
@@ -948,12 +1039,15 @@ impl MatchManager {
         let sc_key = scenario_id.unwrap_or(&self.default_scenario);
         let scenario = self
             .scenarios
+            .read()
+            .unwrap()
             .get(sc_key)
+            .cloned()
             .ok_or_else(|| format!("Cenário desconhecido: '{sc_key}'"))?;
         let seed = u64::from_le_bytes(random_bytes::<8>());
         let config = self.config.read().unwrap().clone();
         let state =
-            GameState::from_data_with_config(&self.world, scenario, config)?.with_seed(seed);
+            GameState::from_data_with_config(&self.world, &scenario, config)?.with_seed(seed);
         let bot_players: BTreeSet<PlayerId> = if fill_bots {
             state.players.keys().copied().collect()
         } else {
@@ -1074,6 +1168,63 @@ mod tests {
     use super::*;
     use game_core::{Neighbor, Resources, Terrain, UnitKind, WorldProvince};
 
+    #[test]
+    fn world_starting_units_are_saved_and_used_by_new_matches() {
+        let (world, scenario) = test_world();
+        let source = serde_json::json!({
+            "players": [
+                {"id":1,"name":"Brasil","provinces":["BRA"],"resource_multipliers":{"money_pct":119}},
+                {"id":2,"name":"Argentina","provinces":["ARG"],"starting_units":["Tank"]}
+            ]
+        });
+        let path = std::env::temp_dir().join(format!("starting-units-{}.json", random_token()));
+        std::fs::write(&path, serde_json::to_vec(&source).unwrap()).unwrap();
+        let mut config = GameConfig::default();
+        config.unit_definitions.insert(
+            "archer".into(),
+            UnitDefinition {
+                id: "archer".into(),
+                name: "Archer".into(),
+                kind: UnitKind::Artillery,
+                stats: config.unit(UnitKind::Artillery).clone(),
+            },
+        );
+        let manager =
+            MatchManager::new(world, scenario, config, Duration::from_secs(1), None, None)
+                .with_scenario("world_50", serde_json::from_value(source.clone()).unwrap());
+        let update = StartingUnitsUpdate {
+            starting_units: vec![UnitKind::Infantry; 2],
+            starting_unit_models: vec!["archer".into(); 3],
+        };
+        manager
+            .update_world_starting_units(1, update, &path)
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let _ = std::fs::remove_file(path);
+        assert_eq!(
+            saved["players"][0]["resource_multipliers"],
+            source["players"][0]["resource_multipliers"]
+        );
+        assert_eq!(saved["players"][1], source["players"][1]);
+        let room = manager
+            .create_match_full(None, None, None, Some("world_50"), false, false)
+            .unwrap();
+        let state = room.state.lock().unwrap();
+        assert_eq!(
+            state.units.values().filter(|unit| unit.owner == 1).count(),
+            5
+        );
+        assert_eq!(
+            state
+                .unit_definitions
+                .values()
+                .filter(|id| *id == "archer")
+                .count(),
+            3
+        );
+    }
+
     fn test_world() -> (World, Scenario) {
         let inc = Resources {
             money: 50,
@@ -1122,6 +1273,7 @@ mod tests {
                     provinces: vec!["BRA".into()],
                     capital: None,
                     starting_units: vec![],
+                    starting_unit_models: Vec::new(),
                     research_speed_pct: 100,
                     starting_techs: vec![],
                     resource_multipliers: None,
@@ -1132,6 +1284,7 @@ mod tests {
                     provinces: vec!["ARG".into()],
                     capital: None,
                     starting_units: vec![],
+                    starting_unit_models: Vec::new(),
                     research_speed_pct: 100,
                     starting_techs: vec![],
                     resource_multipliers: None,

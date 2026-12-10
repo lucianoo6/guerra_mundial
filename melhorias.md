@@ -393,3 +393,17 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - A Central de Eventos mostra a unidade abatida, o exército atingido e o HP efetivamente perdido no golpe final. Contatos ocultos continuam anônimos. O log combat em nível debug registra também ataques sem baixa e a origem do dano.
 
 - A patrulha aérea agressiva dispara rajadas contra forças de superfície detectadas dentro do alcance de ataque e radar. O disparo sai da posição atual da aeronave, usa a cadência da unidade e causa dano no impacto.
+
+- Desvios de voo respeitam a distância máxima à base de decolagem. A órbita diminui perto da borda para permanecer dentro do alcance.
+
+- Rajadas aéreas que causam dano sem abater a unidade agora mostram o HP perdido na Central de Eventos.
+
+- Cenários aceitam starting_unit_models com IDs do catálogo para criar modelos específicos nas tropas iniciais da capital, junto com as categorias de starting_units.
+
+- O painel de tropas permite escolher o país e salvar as quantidades iniciais de categorias e modelos do catálogo para partidas novas do cenário mundial.
+
+- O seletor de países mostra a imagem da bandeira antes de cada nome na lista e no campo selecionado.
+
+- Partidas novas distribuem um estoque inicial configurável de 10.000 em dinheiro, 1.500 em minério e 2.000 barris de petróleo bruto por país.
+
+- Países de uma província recebem no início a diferença positiva de cinco horas de renda líquida em 1×, calculada por recurso em relação à mediana dos países com várias províncias.

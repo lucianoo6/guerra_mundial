@@ -119,13 +119,42 @@ pub(super) fn combat(state: &mut GameState) {
             state.ranged_impacts.push(impact);
             continue;
         }
+        let air_salvo = impact
+            .visual
+            .as_ref()
+            .is_some_and(|visual| visual.coordinates.is_some());
+        let mut nonlethal_loss = 0i64;
         for (unit_id, damage) in impact.damage {
+            if air_salvo {
+                if let Some(unit) = state
+                    .units
+                    .get(&unit_id)
+                    .filter(|unit| damage > 0 && unit.hp > damage)
+                {
+                    if !state.are_allied(impact.attacker, unit.owner) {
+                        nonlethal_loss += i64::from(damage);
+                    }
+                }
+            }
             apply_combat_damage(
                 state,
                 unit_id,
                 damage,
                 impact.target_province,
                 [(impact.attacker, impact.attacker_army)],
+            );
+        }
+        if nonlethal_loss > 0 {
+            let source = impact
+                .attacker_army
+                .map(|id| format!(" do exército #{id}"))
+                .unwrap_or_default();
+            state.push_intel_report(
+                impact.attacker,
+                impact.target_province,
+                "Rajada aérea",
+                true,
+                format!("Rajada{source} acertou · −{nonlethal_loss} HP"),
             );
         }
     }

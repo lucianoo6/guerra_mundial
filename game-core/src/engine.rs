@@ -17,6 +17,7 @@ mod tests;
 use air::{passive_aa_defense, resolve_air_mission_arrival, start_air_return_or_crash};
 use combat::{combat, missiles};
 use conquest::{capture, check_victory};
+pub(crate) use economy::province_income_and_unit_upkeep;
 use economy::{construction, economy_and_supply, production, research};
 use movement::movement;
 

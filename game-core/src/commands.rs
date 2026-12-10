@@ -1819,8 +1819,13 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
                 province_dist_km
             };
             let unit_attack_range = army_max_attack_range_km(state, &members);
+            let range_distance = if airborne.is_some() {
+                province_dist_km
+            } else {
+                dist_km
+            };
             if mission != AirMissionKind::Ferry
-                && dist_km > army_max_flight_range_km(state, &members)
+                && range_distance > army_max_flight_range_km(state, &members)
             {
                 return Err(CommandError::OutOfRange);
             }
@@ -2671,11 +2676,15 @@ pub(crate) fn air_current_point(
         if mission.kind.loiters() && !mission.returning {
             let radius = u32::from(state.config.unit(UnitKind::Tank).vision_range.max(1)) * 112;
             let envelope = state.config.air_intercept_radius_km;
-            let distance = if envelope > 0 {
+            let mut distance = if envelope > 0 {
                 radius.min(envelope)
             } else {
                 radius
             };
+            if let Some(base) = center(mission.home_base) {
+                let range = army_max_flight_range_km(state, &army.units);
+                distance = distance.min(range.saturating_sub(air_point_distance_km(base, target)));
+            }
             let bearing = ((state.tick % 120) * 3 + u64::from(army.id) * 47) % 360;
             return Some(orbit_position(target, distance, bearing as u32));
         }

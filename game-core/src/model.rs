@@ -1165,6 +1165,9 @@ pub struct ScenarioPlayer {
     /// Unidades iniciais criadas como exército na capital do jogador (E1).
     #[serde(default)]
     pub starting_units: Vec<UnitKind>,
+    /// IDs de unidades do catálogo criadas na capital ao lado das unidades genéricas.
+    #[serde(default)]
+    pub starting_unit_models: Vec<String>,
     /// Velocidade de pesquisa da nação em percentual (100 = 1.00x).
     #[serde(default = "default_pct_100")]
     pub research_speed_pct: u16,
@@ -1301,11 +1304,7 @@ impl GameState {
                 Player {
                     id: sp.id,
                     name: sp.name.clone(),
-                    resources: Resources {
-                        money: 1000,
-                        metal: 100,
-                        oil: 100_000,
-                    },
+                    resources: s.config.starting_resources,
                     fuel_ground: 72_000,
                     fuel_aviation: 25_000,
                     refining: RefiningSettings::default(),
@@ -1317,28 +1316,57 @@ impl GameState {
                     intel_reports: Vec::new(),
                 },
             );
-            // E1: cria o exército inicial na capital do jogador, se configurado no cenário.
-            if !sp.starting_units.is_empty() {
-                if let Some(cap) = capital {
-                    let mut member_ids = Vec::with_capacity(sp.starting_units.len());
-                    for &kind in &sp.starting_units {
-                        let uid = s.next_unit_id;
-                        s.next_unit_id += 1;
-                        let max_hp = s.config.unit(kind).max_hp;
-                        s.units.insert(
-                            uid,
-                            Unit {
-                                id: uid,
-                                owner: sp.id,
-                                kind,
-                                hp: max_hp,
-                                location: cap,
-                                movement: None,
-                                supplied: true,
-                            },
-                        );
-                        member_ids.push(uid);
+            let mut initial_units: Vec<(UnitKind, Option<&str>)> =
+                sp.starting_units.iter().map(|&kind| (kind, None)).collect();
+            for id in &sp.starting_unit_models {
+                let definition = s.config.unit_definitions.get(id).ok_or_else(|| {
+                    format!(
+                        "{}: modelo inicial de tropa '{id}' não existe no catálogo",
+                        sp.name
+                    )
+                })?;
+                initial_units.push((definition.kind, Some(id.as_str())));
+            }
+            if let Some(cap) = capital.filter(|_| !initial_units.is_empty()) {
+                let mut members_by_domain = BTreeMap::<UnitDomain, Vec<UnitId>>::new();
+                for (kind, model) in initial_units {
+                    let uid = s.next_unit_id;
+                    s.next_unit_id += 1;
+                    let hp = s.config.definition_stats(model, kind).max_hp;
+                    s.units.insert(
+                        uid,
+                        Unit {
+                            id: uid,
+                            owner: sp.id,
+                            kind,
+                            hp,
+                            location: cap,
+                            movement: None,
+                            supplied: true,
+                        },
+                    );
+                    if let Some(model) = model {
+                        s.unit_definitions.insert(uid, model.to_string());
                     }
+                    members_by_domain
+                        .entry(kind.domain())
+                        .or_default()
+                        .push(uid);
+                }
+                if members_by_domain.contains_key(&UnitDomain::Air) {
+                    let max_hp = s.config.building(BuildingKind::Airbase).max_hp;
+                    s.provinces
+                        .get_mut(&cap)
+                        .unwrap()
+                        .buildings
+                        .entry(BuildingKind::Airbase)
+                        .or_insert(BuildingInstance {
+                            kind: BuildingKind::Airbase,
+                            hp: max_hp,
+                            max_hp,
+                        });
+                }
+                for (domain, units) in members_by_domain {
                     let aid = s.next_army_id.max(1);
                     s.next_army_id = aid + 1;
                     s.armies.insert(
@@ -1347,14 +1375,14 @@ impl GameState {
                             id: aid,
                             owner: sp.id,
                             location: cap,
-                            units: member_ids,
+                            units,
                             movement: None,
                             previous_location: None,
                             supplied: true,
                             stance: ArmyStance::Normal,
                             paused: false,
                             attack_target: None,
-                            home_base: None,
+                            home_base: (domain == UnitDomain::Air).then_some(cap),
                             air_mission: None,
                             repeat_air_strike_target: None,
                             repeat_air_patrol_point: None,
@@ -1371,7 +1399,57 @@ impl GameState {
                 }
             }
         }
+        s.apply_single_province_head_start();
         Ok(s)
+    }
+
+    fn apply_single_province_head_start(&mut self) {
+        let cycles = i64::from(self.config.single_province_head_start_hours) * 3600
+            / i64::try_from(self.config.income_interval.max(1)).unwrap_or(i64::MAX);
+        if cycles == 0 {
+            return;
+        }
+
+        let (income, upkeep) = crate::engine::province_income_and_unit_upkeep(self);
+        let net = |id| {
+            let g = income.get(&id).copied().unwrap_or_default();
+            let u = upkeep.get(&id).copied().unwrap_or_default();
+            [g.money - u.money, g.metal - u.metal, g.oil - u.oil]
+        };
+        let mut reference = [Vec::new(), Vec::new(), Vec::new()];
+        for player in self
+            .players
+            .values()
+            .filter(|player| player.core_provinces.len() > 1)
+        {
+            for (values, rate) in reference.iter_mut().zip(net(player.id)) {
+                values.push(rate);
+            }
+        }
+        if reference[0].is_empty() {
+            return;
+        }
+
+        let median = reference.map(|mut rates| {
+            rates.sort_unstable();
+            let mid = rates.len() / 2;
+            (rates[(rates.len() - 1) / 2] + rates[mid]) / 2
+        });
+        for player in self
+            .players
+            .values_mut()
+            .filter(|player| player.core_provinces.len() == 1)
+        {
+            let [money, metal, oil] = net(player.id);
+            let bonus = |reference: i64, rate: i64| {
+                reference.saturating_sub(rate).max(0).saturating_mul(cycles)
+            };
+            player.resources.add(Resources {
+                money: bonus(median[0], money),
+                metal: bonus(median[1], metal),
+                oil: bonus(median[2], oil),
+            });
+        }
     }
 }
 
@@ -1426,6 +1504,7 @@ mod tests {
                 provinces: vec!["AAA".into()],
                 capital: None,
                 starting_units: vec![],
+                starting_unit_models: Vec::new(),
                 research_speed_pct: 100,
                 starting_techs: vec![],
                 resource_multipliers: None,
@@ -1477,6 +1556,7 @@ mod tests {
                 provinces: vec!["XXX".into()],
                 capital: None,
                 starting_units: vec![],
+                starting_unit_models: Vec::new(),
                 research_speed_pct: 100,
                 starting_techs: vec![],
                 resource_multipliers: None,
@@ -1485,6 +1565,38 @@ mod tests {
         let s = GameState::from_data(&w, &sc).unwrap();
         assert_eq!(s.provinces[&1].owner, Some(1));
         assert_eq!(s.provinces[&2].owner, Some(1));
+
+        let mut w = w;
+        let mut small = w.provinces[0].clone();
+        small.id = 3;
+        small.iso = "YYY".into();
+        small.country = "YYY".into();
+        w.provinces.push(small);
+        let mut sc = sc;
+        let mut small_player = sc.players[0].clone();
+        small_player.id = 2;
+        small_player.provinces = vec!["YYY".into()];
+        sc.players.push(small_player);
+        let config = GameConfig {
+            income_interval: 60,
+            single_province_head_start_hours: 5,
+            ..GameConfig::default()
+        };
+        let base_resources = config.starting_resources;
+        let state = GameState::from_data_with_config(&w, &sc, config).unwrap();
+        assert_eq!(state.players[&1].resources, base_resources);
+        assert_eq!(
+            state.players[&2].resources.money,
+            base_resources.money + 50 * 300
+        );
+        assert_eq!(
+            state.players[&2].resources.metal,
+            base_resources.metal + 5 * 300
+        );
+        assert_eq!(
+            state.players[&2].resources.oil,
+            base_resources.oil + 2_000 * 300
+        );
     }
 
     #[test]
@@ -1498,12 +1610,54 @@ mod tests {
                 provinces: vec!["ZZZ".into()],
                 capital: None,
                 starting_units: vec![],
+                starting_unit_models: Vec::new(),
                 research_speed_pct: 100,
                 starting_techs: vec![],
                 resource_multipliers: None,
             }],
         };
         assert!(GameState::from_data(&world(), &sc).is_err());
+    }
+
+    #[test]
+    fn cenario_cria_modelo_inicial_com_estatisticas_do_catalogo() {
+        let sc = Scenario {
+            players: vec![ScenarioPlayer {
+                id: 1,
+                name: "Teste".into(),
+                provinces: vec!["AAA".into()],
+                capital: None,
+                starting_units: vec![UnitKind::Infantry],
+                starting_unit_models: vec!["archer".into()],
+                research_speed_pct: 100,
+                starting_techs: vec![],
+                resource_multipliers: None,
+            }],
+            victory_points_target: None,
+            key_provinces: vec![],
+        };
+        let mut config = GameConfig::default();
+        let mut stats = config.unit(UnitKind::Artillery).clone();
+        stats.max_hp = 137;
+        config.unit_definitions.insert(
+            "archer".into(),
+            crate::config::UnitDefinition {
+                id: "archer".into(),
+                name: "Archer".into(),
+                kind: UnitKind::Artillery,
+                stats,
+            },
+        );
+        let state = GameState::from_data_with_config(&world(), &sc, config).unwrap();
+        let archer = state
+            .units
+            .values()
+            .find(|unit| state.unit_definition_id(unit.id) == Some("archer"))
+            .unwrap();
+        assert_eq!(archer.kind, UnitKind::Artillery);
+        assert_eq!(archer.hp, 137);
+        assert_eq!(archer.location, 1);
+        assert_eq!(state.units.len(), 2);
     }
 
     #[test]
@@ -1517,6 +1671,7 @@ mod tests {
                 provinces: vec!["AAA".into()],
                 capital: None,
                 starting_units: vec![],
+                starting_unit_models: Vec::new(),
                 research_speed_pct: 125,
                 starting_techs: vec!["field_logistics".into(), "inexistente".into()],
                 resource_multipliers: Some(ResourceMultipliers {

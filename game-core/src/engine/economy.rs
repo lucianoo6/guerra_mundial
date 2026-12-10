@@ -95,12 +95,9 @@ pub(super) fn supplied_provinces(
     reached
 }
 
-pub(super) fn economy_and_supply(state: &mut GameState) {
-    let interval = state.config.income_interval.max(1);
-    if !state.tick.is_multiple_of(interval) {
-        return;
-    }
-
+pub(crate) fn province_income_and_unit_upkeep(
+    state: &GameState,
+) -> (BTreeMap<PlayerId, Resources>, BTreeMap<PlayerId, Resources>) {
     let mut gains: BTreeMap<PlayerId, Resources> = BTreeMap::new();
     for p in state.provinces.values() {
         if p.is_sea {
@@ -134,6 +131,16 @@ pub(super) fn economy_and_supply(state: &mut GameState) {
         upkeeps.entry(u.owner).or_default().add(up);
     }
 
+    (gains, upkeeps)
+}
+
+pub(super) fn economy_and_supply(state: &mut GameState) {
+    let interval = state.config.income_interval.max(1);
+    if !state.tick.is_multiple_of(interval) {
+        return;
+    }
+
+    let (gains, upkeeps) = province_income_and_unit_upkeep(state);
     let mut upkeep_shortfall: BTreeSet<PlayerId> = BTreeSet::new();
     let player_ids: Vec<PlayerId> = state.players.keys().copied().collect();
     let refining_caps: BTreeMap<PlayerId, RefiningCapabilities> = player_ids

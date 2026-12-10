@@ -413,6 +413,13 @@ fn build_router(state: AppState) -> Router {
         .route("/assets/props/:name", get(prop_image_handler))
         .route("/troops-admin", get(troops_admin))
         .route("/troops-config.js", get(troops_config_js))
+        .route("/starting-units.js", get(starting_units_js))
+        .route("/country-codes.js", get(country_codes_js))
+        .route("/api/admin/starting-units", get(admin_get_starting_units))
+        .route(
+            "/api/admin/starting-units/:player",
+            put(admin_put_starting_units),
+        )
         .route("/troop-scale.js", get(troop_scale_js))
         .route("/troops/:id/:direction", get(troop_image))
         .route("/api/troops", get(list_troops))
@@ -458,6 +465,77 @@ async fn troops_config_js() -> ([(header::HeaderName, &'static str); 1], &'stati
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         include_str!("../../client/troops-config.js"),
     )
+}
+
+async fn country_codes_js() -> ([(header::HeaderName, &'static str); 1], &'static str) {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../../client/js/00-country-codes.js"),
+    )
+}
+
+async fn starting_units_js() -> ([(header::HeaderName, &'static str); 1], &'static str) {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../../client/starting-units.js"),
+    )
+}
+
+async fn admin_get_starting_units(
+    headers: HeaderMap,
+    State(s): State<AppState>,
+) -> impl IntoResponse {
+    if !check_admin(&headers, s.admin_token.as_ref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({"error":"Acesso administrativo negado"})),
+        )
+            .into_response();
+    }
+    match s.matches.world_starting_units() {
+        Ok(countries) => Json(countries).into_response(),
+        Err(error) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error":error})),
+        )
+            .into_response(),
+    }
+}
+
+async fn admin_put_starting_units(
+    headers: HeaderMap,
+    State(s): State<AppState>,
+    Path(player): Path<PlayerId>,
+    Json(update): Json<matches::StartingUnitsUpdate>,
+) -> impl IntoResponse {
+    if !check_admin(&headers, s.admin_token.as_ref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({"error":"Acesso administrativo negado"})),
+        )
+            .into_response();
+    }
+    let result = tokio::task::spawn_blocking(move || {
+        s.matches.update_world_starting_units(
+            player,
+            update,
+            std::path::Path::new("data/scenario_world.json"),
+        )
+    })
+    .await;
+    match result {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Err(error)) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error":error})),
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error":"Falha ao salvar as forças iniciais"})),
+        )
+            .into_response(),
+    }
 }
 
 async fn list_troops(State(s): State<AppState>) -> impl IntoResponse {

@@ -186,7 +186,9 @@ function getArmyPosition(army, now) {
     if (!center) return from || null;
     const tankVision = state?.config?.units?.Tank?.vision_range ?? 2;
     const envelope = state?.config?.air_intercept_radius_km || Infinity;
-    const orbitKm = Math.min(Math.max(1, tankVision) * 112, envelope);
+    const base = centroids[army.air_mission.home_base];
+    const roomKm = base ? Math.max(0, armyAirMissionRangeKm(army) - Math.ceil(haversineKm(base, center))) : Infinity;
+    const orbitKm = Math.min(Math.max(1, tankVision) * 112, envelope, roomKm);
     return wrapLonLat(destinationKm(center, orbitKm, patrolOrbitBearing(army)));
   }
   if (next == null) return from || null;
@@ -805,12 +807,14 @@ function updateOrderPreview(targetId, pt) {
       color = attackIsAir ? '#ef4444' : '#22d3ee';
       const maxKm = armyAirMissionRangeKm(army, attackIsAir);
       const distanceKm = startCoord && dstCoord ? haversineKm(startCoord, dstCoord) : Infinity;
+      const baseCoord = centroids[army.air_mission?.home_base ?? army.location];
+      const fromBaseKm = baseCoord && dstCoord ? haversineKm(baseCoord, dstCoord) : Infinity;
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
       if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
       else if (army.air_mission && !army.air_mission.sortie) blockedReason = 'Aeronave já está em missão aérea';
       else if (Number(army.refuel_ticks_left || 0) > 0) blockedReason = `Reabastecendo na base (${formatEta(army.refuel_ticks_left)})`;
       else if (!army.air_mission && !provinceHasAlliedAirbase(army.location)) blockedReason = 'Precisa de Base Aérea operacional na origem';
-      else if (!army.air_mission && (distanceKm > maxKm || (!airFree && targetId === army.location))) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km)`;
+      else if (fromBaseKm > maxKm || (!army.air_mission && !airFree && targetId === army.location)) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km da base)`;
       else metaText = `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
     } else if (armyIsPureAir(army) && (orderMode === 'move' || orderMode === 'route')) {
       actionLabel = orderMode === 'route' ? '✈ ROTA (BASE AÉREA)' : '✈ TRANSFERIR BASE';
