@@ -63,6 +63,9 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Guardrails do AGENTS.md (tamanho de arquivo, debug esquecido, cliente modular)
+        run: python3 tools/check_guardrails.py
+
       - name: Testar build_world.py offline (dados de exemplo)
         run: |
           python3 tools/build_world.py \

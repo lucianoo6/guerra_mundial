@@ -2,6 +2,8 @@
 
 Jogo de estratégia militar global em tempo real com **mapa realista escuro de fronteiras reais**, simbologia militar vetorial original, motor determinístico puro em Rust e servidor autoritativo.
 
+> **Contribuindo (pessoas e IAs):** leia o [AGENTS.md](AGENTS.md) — fonte de verdade de arquitetura, configuração, convenções e checklist da CI.
+
 ## Arquitetura do workspace
 
 - `game-core`: regras puras do jogo (economia, manutenção/suprimento, **construções em províncias** exigidas para produção e danificáveis em combate, **árvore de pesquisa tecnológica** com desbloqueios e bônus de atributos, **exércitos agrupados** com `FormArmy`/`SplitArmy`/`MoveArmy`/`RetreatArmy`, **ordens avançadas** `MoveArmyRoute`/`CancelArmyMove`/`AttackProvince`/`FortifyArmy`/`SetArmyPaused`, **operações aéreas e navais** sobre zonas marítimas com `LaunchAirMission` de retorno obrigatório e `NavalBombard`, **moral/estabilidade/ocupação**, **espionagem** `DeploySpy`, **mísseis táticos convencionais** `LaunchTacticalMissile` interceptáveis por Antiaérea, **IA determinística completa (`decide_bot_commands`)** usando a mesma interface `Command`/`apply` de humanos, **Pontos de Vitória (VP)** com províncias-chave de 5 VP, combate multi-tick, conquista, condição de vitória, diplomacia/alianças, Fog of War, protocolo de deltas, PRNG determinístico, hash canônico e replay). Depende apenas de `serde`.
