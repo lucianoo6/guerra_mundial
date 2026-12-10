@@ -7,6 +7,7 @@ COPY game-core ./game-core
 COPY server ./server
 COPY client ./client
 COPY troops ./troops
+COPY data/land-routes.json ./data/land-routes.json
 
 RUN cargo build --release -p server --bin server --bin replay
 

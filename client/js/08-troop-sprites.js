@@ -73,9 +73,8 @@ function armyScreenDirection(army, now = performance.now()) {
     else to = flightPoint;
   }
   if (!from || !to) return null;
-  if (navy) {
-    // Direção do segmento do traçado marítimo onde o navio está agora.
-    const at = alongLine(armyLeg(army.location, mv.path[0], true), armyMoveFraction(army, performance.now()));
+  if (navy || (!armyHasOnlyAircraft(army) && landRouteBetween(army.location, mv.path[0]))) {
+    const at = alongLine(armyLeg(army.location, mv.path[0], navy), armyMoveFraction(army, performance.now()));
     from = at.from;
     to = at.to;
   }

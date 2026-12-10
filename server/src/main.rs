@@ -407,6 +407,7 @@ fn build_router(state: AppState) -> Router {
         .route("/world.geojson", get(geojson))
         .route("/countries.geojson", get(countries_geojson))
         .route("/sea-routes.json", get(sea_routes))
+        .route("/land-routes.json", get(land_routes))
         .route("/world-graph.json", get(world_graph))
         .route("/assets/flags/flags.css", get(flags_css))
         .route("/assets/flags/flags.png", get(flags_png))
@@ -727,6 +728,10 @@ async fn countries_geojson(headers: HeaderMap, State(s): State<AppState>) -> imp
         s.countries_geojson.clone(),
         &GZ,
     )
+}
+
+async fn land_routes() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "application/json")], include_str!("../../data/land-routes.json"))
 }
 
 async fn sea_routes(headers: HeaderMap, State(s): State<AppState>) -> impl IntoResponse {

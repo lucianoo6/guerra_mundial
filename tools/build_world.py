@@ -601,18 +601,30 @@ def main():
         sc = sea_by_id[i]
         return (sc["cx"], sc["cy"])
 
+    land_route_file = Path(__file__).resolve().parents[1] / "data" / "land-routes.json"
+    land_route_distances = {}
+    if land_route_file.exists():
+        for key, points in json.loads(land_route_file.read_text(encoding="utf-8")).items():
+            land_route_distances[key] = round(sum(haversine(a, b) for a, b in zip(points, points[1:])))
+
     def edge_dist_km(a, b):
         pair = (min(a, b), max(a, b))
         if pair in sea_edge_km:
             return sea_edge_km[pair]
+        if pair in land_pairs:
+            x, y = by_id[a]["iso"], by_id[b]["iso"]
+            distance = land_route_distances.get(f"{x}-{y}") or land_route_distances.get(f"{y}-{x}")
+            if distance:
+                return distance
         return max(1, round(haversine(any_pos(a), any_pos(b))))
 
-    # Os centros de MYS (Bornéu) e THA são separados pelo mar.
     province_ids = {it["iso"]: it["id"] for it in items}
-    malaysia, thailand = province_ids.get("MYS"), province_ids.get("THA")
-    if malaysia is not None and thailand is not None:
-        adj[malaysia].discard(thailand)
-        adj[thailand].discard(malaysia)
+    # Ligações entre centroides que atravessam mar aberto.
+    for first, second in (("MYS", "THA"), ("MYS", "SGP"), ("CA-NU", "CA-QC")):
+        a, b = province_ids.get(first), province_ids.get(second)
+        if a is not None and b is not None:
+            adj[a].discard(b)
+            adj[b].discard(a)
 
     biggest = max(i["area"] for i in items) or 1.0
     provinces, features = [], []

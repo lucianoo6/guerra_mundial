@@ -23,16 +23,18 @@ async function init() {
   $('icoOil').innerHTML = RESOURCE_ICONS.Oil;
   applyStaticI18n();
 
-  const [geo, countriesGeo, graphData, routesData] = await Promise.all([
+  const [geo, countriesGeo, graphData, landRoutesData, routesData] = await Promise.all([
     fetch('/world.geojson').then(r => r.json()),
     fetch('/countries.geojson').then(r => r.json()).catch(() => ({ type: 'FeatureCollection', features: [] })),
     fetch('/world-graph.json').then(r => r.json()).catch(() => ({})),
+    fetch('/land-routes.json').then(r => r.json()).catch(() => ({})),
     fetch('/sea-routes.json').then(r => r.json()).catch(err => {
       console.warn('traçados marítimos indisponíveis; navios em linha reta', err);
       return {};
     }),
   ]);
   worldGraph = graphData || {};
+  landRoutes = landRoutesData || {};
   seaRoutes = routesData && typeof routesData === 'object' ? routesData : {};
 
   const landGeo = { type: 'FeatureCollection', features: [] };
@@ -45,6 +47,7 @@ async function init() {
     const isSea = Boolean(p.is_sea || p.terrain === 'Sea');
     provMeta[p.id] = {
       name: p.name,
+      iso: p.iso,
       country: p.country || p.iso,
       terrain: p.terrain || 'Plains',
       isSea,
@@ -363,6 +366,13 @@ async function init() {
               pushSplitLine([cp, centroids[seaId]], { role: 'edge', kind, lane: 'coastal' });
               continue;
             }
+          }
+        }
+        if (kind === 'land') {
+          const road = landRouteBetween(a, b);
+          if (road) {
+            pushSplitLine(road, { role: 'edge', kind, lane: 'ocean', from: a, to: b });
+            continue;
           }
         }
         // Evita linhas retas cruzando o globo no antimeridiano (±180°)

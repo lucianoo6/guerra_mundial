@@ -407,3 +407,5 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - Partidas novas distribuem um estoque inicial configurável de 10.000 em dinheiro, 1.500 em minério e 2.000 barris de petróleo bruto por país.
 
 - Países de uma província recebem no início a diferença positiva de cinco horas de renda líquida em 1×, calculada por recurso em relação à mediana dos países com várias províncias.
+
+- Reajustadas as estradas Suécia–Finlândia e Chile–Peru para cruzarem a fronteira por terra, com distância recalculada e traçado usado pelos marcadores e pela mira de parada. Removidas as estradas diretas Bornéu–Singapura e Nunavut–Québec que atravessavam o mar.

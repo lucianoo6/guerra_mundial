@@ -85,6 +85,7 @@ function armyAnchor(pid, via, navy) {
 // data/sea-routes.json (tools/sea_routes.py): "mar-vizinho" -> [[lon, lat], ...], orientado a
 // partir da zona de mar; entre duas zonas de mar a chave começa pelo menor id.
 let seaRoutes = {};
+let landRoutes = {};
 const navyLegCache = new Map();
 
 function seaRouteBetween(a, b) {
@@ -114,12 +115,19 @@ function wrapLonLat([lon, lat]) {
   return [((lon + 540) % 360) - 180, lat];
 }
 
-// Pontos do trecho `a`→`b`: o traçado marítimo para navios, senão a reta entre as âncoras.
+// Traçado terrestre cadastrado em qualquer sentido.
+function landRouteBetween(a, b) {
+  const from = provMeta[a]?.iso, to = provMeta[b]?.iso;
+  if (!from || !to) return null;
+  return landRoutes[`${from}-${to}`] || landRoutes[`${to}-${from}`]?.slice().reverse() || null;
+}
+
+// Pontos do trecho entre as âncoras do mapa.
 function armyLeg(a, b, navy) {
   const from = armyAnchor(a, b, navy);
   const to = armyAnchor(b, a, navy);
   if (!from || !to) return null;
-  if (!navy) return [from, to];
+  if (!navy) return landRouteBetween(a, b) || [from, to];
   const key = `${a}>${b}`;
   if (!navyLegCache.has(key)) {
     const route = seaRouteBetween(a, b);
@@ -195,8 +203,8 @@ function getArmyPosition(army, now) {
   const to = (!army.air_mission?.returning && flightPoint) || armyAnchor(next, army.location, navy);
   if (!from || !to) return from || to || null;
   const frac = armyMoveFraction(army, now);
-  if (navy) {
-    const leg = armyLeg(army.location, next, true);
+  if (navy || !armyHasOnlyAircraft(army)) {
+    const leg = armyLeg(army.location, next, navy);
     const point = leg && alongLine(leg, frac);
     if (point) return wrapLonLat(point.pos);
   }
@@ -262,10 +270,7 @@ function clearRouteStopPreview() {
 function currentRoadPoint(army, lngLat) {
   const next = army?.movement?.path?.[0];
   if (next == null || armyHasOnlyAircraft(army) || isNavyArmy(army)) return null;
-  const from = armyAnchor(army.location, next, false);
-  const to = armyAnchor(next, null, false);
-  if (!from || !to) return null;
-  const point = previewRoutePoint({ geometry: { coordinates: [from, to] } }, lngLat);
+  const point = pointOnRoad(army.location, next, lngLat);
   if (!point || point.distance2 > 100) return null;
   return { ...point, reverse: point.progress < armyMoveFraction(army, performance.now()) };
 }
@@ -601,6 +606,28 @@ function localRoadDestination(army, pt) {
   return path?.path.length === 2 ? nearest.id : null;
 }
 
+function pointOnRoad(from, to, cursor) {
+  const coords = armyLeg(from, to, false);
+  const point = previewRoutePoint({ geometry: { coordinates: coords } }, cursor);
+  if (!point || coords.length <= 2) return point;
+  const distances = coords.slice(1).map(([x, y], index) => {
+    const [x0, y0] = coords[index];
+    return Math.hypot((x - x0) * Math.cos((y + y0) * Math.PI / 360), y - y0);
+  });
+  const total = distances.reduce((sum, km) => sum + km, 0);
+  const before = distances.slice(0, point.legIndex).reduce((sum, km) => sum + km, 0);
+  return { ...point, progress: total ? (before + distances[point.legIndex] * point.progress) / total : 0 };
+}
+
+function roadSection(from, to, start, end) {
+  const line = armyLeg(from, to, false);
+  if (!line) return [];
+  const first = alongLine(line, Math.min(start, end));
+  const last = alongLine(line, Math.max(start, end));
+  const points = [first.pos, ...first.rest.slice(0, first.rest.length - last.rest.length), last.pos];
+  return start <= end ? points : points.reverse();
+}
+
 function roadUnderCursor(pt) {
   if (!pt || !map.getLayer('net-land-line')) return null;
   const radius = 12;
@@ -610,7 +637,7 @@ function roadUnderCursor(pt) {
   for (const edge of edges) {
     const from = Number(edge.properties.from), to = Number(edge.properties.to);
     if (!centroids[from] || !centroids[to]) continue;
-    const point = previewRoutePoint({ geometry: { coordinates: [centroids[from], centroids[to]] } }, cursor);
+    const point = pointOnRoad(from, to, cursor);
     if (!point || point.distance2 > radius * radius) continue;
     if (point.progress <= 0.05) {
       point.progress = 0;
@@ -632,7 +659,8 @@ function previewRoadFromArmy(army, road) {
   const current = army.location;
   const fraction = next == null ? 0 : armyMoveFraction(army, now);
   if ((road.from === current && road.to === next) || (road.to === current && road.from === next)) {
-    return { coords: [start, road.coordinate], ticks: Math.abs(fraction - (road.from === current ? road.progress : 1 - road.progress)) * army.movement.ticks_total };
+    const stop = road.from === current ? road.progress : 1 - road.progress;
+    return { coords: roadSection(current, next, fraction, stop), ticks: Math.abs(fraction - stop) * army.movement.ticks_total };
   }
   if (next != null && isSeaProvince(next)) return null;
   const starts = next == null ? [[current, 0]] : [
@@ -647,7 +675,8 @@ function previewRoadFromArmy(army, road) {
       const approach = remaining + estimateArmyLegTicks(army, entry, exit) * partial;
       const score = approach + path.score;
       if (best && best.score <= score) continue;
-      best = { score, ticks: approach + path.ticks, coords: [start, ...path.path.map(pid => centroids[pid]).filter(Boolean), road.coordinate] };
+      const leg = next == null ? [start] : roadSection(current, next, fraction, anchor === next ? 1 : 0);
+      best = { score, ticks: approach + path.ticks, coords: [...leg, ...amphibiousPathLine(path.path).slice(1), ...roadSection(entry, exit, 0, partial).slice(1)] };
     }
   }
   return best;
@@ -910,7 +939,7 @@ function updateOrderPreview(targetId, pt) {
           maritimeOrder = res.amphibious || Boolean(pv?.is_sea);
           coords = isNavyArmy(army) ? navyPathLine(res.path)
             : res.amphibious ? amphibiousPathLine(res.path)
-            : res.path.map(pid => armyAnchor(pid, null, false)).filter(Boolean);
+            : amphibiousPathLine(res.path);
           if (startCoord && coords.length) {
             if (currentNext != null || res.amphibious) coords.unshift(startCoord);
             else coords[0] = startCoord;
@@ -1026,6 +1055,8 @@ function updateRoutesAndPositions(now) {
       const at = leg ? alongLine(leg, armyMoveFraction(army, now)) : null;
       const ahead = mv.path.length > 1 ? navyPathLine(mv.path) : [];
       coords = unwrapLine(at ? [at.pos, ...at.rest, ...ahead] : [pos, ...ahead]);
+    } else if (!armyHasOnlyAircraft(army) && mv.path.some((to, index) => landRouteBetween(index ? mv.path[index - 1] : army.location, to))) {
+      coords = activeAmphibiousLine(army, pos, now);
     } else {
       const isSelected = army.id === selArmy;
       const currentProgress = armyMoveFraction(army, now);
