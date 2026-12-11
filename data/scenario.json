@@ -1,6 +1,20 @@
 {
   "players": [
-    { "id": 1, "name": "Jogador 1", "provinces": ["BRA"] },
-    { "id": 2, "name": "Jogador 2", "provinces": ["ARG"] }
+    {
+      "id": 1,
+      "name": "Jogador 1",
+      "provinces": [
+        "BRA"
+      ],
+      "capital": "BR-DF"
+    },
+    {
+      "id": 2,
+      "name": "Jogador 2",
+      "provinces": [
+        "ARG"
+      ],
+      "capital": "AR-C"
+    }
   ]
 }

@@ -33,6 +33,7 @@ pub struct TroopListItem {
     #[serde(flatten)]
     pub manifest: TroopManifest,
     pub has_mask: bool,
+    pub image_revision: String,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +134,19 @@ impl TroopStore {
         })
     }
 
+    fn image_revision(&self, troop: &TroopManifest) -> String {
+        troop
+            .images
+            .values()
+            .filter_map(|relative| safe_join(&self.root, relative).ok())
+            .filter_map(|path| path.metadata().ok()?.modified().ok())
+            .filter_map(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+            .max()
+            .unwrap_or_default()
+            .as_nanos()
+            .to_string()
+    }
+
     pub fn list(&self) -> Vec<TroopListItem> {
         self.entries
             .read()
@@ -140,6 +154,7 @@ impl TroopStore {
             .iter()
             .map(|manifest| TroopListItem {
                 has_mask: self.troop_has_mask(manifest),
+                image_revision: self.image_revision(manifest),
                 manifest: manifest.clone(),
             })
             .collect()

@@ -311,7 +311,10 @@ fn contested_provinces(state: &GameState) -> BTreeSet<ProvinceId> {
         .collect();
     let mut owners_by_prov: BTreeMap<ProvinceId, BTreeSet<PlayerId>> = BTreeMap::new();
     for u in state.units.values() {
-        if u.hp <= 0 || (u.kind == UnitKind::Aircraft && airborne.contains(&u.id)) {
+        if u.hp <= 0
+            || (u.kind == UnitKind::Aircraft && airborne.contains(&u.id))
+            || u.movement.as_ref().is_some_and(Movement::is_between_nodes)
+        {
             continue;
         }
         owners_by_prov

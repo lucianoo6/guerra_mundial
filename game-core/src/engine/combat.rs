@@ -173,10 +173,7 @@ pub(super) fn combat(state: &mut GameState) {
         if air_mission_units.contains(&u.id) {
             continue;
         }
-        // Uma parada programada no trecho não ocupa o ponto da província.
-        if u.movement.as_ref().is_some_and(|movement| {
-            movement.stop.is_some() && movement.ticks_left < movement.ticks_total
-        }) {
+        if u.movement.as_ref().is_some_and(Movement::is_between_nodes) {
             continue;
         }
         by_province.entry(u.location).or_default().push(u.id);

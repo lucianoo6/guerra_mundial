@@ -416,3 +416,46 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - O gerador verifica o mapa inteiro e conecta as estradas nos cruzamentos em terra. O mapa mundial atual ganhou 41 entroncamentos, incluindo conexões em rotas ligadas ao Chile.
 - A tropa pode mudar de estrada no cruzamento e continuar até um ponto do outro trecho. Os entroncamentos não têm dono, renda ou pontos de vitória.
+
+
+## 10/12/2026 - Modelos e atributos das tropas
+
+- Tropas genericas usam o simbolo da categoria. O sprite de um modelo exige um vinculo explicito com ele.
+- O tanque inicial da Suecia usa o Carro de Combate Medio e seus atributos. A ficha do exercito usa os atributos dos modelos vinculados.
+
+## 10/12/2026 — Modelos do catálogo nas tropas iniciais e na produção
+
+- Os 50 países usam modelos do catálogo nas tropas iniciais. As quantidades e categorias foram mantidas.
+- O painel de tropas iniciais, a produção do jogador e a produção dos bots selecionam modelos do catálogo.
+
+## 10/12/2026 — Combate ao inverter uma rota
+
+- Tropas entre pontos de uma estrada não sofrem combate de contato na província de referência ao inverter ou alterar a rota.
+- O encontro de tropas inimigas na mesma estrada continua iniciando combate.
+
+## 10/12/2026 — Direção do navio de transporte
+
+- O navio usa a direção da saída marítima durante o embarque e a da chegada durante o desembarque.
+- O catálogo inclui a revisão dos sprites para que, ao recarregar o jogo, as imagens editadas no painel sejam pedidas com uma URL atualizada.
+
+## 10/12/2026 — Composição inicial compartilhada pelo painel
+
+- O cenário Brasil × Argentina carrega a composição inicial de cada país salva no painel, como no cenário mundial. Alterações e listas vazias valem a partir da próxima partida.
+
+## 11/12/2026 — Helicóptero e base aérea iniciais
+
+- Cada país começa com um UH-15 Super Cougar adicional nas novas partidas. A base aérea é criada na capital pelo cenário ao iniciar com uma aeronave.
+
+- No cenário Brasil × Argentina, a base aérea e o helicóptero ficam no Distrito Federal (Brasília) e em Ciudad de Buenos Aires. No cenário mundial, a França usa a província da França metropolitana. Países de província única usam essa província.
+
+## 11/12/2026 — Consumo fracionário de combustível
+
+- O painel aceita consumo em L/km com até três casas decimais. A Infantaria Motorizada Brasileira usa 0,25 L/km nas partidas novas. O motor acumula os mililitros de deslocamento sem perder as frações entre trechos.
+
+## 11/12/2026 — Visibilidade de invasores na fronteira
+
+- Tropas em estradas terrestres são reveladas pelo território que ocupam ao cruzar a fronteira do mapa. O servidor usa o traçado da estrada e os polígonos das províncias. Visão e reconhecimento continuam podendo detectar tropas do outro lado.
+
+## 11/12/2026 — Balanceamento dos custos das tropas
+
+- Os custos de aquisição do catálogo foram rebalanceados com valores reais de 2026 como referência para a economia do jogo.

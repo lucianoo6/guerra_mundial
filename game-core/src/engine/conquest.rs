@@ -12,9 +12,7 @@ pub(super) fn capture(state: &mut GameState) {
         // interpolação. Só unidades no ponto da província participam da captura.
         if u.hp <= 0
             || embarked.contains(&u.id)
-            || u.movement.as_ref().is_some_and(|movement| {
-                movement.path.front().is_some() && movement.ticks_left < movement.ticks_total
-            })
+            || u.movement.as_ref().is_some_and(Movement::is_between_nodes)
         {
             continue;
         }

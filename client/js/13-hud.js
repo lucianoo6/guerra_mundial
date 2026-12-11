@@ -121,7 +121,7 @@ function renderUnitPanel(army) {
   const counts = {};
   let hp = 0, hpMax = 0, atk = 0, def = 0, supplied = 0, minSpd = Infinity;
   units.forEach(u => {
-    const st = state.config?.units?.[u.kind] || {};
+    const st = state.config?.unit_definitions?.[state.unit_definitions?.[u.id]]?.stats ?? state.config?.units?.[u.kind] ?? {};
     counts[u.kind] = (counts[u.kind] || 0) + 1;
     hp += Math.max(0, u.hp || 0);
     hpMax += st.max_hp || 100;
@@ -137,10 +137,8 @@ function renderUnitPanel(army) {
   const moving = Boolean(army.movement?.path?.length);
   const owner = state.players?.[army.owner];
 
-  const definitionId = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
   const transporting = armyUsesTransport(army);
-  const troop = transporting ? troopById?.[transportShipId()]
-    : (definitionId && troopById[definitionId]) || (troopByCategory && troopByCategory[UNIT_KIND_CATEGORY[mainKind]]) || null;
+  const troop = armyTroopModel(army);
   const facColor = factionOf(army.owner)?.color || '#38bdf8';
 
   const isStealth = Boolean(troop?.stats?.stealth);

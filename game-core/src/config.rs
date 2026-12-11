@@ -3,7 +3,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod defaults;
+mod fuel_and_travel;
+mod territory;
 pub use defaults::{default_buildings, default_techs};
+pub(crate) use territory::land_position_province;
+pub use territory::{RoadTerritories, ROAD_PROGRESS_SCALE};
+
+pub(crate) const MILLILITERS_PER_LITER: u64 = 1_000;
 
 /// Modificadores táticos de um bioma/terreno.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -406,6 +412,8 @@ pub struct UnitStats {
     /// Consumo de combustível durante deslocamento, em litros por quilômetro.
     #[serde(default)]
     pub fuel_liters_per_km: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel_milliliters_per_km: Option<u32>,
     /// Alcance máximo de ataque à distância em quilômetros. Zero desativa.
     #[serde(default)]
     pub attack_range_km: u32,
@@ -483,50 +491,7 @@ impl UnitStats {
         }
     }
 
-    pub fn movement_fuel_liters_per_km(&self) -> u32 {
-        if self.fuel_liters_per_km > 0 {
-            self.fuel_liters_per_km
-        } else {
-            self.upkeep.oil.max(0) as u32
-        }
-    }
-
-    pub fn effective_radar_range_km(&self) -> u32 {
-        if self.radar_range_km > 0 {
-            self.radar_range_km
-        } else {
-            u32::from(self.vision_range).saturating_mul(112)
-        }
-    }
-
     /// Ticks para percorrer `km` quilômetros considerando se a aresta é marítima.
-    pub fn travel_ticks(&self, km: u32, sea: bool) -> u32 {
-        self.travel_ticks_with_speed_bonus(km, sea, 0)
-    }
-
-    /// Ticks para percorrer `km` aplicando bônus percentual de velocidade de pesquisa e escala temporal.
-    pub fn travel_ticks_with_speed_bonus(&self, km: u32, sea: bool, speed_bonus_pct: u32) -> u32 {
-        self.travel_ticks_scaled(km, sea, speed_bonus_pct, 1)
-    }
-
-    pub fn travel_ticks_scaled(
-        &self,
-        km: u32,
-        sea: bool,
-        speed_bonus_pct: u32,
-        time_scale: u32,
-    ) -> u32 {
-        let base_speed =
-            (self.speed_km_per_hour.max(1) as u64 * (100 + speed_bonus_pct as u64) / 100).max(1);
-        let eff_speed = if sea {
-            (base_speed * self.sea_speed_percent.max(10) as u64 / 100).max(1)
-        } else {
-            base_speed
-        };
-        let scaled_km = (km as u64).saturating_mul(time_scale.max(1) as u64);
-        scaled_km.div_ceil(eff_speed).clamp(1, u32::MAX as u64) as u32
-    }
-
     pub fn bonus_against(&self, target: UnitKind) -> u32 {
         self.bonus_vs.get(&target).copied().unwrap_or(100)
     }
@@ -581,6 +546,8 @@ pub struct GameConfig {
     pub single_province_head_start_hours: u32,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub air_centers: BTreeMap<ProvinceId, [i32; 2]>,
+    #[serde(skip)]
+    pub road_territories: std::sync::Arc<RoadTerritories>,
     pub income_interval: u64,
     /// Porcentagem de pontos de vitória (ou território) necessária quando não há meta fixa de VP.
     pub victory_control_percent: u32,
@@ -835,6 +802,7 @@ impl Default for GameConfig {
                     oil: 1,
                 },
                 fuel_liters_per_km: 1,
+                fuel_milliliters_per_km: None,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -869,6 +837,7 @@ impl Default for GameConfig {
                     oil: 2,
                 },
                 fuel_liters_per_km: 4,
+                fuel_milliliters_per_km: None,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -907,6 +876,7 @@ impl Default for GameConfig {
                     oil: 3,
                 },
                 fuel_liters_per_km: 7,
+                fuel_milliliters_per_km: None,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -945,6 +915,7 @@ impl Default for GameConfig {
                     oil: 1,
                 },
                 fuel_liters_per_km: 4,
+                fuel_milliliters_per_km: None,
                 attack_range_km: 250,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -983,6 +954,7 @@ impl Default for GameConfig {
                     oil: 2,
                 },
                 fuel_liters_per_km: 4,
+                fuel_milliliters_per_km: None,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -1017,6 +989,7 @@ impl Default for GameConfig {
                     oil: 6,
                 },
                 fuel_liters_per_km: 5,
+                fuel_milliliters_per_km: None,
                 attack_range_km: 900,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -1055,6 +1028,7 @@ impl Default for GameConfig {
                     oil: 5,
                 },
                 fuel_liters_per_km: 40,
+                fuel_milliliters_per_km: None,
                 attack_range_km: 450,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -1083,6 +1057,7 @@ impl Default for GameConfig {
             starting_resources: default_starting_resources(),
             single_province_head_start_hours: 0,
             air_centers: BTreeMap::new(),
+            road_territories: Default::default(),
             income_interval: 10,
             victory_control_percent: 60,
             key_province_vp: default_key_province_vp(),

@@ -231,31 +231,30 @@ fn renda_e_paga_a_cada_intervalo() {
 }
 
 #[test]
-fn bot_so_encomenda_tropa_quando_pode_pagar() {
+fn bot_so_encomenda_modelo_do_catalogo_quando_pode_pagar() {
     let mut state = GameState::demo();
     let player = 1;
-    let cost = state.config.unit(UnitKind::Infantry).cost;
+    let definition_id = "infantaria-teste".to_string();
+    let stats = state.config.unit(UnitKind::Infantry).clone();
+    let cost = stats.cost;
+    state.config.unit_definitions.insert(
+        definition_id.clone(),
+        crate::config::UnitDefinition {
+            id: definition_id.clone(),
+            name: "Infantaria de teste".into(),
+            kind: UnitKind::Infantry,
+            stats,
+        },
+    );
     state.players.get_mut(&player).unwrap().resources = Resources::default();
     assert!(!crate::bot::decide_bot_commands(&state, player)
         .iter()
-        .any(|command| matches!(command, Command::Produce { .. })));
-    assert_eq!(
-        apply(
-            &mut state,
-            player,
-            Command::Produce {
-                province: 1,
-                kind: UnitKind::Infantry
-            }
-        ),
-        Err(CommandError::NotEnoughResources)
-    );
-    assert!(state.production.is_empty());
+        .any(|command| matches!(command, Command::ProduceUnit { .. })));
 
     state.players.get_mut(&player).unwrap().resources = cost;
     let mut orders = crate::bot::decide_bot_commands(&state, player)
         .into_iter()
-        .filter(|command| matches!(command, Command::Produce { .. }));
+        .filter(|command| matches!(command, Command::ProduceUnit { .. }));
     apply(
         &mut state,
         player,
@@ -265,6 +264,10 @@ fn bot_so_encomenda_tropa_quando_pode_pagar() {
     assert!(orders.next().is_none());
     assert_eq!(state.players[&player].resources, Resources::default());
     assert_eq!(state.production.len(), 1);
+    assert_eq!(
+        state.production[0].definition_id.as_deref(),
+        Some(definition_id.as_str())
+    );
 }
 
 #[test]
@@ -1905,6 +1908,8 @@ fn j7_navio_sai_do_porto_cruza_zonas_maritimas_e_bombardeia_costa() {
                 },
                 fuel_ground: 360_000,
                 fuel_aviation: 50_000,
+                fuel_ground_credit_ml: 0,
+                fuel_aviation_credit_ml: 0,
                 refining: RefiningSettings::default(),
                 core_provinces: BTreeSet::from([core]),
                 researched_techs: BTreeSet::new(),
@@ -2964,6 +2969,7 @@ fn terrestres_com_progressos_diferentes_se_encontram_na_estrada() {
     assert_eq!(s.armies[&a1].location, s.armies[&a2].location);
     assert!(s.armies[&a1].movement.is_none());
     assert!(s.armies[&a2].movement.is_some());
+    assert!(s.units[&903].hp < 200 || s.units[&904].hp < 100);
 }
 
 #[test]
@@ -3621,6 +3627,8 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
             },
             fuel_ground: 144_000,
             fuel_aviation: 20_000,
+            fuel_ground_credit_ml: 0,
+            fuel_aviation_credit_ml: 0,
             refining: RefiningSettings::default(),
             core_provinces: BTreeSet::from([1]),
             researched_techs: BTreeSet::new(),
@@ -4218,4 +4226,104 @@ fn infantaria_muda_de_estrada_no_entroncamento_sem_conquista() {
     assert_eq!(s.armies[&army].location, 102);
     super::conquest::capture(&mut s);
     assert_eq!(s.provinces[&102].owner, None);
+}
+
+#[test]
+fn archer_ao_inverter_na_estrada_nao_entra_no_combate_da_provincia() {
+    let mut state = GameState::demo();
+    let archer = state.spawn_army_for_unit(Unit {
+        id: 901,
+        owner: 1,
+        kind: UnitKind::Artillery,
+        hp: 3,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    state.spawn_army_for_unit(Unit {
+        id: 902,
+        owner: 2,
+        kind: UnitKind::Tank,
+        hp: 200,
+        location: 2,
+        movement: None,
+        supplied: true,
+    });
+    let mut route = Movement::new(VecDeque::from([2]), 100, false);
+    route.ticks_left = 60;
+    route.stop = Some(MovementStop {
+        from: 1,
+        to: 2,
+        progress_per_mille: 400,
+    });
+    crate::commands::set_army_movement(&mut state, archer, Some(route));
+    state.armies.get_mut(&archer).unwrap().paused = true;
+
+    apply(
+        &mut state,
+        1,
+        Command::MoveArmy {
+            army: archer,
+            to: 1,
+        },
+    )
+    .unwrap();
+    tick(&mut state);
+
+    assert_eq!(state.units.get(&901).map(|unit| unit.hp), Some(3));
+    assert_eq!(state.units[&902].hp, 200);
+    assert_eq!(
+        state.armies[&archer].movement.as_ref().unwrap().ticks_left,
+        39
+    );
+}
+
+#[test]
+fn consumo_fracionario_preserva_mililitros_entre_trechos() {
+    let mut state = GameState::demo();
+    state
+        .config
+        .units
+        .get_mut(&UnitKind::Infantry)
+        .unwrap()
+        .fuel_milliliters_per_km = Some(250);
+    state.players.get_mut(&1).unwrap().fuel_ground = 1;
+    for (from, to) in [(1, 2), (2, 1)] {
+        state
+            .provinces
+            .get_mut(&from)
+            .unwrap()
+            .neighbors
+            .iter_mut()
+            .find(|n| n.id == to)
+            .unwrap()
+            .km = 1;
+    }
+    let army = state.spawn_army_for_unit(Unit {
+        id: 999,
+        owner: 1,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    for (destination, credit) in [(2, 750), (1, 500), (2, 250), (1, 0)] {
+        crate::commands::set_army_movement(
+            &mut state,
+            army,
+            Some(Movement::new(VecDeque::from([destination]), 1, false)),
+        );
+        movement(&mut state);
+        assert_eq!(state.armies[&army].location, destination);
+        assert_eq!(state.players[&1].fuel_ground, 0);
+        assert_eq!(state.players[&1].fuel_ground_credit_ml, credit);
+    }
+    crate::commands::set_army_movement(
+        &mut state,
+        army,
+        Some(Movement::new(VecDeque::from([2]), 1, false)),
+    );
+    movement(&mut state);
+    assert_eq!(state.armies[&army].location, 1);
 }

@@ -414,7 +414,7 @@ function renderArmies() {
     const isAir = primary.kind === 'Aircraft';
     m.wrap.dataset.groupArmyIds = groupArmies.map(a => a.id).join(',');
     const isAirborne = isAir && (moving || Boolean(army.air_mission));
-    const sprite = spriteZoom || transporting ? resolveArmySprite(army, displayKind, fac, m, scale, spritePx) : null;
+    const sprite = spriteZoom || transporting ? resolveArmySprite(army, fac, m, scale, spritePx) : null;
     m.wrap.classList.toggle('sprite-mode', Boolean(sprite));
     m.wrap.classList.toggle('is-air', isAir);
     if (sprite) {

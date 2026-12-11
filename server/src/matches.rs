@@ -1,3 +1,5 @@
+mod starting_units;
+
 use crate::accounts::AccountStore;
 use crate::crypto::{random_bytes, random_token};
 use crate::metrics::Metrics;
@@ -5,7 +7,7 @@ use crate::migrations::CURRENT_SCHEMA_VERSION;
 use crate::vp_history::{VpHistory, VpHistoryResponse, VpPlayer};
 use game_core::{
     apply, decide_bot_commands, state_hash, tick, Command, CommandError, GameConfig, GameState,
-    MatchReplay, PlayerId, RecordedCommand, Scenario, UnitDefinition, UnitKind, World,
+    MatchReplay, PlayerId, RecordedCommand, Scenario, UnitDefinition, World,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -672,6 +674,9 @@ impl MatchRoom {
         let session = self.authenticate(token).ok_or(Err("Unauthorized"))?;
         let mut g = self.state.lock().unwrap();
         let current_tick = g.tick;
+        if matches!(cmd, Command::Produce { .. }) && !g.config.unit_definitions.is_empty() {
+            return Err(Ok(CommandError::InvalidTarget));
+        }
         apply(&mut g, session.player_id, cmd.clone()).map_err(Ok)?;
         self.replay_commands.lock().unwrap().push(RecordedCommand {
             tick: current_tick,
@@ -833,8 +838,8 @@ async fn post_attack_webhook(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StartingUnitsUpdate {
-    pub starting_units: Vec<UnitKind>,
     pub starting_unit_models: Vec<String>,
 }
 
@@ -843,7 +848,6 @@ pub struct StartingUnitsCountry {
     pub id: PlayerId,
     pub name: String,
     pub iso3: Option<String>,
-    pub starting_units: Vec<UnitKind>,
     pub starting_unit_models: Vec<String>,
 }
 
@@ -900,14 +904,7 @@ impl MatchManager {
             .map(|country| StartingUnitsCountry {
                 id: country.id,
                 name: country.name.clone(),
-                iso3: country.provinces.first().and_then(|code| {
-                    self.world
-                        .provinces
-                        .iter()
-                        .find(|p| p.country == *code || p.iso == *code)
-                        .map(|p| p.country.clone())
-                }),
-                starting_units: country.starting_units.clone(),
+                iso3: starting_units::country_code(&self.world, country).map(str::to_owned),
                 starting_unit_models: country.starting_unit_models.clone(),
             })
             .collect())
@@ -943,8 +940,7 @@ impl MatchManager {
                     .find(|value| value["id"].as_u64() == Some(u64::from(player)))
             })
             .ok_or("País não encontrado no cenário.")?;
-        country["starting_units"] =
-            serde_json::to_value(update.starting_units).map_err(|err| err.to_string())?;
+        country["starting_units"] = serde_json::json!([]);
         country["starting_unit_models"] =
             serde_json::to_value(update.starting_unit_models).map_err(|err| err.to_string())?;
 
@@ -971,14 +967,14 @@ impl MatchManager {
                 stats.build_ticks = current.build_ticks;
             }
         }
-        // A árvore de pesquisa também é balanceamento global. Mantém os IDs já
-        // pesquisados, mas atualiza custos, requisitos, efeitos e duração.
+        // Atualiza a árvore sem alterar os IDs já pesquisados.
         record.state.config.techs = current_config.techs.clone();
         record.state.config.embark_ticks = current_config.embark_ticks;
         record.state.config.air_sortie_ticks = current_config.air_sortie_ticks;
         record.state.config.aggressive_air_patrol = current_config.aggressive_air_patrol;
         record.state.config.refining.barrels_per_cycle = current_config.refining.barrels_per_cycle;
         record.state.config.air_centers = current_config.air_centers.clone();
+        record.state.config.road_territories = Arc::clone(&current_config.road_territories);
         drop(current_config);
         let room = MatchRoom::from_record(record);
         if start_ticks {
@@ -1037,13 +1033,7 @@ impl MatchManager {
             ));
         }
         let sc_key = scenario_id.unwrap_or(&self.default_scenario);
-        let scenario = self
-            .scenarios
-            .read()
-            .unwrap()
-            .get(sc_key)
-            .cloned()
-            .ok_or_else(|| format!("Cenário desconhecido: '{sc_key}'"))?;
+        let scenario = self.scenario_for_match(sc_key)?;
         let seed = u64::from_le_bytes(random_bytes::<8>());
         let config = self.config.read().unwrap().clone();
         let state =

@@ -2,6 +2,9 @@ use crate::config::GameConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+mod movement;
+mod player;
+pub use player::Player;
 mod setup;
 
 pub type ProvinceId = u32;
@@ -409,42 +412,6 @@ pub struct Movement {
     pub direct_km: Option<u32>,
 }
 
-impl Movement {
-    pub fn new(path: VecDeque<ProvinceId>, ticks: u32, retreating: bool) -> Self {
-        let t = ticks.max(1);
-        Self {
-            path,
-            ticks_left: t,
-            ticks_total: t,
-            retreating,
-            stop: None,
-            direct_km: None,
-        }
-    }
-
-    /// Voo direto até `target` (aeronaves), com o comprimento real do trecho.
-    pub fn direct(target: ProvinceId, ticks: u32, km: u32) -> Self {
-        Self {
-            direct_km: Some(km),
-            ..Self::new(VecDeque::from([target]), ticks, false)
-        }
-    }
-
-    /// Comprimento do trecho atual: aresta da malha ou, se não houver, o voo direto.
-    pub fn leg_km(
-        &self,
-        provinces: &BTreeMap<ProvinceId, Province>,
-        from: ProvinceId,
-    ) -> Option<u32> {
-        let next = *self.path.front()?;
-        provinces
-            .get(&from)
-            .and_then(|province| province.neighbor(next))
-            .map(|neighbor| neighbor.km)
-            .or(self.direct_km)
-    }
-}
-
 /// Exército: grupo de unidades que se desloca junto (na velocidade da mais lenta),
 /// recebe ordens em conjunto e compartilha suprimento/combate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -618,37 +585,6 @@ pub struct RefiningCapabilities {
     pub aviation_pct: u32,
     pub byproducts_pct: u32,
     pub byproduct_bonus_pct: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Player {
-    pub id: PlayerId,
-    pub name: String,
-    pub resources: Resources,
-    /// Estoque de Gasolina/Diesel refinados (em litros, consumido por terra e mar).
-    #[serde(default)]
-    pub fuel_ground: i64,
-    /// Estoque de Querosene de Aviação (QAV, em litros, consumido por aeronaves).
-    #[serde(default)]
-    pub fuel_aviation: i64,
-    /// Preferências de refino automático da nação.
-    #[serde(default)]
-    pub refining: RefiningSettings,
-    #[serde(default)]
-    pub core_provinces: BTreeSet<ProvinceId>,
-    #[serde(default)]
-    pub researched_techs: BTreeSet<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active_research: Option<ResearchOrder>,
-    /// Velocidade de pesquisa da nação em percentual (100 = 1.00x; ex.: 117 = +17% mais rápido).
-    #[serde(default = "default_pct_100")]
-    pub research_speed_pct: u16,
-    /// Províncias reveladas temporariamente por reconhecimento aéreo ou espionagem (tick limite).
-    #[serde(default)]
-    pub recon_reveals: BTreeMap<ProvinceId, u64>,
-    /// Relatórios táticos recentes (espionagem, ataques aéreos, mísseis).
-    #[serde(default)]
-    pub intel_reports: Vec<IntelReport>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1116,6 +1052,8 @@ impl GameState {
                     },
                     fuel_ground: 72_000,
                     fuel_aviation: 25_000,
+                    fuel_ground_credit_ml: 0,
+                    fuel_aviation_credit_ml: 0,
                     refining: RefiningSettings::default(),
                     core_provinces: BTreeSet::from([core]),
                     researched_techs: BTreeSet::new(),

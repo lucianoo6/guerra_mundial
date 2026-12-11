@@ -464,11 +464,28 @@ mod tests {
         )
         .expect("cenário mundial 50 nações deve inicializar sem erro");
         assert_eq!(state.players.len(), 50);
-        assert_eq!(
-            state.armies.len(),
-            50,
-            "cada nação deve iniciar com 1 exército"
-        );
+        for player in &sc.players {
+            let domains: std::collections::BTreeSet<_> = player
+                .starting_units
+                .iter()
+                .copied()
+                .chain(
+                    player
+                        .starting_unit_models
+                        .iter()
+                        .map(|id| state.config.unit_definitions[id].kind),
+                )
+                .map(game_core::UnitKind::domain)
+                .collect();
+            assert_eq!(
+                state
+                    .armies
+                    .values()
+                    .filter(|army| army.owner == player.id)
+                    .count(),
+                domains.len()
+            );
+        }
         let expected_units: usize = sc
             .players
             .iter()
