@@ -5,10 +5,11 @@ cd /d "%~dp0"
 
 set "SERVER_EXE=%~dp0.local\target-live\debug\server.exe"
 
-powershell -NoProfile -Command "$exe=[IO.Path]::GetFullPath('%SERVER_EXE%'); $running=Get-Process server -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }; if($running){$running | Stop-Process -Force; Write-Host ('Servidor desligado. PID: ' + (($running.Id) -join ', ')); exit 0}else{Write-Host 'O servidor ja estava desligado.'; exit 0}"
+powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; $build = Join-Path $env:TEMP 'guerra-mundial-target/x86_64-pc-windows-msvc/debug/server.exe'; $running = Get-Process server -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $env:SERVER_EXE, $build }; foreach ($process in $running) { Stop-Process -InputObject $process; if (!$process.WaitForExit(5000)) { throw 'O servidor ainda esta ligado.' } }; Write-Host 'Servidor desligado.'"
+set "STOP_RESULT=%errorlevel%"
 
 if /I not "%~1"=="--sem-pausa" (
     echo.
     pause
 )
-exit /b 0
+exit /b %STOP_RESULT%
