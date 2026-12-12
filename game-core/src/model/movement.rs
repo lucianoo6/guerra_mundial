@@ -40,3 +40,15 @@ impl Movement {
             .or(self.direct_km)
     }
 }
+
+impl super::GameState {
+    pub(crate) fn aircraft_is_grounded(&self, unit: &super::Unit) -> bool {
+        unit.kind == super::UnitKind::Aircraft
+            && self
+                .army_of_unit(unit.id)
+                .and_then(|id| self.armies.get(&id))
+                .map_or(unit.movement.is_none(), |army| {
+                    army.air_mission.is_none() && army.movement.is_none()
+                })
+    }
+}

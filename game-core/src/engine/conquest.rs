@@ -2,6 +2,13 @@
 
 use super::*;
 
+pub(super) fn damage_buildings(province: &mut Province, damage: impl Fn(&BuildingInstance) -> i32) {
+    province.buildings.retain(|_, building| {
+        building.hp = building.hp.saturating_sub(damage(building).max(0));
+        building.hp > 0
+    });
+}
+
 pub(super) fn capture(state: &mut GameState) {
     let embarked = embarked_units(state);
     // Somente infantaria ocupa e conquista território; as demais armas apenas apoiam.
@@ -24,6 +31,7 @@ pub(super) fn capture(state: &mut GameState) {
                 .insert(u.owner);
         }
     }
+    let building_damage_pct = u64::from(state.config.capture_damage_pct.min(100));
     let init_morale = state.config.conquest_initial_morale;
     let occ_ticks = state.config.occupation_duration_ticks;
     for (pid, set) in owners {
@@ -62,7 +70,9 @@ pub(super) fn capture(state: &mut GameState) {
                 .is_some_and(|pl| pl.core_provinces.contains(&pid));
             if let Some(p) = state.provinces.get_mut(&pid) {
                 p.owner = Some(captor);
-                p.buildings.clear();
+                damage_buildings(p, |building| {
+                    ((building.max_hp.max(0) as u64) * building_damage_pct).div_ceil(100) as i32
+                });
                 if !is_core {
                     p.morale = init_morale;
                     p.occupation_ticks = occ_ticks;

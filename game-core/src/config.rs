@@ -6,6 +6,9 @@ mod defaults;
 mod fuel_and_travel;
 mod territory;
 pub use defaults::{default_buildings, default_techs};
+use defaults::{
+    default_capture_damage_pct, default_conquest_initial_morale, default_occupation_duration_ticks,
+};
 pub(crate) use territory::land_position_province;
 pub use territory::{RoadTerritories, ROAD_PROGRESS_SCALE};
 
@@ -248,18 +251,6 @@ fn default_air_recon_duration_ticks() -> u32 {
 
 fn default_naval_bombard_building_damage() -> i32 {
     10
-}
-
-fn default_conquest_initial_morale() -> u8 {
-    45
-}
-
-fn default_occupation_duration_ticks() -> u32 {
-    20
-}
-
-fn default_morale_recovery_per_interval() -> u8 {
-    5
 }
 
 fn default_morale_combat_penalty() -> u8 {
@@ -605,11 +596,16 @@ pub struct GameConfig {
     /// Moral inicial de uma província recém-conquistada (J8).
     #[serde(default = "default_conquest_initial_morale")]
     pub conquest_initial_morale: u8,
+    #[serde(
+        default = "default_capture_damage_pct",
+        alias = "airbase_capture_damage_pct"
+    )]
+    pub capture_damage_pct: u32,
     /// Duração da ocupação em ticks após conquista (J8).
     #[serde(default = "default_occupation_duration_ticks")]
     pub occupation_duration_ticks: u32,
     /// Recuperação de moral por intervalo de renda em províncias pacíficas (J8).
-    #[serde(default = "default_morale_recovery_per_interval")]
+    #[serde(default = "defaults::default_morale_recovery_per_interval")]
     pub morale_recovery_per_interval: u8,
     /// Queda de moral sofrida em província sob combate/bombardeio (J8).
     #[serde(default = "default_morale_combat_penalty")]
@@ -1080,8 +1076,9 @@ impl Default for GameConfig {
             air_recon_duration_ticks: default_air_recon_duration_ticks(),
             naval_bombard_building_damage: default_naval_bombard_building_damage(),
             conquest_initial_morale: default_conquest_initial_morale(),
+            capture_damage_pct: default_capture_damage_pct(),
             occupation_duration_ticks: default_occupation_duration_ticks(),
-            morale_recovery_per_interval: default_morale_recovery_per_interval(),
+            morale_recovery_per_interval: defaults::default_morale_recovery_per_interval(),
             morale_combat_penalty: default_morale_combat_penalty(),
             low_morale_uprising_threshold: default_low_morale_uprising_threshold(),
             spy_cost: default_spy_cost(),

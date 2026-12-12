@@ -159,7 +159,9 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
                 let aa_defenders: Vec<UnitId> = hostile_ids
                     .iter()
                     .copied()
-                    .filter(|id| !embarked.contains(id))
+                    .filter(|id| {
+                        !embarked.contains(id) && !state.aircraft_is_grounded(&state.units[id])
+                    })
                     .filter(|id| {
                         matches!(
                             state.units[id].kind,

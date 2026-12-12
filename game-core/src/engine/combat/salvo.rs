@@ -111,7 +111,9 @@ pub(super) fn aggressive_patrol_salvos(state: &mut GameState, embarked: &BTreeSe
     {
         if !army.units.iter().any(|id| {
             state.units.get(id).is_some_and(|unit| {
-                unit.hp > 0 && unit.kind != UnitKind::Aircraft && !state.unit_is_stealth(unit)
+                unit.hp > 0
+                    && (unit.kind != UnitKind::Aircraft || state.aircraft_is_grounded(unit))
+                    && !state.unit_is_stealth(unit)
             })
         }) {
             continue;
@@ -175,7 +177,9 @@ pub(super) fn aggressive_patrol_salvos(state: &mut GameState, embarked: &BTreeSe
             .copied()
             .filter(|id| {
                 state.units.get(id).is_some_and(|unit| {
-                    unit.hp > 0 && unit.kind != UnitKind::Aircraft && !state.unit_is_stealth(unit)
+                    unit.hp > 0
+                        && (unit.kind != UnitKind::Aircraft || state.aircraft_is_grounded(unit))
+                        && !state.unit_is_stealth(unit)
                 })
             })
             .collect();

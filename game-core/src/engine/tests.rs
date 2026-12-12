@@ -1541,7 +1541,7 @@ fn j4_fortificar_reduz_dano_e_assalto_aumenta_ataque() {
 }
 
 #[test]
-fn j5_so_produz_aeronave_com_base_aerea_e_construcao_sofre_dano_em_combate() {
+fn j5_so_produz_aeronave_com_base_aerea_e_combate_preserva_construcoes() {
     let mut s = GameState::demo();
     s.config.victory_control_percent = 100;
     s.players.get_mut(&1).unwrap().resources = Resources {
@@ -1597,6 +1597,15 @@ fn j5_so_produz_aeronave_com_base_aerea_e_construcao_sofre_dano_em_combate() {
     run(&mut s, air_build);
     assert!(s.units.values().any(|u| u.kind == UnitKind::Aircraft));
 
+    s.spawn_army_for_unit(Unit {
+        id: 98,
+        owner: 1,
+        kind: UnitKind::Tank,
+        hp: 200,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
     // 4) Combate na província não danifica construções existentes.
     let airbase_hp_before = s.provinces[&1].buildings[&BuildingKind::Airbase].hp;
     s.spawn_army_for_unit(Unit {
@@ -2539,14 +2548,25 @@ fn j8_missil_tatico_impacto_e_interceptacao_por_antiaerea() {
     .unwrap();
     assert_eq!(s.missiles.len(), 1);
     let flight_ticks = s.missiles[0].ticks_left;
+    s.provinces.get_mut(&4).unwrap().buildings.insert(
+        BuildingKind::Airbase,
+        BuildingInstance {
+            kind: BuildingKind::Airbase,
+            hp: s.config.missile_building_damage,
+            max_hp: 140,
+        },
+    );
     let bldg_before = s.provinces[&4].buildings[&BuildingKind::Barracks].hp;
     run(&mut s, flight_ticks);
 
     assert!(s.missiles.is_empty());
+    assert!(!s.provinces[&4]
+        .buildings
+        .contains_key(&BuildingKind::Airbase));
     assert_eq!(s.units[&10].hp, 200 - s.config.missile_unit_damage);
     assert_eq!(
         s.provinces[&4].buildings[&BuildingKind::Barracks].hp,
-        bldg_before
+        bldg_before - s.config.missile_building_damage
     );
 
     // Agora coloca 2 baterias Antiaéreas em 4 (interceptação alta) e dispara vários mísseis:
@@ -3169,7 +3189,7 @@ fn recuar_para_ponto_ja_percorrido_inverte_e_agenda_parada() {
 }
 
 #[test]
-fn infantaria_conquista_cada_provincia_atravessada_e_remove_construcoes() {
+fn infantaria_conquista_provincias_atravessadas_e_danifica_construcoes() {
     let mut s = GameState::demo();
     s.config.victory_control_percent = 100;
     s.provinces.get_mut(&2).unwrap().buildings.insert(
@@ -3194,7 +3214,7 @@ fn infantaria_conquista_cada_provincia_atravessada_e_remove_construcoes() {
 
     run(&mut s, first_leg);
     assert_eq!(s.provinces[&2].owner, Some(1));
-    assert!(s.provinces[&2].buildings.is_empty());
+    assert_eq!(s.provinces[&2].buildings[&BuildingKind::Barracks].hp, 75);
     assert!(s.armies[&army].movement.is_some());
 
     let second_leg = s.armies[&army].movement.as_ref().unwrap().ticks_left;
@@ -4326,4 +4346,79 @@ fn consumo_fracionario_preserva_mililitros_entre_trechos() {
     );
     movement(&mut state);
     assert_eq!(state.armies[&army].location, 1);
+}
+
+#[test]
+fn base_aerea_muda_de_dono_e_perde_um_quarto_da_vida_a_cada_conquista() {
+    let mut state = GameState::demo();
+    let province = state.provinces.get_mut(&2).unwrap();
+    province.owner = Some(2);
+    province.buildings.insert(
+        BuildingKind::Airbase,
+        BuildingInstance {
+            kind: BuildingKind::Airbase,
+            hp: 140,
+            max_hp: 140,
+        },
+    );
+    for (owner, expected) in [(1, Some(105)), (2, Some(70)), (1, Some(35)), (2, None)] {
+        state.units.insert(
+            911,
+            Unit {
+                id: 911,
+                owner,
+                kind: UnitKind::Infantry,
+                hp: 100,
+                location: 2,
+                movement: None,
+                supplied: true,
+            },
+        );
+        capture(&mut state);
+        assert_eq!(state.provinces[&2].owner, Some(owner));
+        assert_eq!(
+            state.provinces[&2]
+                .buildings
+                .get(&BuildingKind::Airbase)
+                .map(|base| base.hp),
+            expected
+        );
+        capture(&mut state);
+        assert_eq!(
+            state.provinces[&2]
+                .buildings
+                .get(&BuildingKind::Airbase)
+                .map(|base| base.hp),
+            expected
+        );
+    }
+}
+
+#[test]
+fn tropa_terrestre_destroi_aeronave_pousada_sem_sofrer_contra_ataque() {
+    let mut state = GameState::demo();
+    state.provinces.get_mut(&4).unwrap().owner = Some(2);
+    state.spawn_army_for_unit(Unit {
+        id: 912,
+        owner: 2,
+        kind: UnitKind::Aircraft,
+        hp: 1,
+        location: 4,
+        movement: None,
+        supplied: true,
+    });
+    state.spawn_army_for_unit(Unit {
+        id: 913,
+        owner: 1,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location: 4,
+        movement: None,
+        supplied: true,
+    });
+    combat(&mut state);
+    capture(&mut state);
+    assert!(!state.units.contains_key(&912));
+    assert_eq!(state.units[&913].hp, 100);
+    assert_eq!(state.provinces[&4].owner, Some(1));
 }

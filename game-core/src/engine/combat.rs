@@ -67,10 +67,10 @@ pub(super) fn missiles(state: &mut GameState) {
             continue;
         }
 
-        // Impacto convencional: dano em unidades hostis e moral. Construções
-        // permanecem até uma eventual conquista da província.
+        // O míssil atinge diretamente a província e pode danificar suas construções.
         let u_dmg = state.config.missile_unit_damage;
         let m_drop = state.config.missile_morale_drop;
+        let building_damage = state.config.missile_building_damage;
 
         let hostile_ids: Vec<UnitId> = state
             .units
@@ -85,6 +85,7 @@ pub(super) fn missiles(state: &mut GameState) {
         if hostile_target {
             if let Some(p) = state.provinces.get_mut(&m.target) {
                 p.morale = p.morale.saturating_sub(m_drop);
+                super::conquest::damage_buildings(p, |_| building_damage);
             }
         }
         prune_dead_units_and_empty_armies(state);
@@ -94,9 +95,7 @@ pub(super) fn missiles(state: &mut GameState) {
             m.target,
             "Impacto de Míssil",
             true,
-            format!(
-                "Míssil tático atingiu {target_name} (-{u_dmg} HP nas unidades; construções preservadas)."
-            ),
+            format!("Míssil tático atingiu {target_name} (-{u_dmg} HP nas unidades hostis)."),
         );
         if let Some(def_owner) = target_owner {
             if def_owner != m.owner {
@@ -161,16 +160,9 @@ pub(super) fn combat(state: &mut GameState) {
         }
     }
 
-    // Aeronaves em missão aérea (sobrevoo/retorno) não entram em combate terrestre corpo a corpo.
-    let air_mission_units: BTreeSet<UnitId> = state
-        .armies
-        .values()
-        .filter(|a| a.air_mission.is_some())
-        .flat_map(|a| a.units.iter().copied())
-        .collect();
     let mut by_province: BTreeMap<ProvinceId, Vec<UnitId>> = BTreeMap::new();
     for u in state.units.values() {
-        if air_mission_units.contains(&u.id) {
+        if u.kind == UnitKind::Aircraft && !state.aircraft_is_grounded(u) {
             continue;
         }
         if u.movement.as_ref().is_some_and(Movement::is_between_nodes) {
@@ -234,7 +226,10 @@ pub(super) fn combat(state: &mut GameState) {
 
             for &att_id in ids {
                 let att = &state.units[&att_id];
-                if embarked.contains(&att_id) || state.are_allied(att.owner, target.owner) {
+                if att.kind == UnitKind::Aircraft
+                    || embarked.contains(&att_id)
+                    || state.are_allied(att.owner, target.owner)
+                {
                     continue;
                 }
                 attacked = true;
@@ -317,6 +312,7 @@ pub(super) fn combat(state: &mut GameState) {
         {
             by_province[&province]
                 .iter()
+                .filter(|id| state.units[id].kind != UnitKind::Aircraft)
                 .map(|id| (state.units[id].owner, army_by_unit.get(id).copied()))
                 .collect::<BTreeSet<_>>()
         } else {
@@ -325,8 +321,7 @@ pub(super) fn combat(state: &mut GameState) {
         apply_combat_damage(state, id, d, province, attackers);
     }
 
-    // Combates reduzem a moral, mas não danificam construções. Elas só são
-    // removidas quando a província é efetivamente conquistada.
+    // Combates reduzem a moral, mas não danificam construções.
     let m_pen = state.config.morale_combat_penalty;
     let mut attack_alerts: Vec<(PlayerId, ProvinceId, String)> = Vec::new();
     for pid in combat_provinces {

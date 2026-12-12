@@ -459,3 +459,12 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 ## 11/12/2026 — Balanceamento dos custos das tropas
 
 - Os custos de aquisição do catálogo foram rebalanceados com valores reais de 2026 como referência para a economia do jogo.
+
+## 11/12/2026 — Construções conquistadas
+
+- As construções passam para o novo dono e perdem 25% da vida máxima a cada conquista. Uma construção é destruída quando seu HP chega a zero.
+- Um míssil tático que atinge diretamente uma província hostil danifica suas construções. O combate entre tropas não causa dano estrutural.
+
+## 11/12/2026 — Aeronaves pousadas
+
+- Helicópteros e aviões pousados podem receber dano e ser destruídos, mas não contra-atacam. As defesas de outras unidades continuam funcionando.
