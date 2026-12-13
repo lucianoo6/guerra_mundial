@@ -4592,3 +4592,53 @@ fn bombardeio_acerta_em_duas_provincias_no_raio_e_volta_para_base() {
     assert_eq!(state.armies[&army].location, 1);
     assert!(state.armies[&army].air_mission.is_none());
 }
+
+#[test]
+fn editar_rota_preserva_destino_posicao_e_pausa() {
+    let mut state = GameState::demo();
+    let army = state.spawn_army_for_unit(Unit {
+        id: 1,
+        owner: 1,
+        kind: UnitKind::Tank,
+        hp: 200,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    apply(
+        &mut state,
+        1,
+        Command::MoveArmyRoute {
+            army,
+            waypoints: vec![2],
+        },
+    )
+    .unwrap();
+    state.armies.get_mut(&army).unwrap().paused = true;
+
+    let edit = |expected_path, waypoints| Command::EditArmyRoute {
+        army,
+        from: 1,
+        expected_path,
+        waypoints,
+    };
+    let before = state.armies[&army].movement.clone().unwrap();
+    assert!(apply(&mut state, 1, edit(vec![2], vec![3])).is_err());
+    assert!(apply(&mut state, 1, edit(vec![2, 3], vec![3, 2])).is_err());
+    assert_eq!(
+        state.armies[&army].movement.as_ref().unwrap().path,
+        before.path
+    );
+
+    apply(&mut state, 1, edit(vec![2], vec![3, 2])).unwrap();
+    let edited = state.armies[&army].movement.as_ref().unwrap();
+    assert_eq!(state.armies[&army].location, 1);
+    assert_eq!(edited.ticks_left, before.ticks_left);
+    assert_eq!(edited.ticks_total, before.ticks_total);
+    assert_eq!(
+        edited.path.iter().copied().collect::<Vec<_>>(),
+        vec![2, 3, 2]
+    );
+    assert_eq!(state.units[&1].movement.as_ref().unwrap().path, edited.path);
+    assert!(state.armies[&army].paused);
+}

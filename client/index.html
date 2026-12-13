@@ -455,6 +455,12 @@
             <button id="btnClearSel" class="sm" data-i18n="btnClear">Limpar</button>
           </div>
           <div class="row" style="margin-top:6px">
+            <div id="routeEditorControls" hidden>
+              <p id="routeEditorStatus" role="status"></p>
+              <button id="btnConfirmRouteEdit" class="sm" data-i18n="routeEditApply">Aplicar rota</button>
+              <button id="btnCancelRouteEdit" class="sm" data-i18n="routeEditCancel">Cancelar</button>
+            </div>
+            <button id="btnEditRoute" class="sm" disabled data-i18n="routeEdit">Editar rota</button>
             <button id="btnRouteMode" class="sm" disabled data-i18n="btnRoute">Rota</button>
             <button id="btnSendRoute" class="primary sm" style="display:none" data-i18n="btnConfirmRoute">Confirmar Rota</button>
             <button id="btnAttackMode" class="sm" disabled data-i18n="btnAttack">Atacar</button>
@@ -953,6 +959,7 @@
 //@include js/06-movement-anim.js
 //@include js/07-naval.js
 //@include js/07-order-preview.js
+//@include js/07-route-editor.js
 //@include js/08-troop-sprites.js
 //@include js/09-props.js
 //@include js/10-sensors-radar.js

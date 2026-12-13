@@ -535,7 +535,7 @@ async function init() {
       paint: {
         'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 5, 3.6],
         'circle-color': ['get', 'color'],
-        'circle-stroke-color': '#080e16',
+        'circle-stroke-color': ['case', ['==', ['get', 'intermediate'], true], '#e2f7ff', '#080e16'],
         'circle-stroke-width': 1.5,
       },
     });
@@ -639,6 +639,7 @@ async function init() {
     });
 
     map.on('click', 'route-hit', e => {
+      if (routeEditor) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];

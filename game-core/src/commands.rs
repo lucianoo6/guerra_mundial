@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 const MAX_AIR_PATROL_POINTS: usize = 17;
 
 pub(crate) mod air_missions;
+mod route_orders;
 mod routing;
+use route_orders::{edit_army_route, move_army_route};
 pub use routing::*;
 
 /// Ordens que um jogador pode dar. Chegam pelo WebSocket em JSON.
@@ -55,6 +57,12 @@ pub enum Command {
     /// J4: Move um exército por uma rota de múltiplos pontos de passagem (waypoints).
     MoveArmyRoute {
         army: ArmyId,
+        waypoints: Vec<ProvinceId>,
+    },
+    EditArmyRoute {
+        army: ArmyId,
+        from: ProvinceId,
+        expected_path: Vec<ProvinceId>,
         waypoints: Vec<ProvinceId>,
     },
     /// Move e para em um ponto intermediário de um trecho da rota calculada.
@@ -964,96 +972,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
             Ok(())
         }
         Command::MoveArmyRoute { army, waypoints } => {
-            if waypoints.is_empty() {
-                return Err(CommandError::EmptySelection);
-            }
-            if waypoints.len() > 32 {
-                return Err(CommandError::NoPath);
-            }
-            for &wp in &waypoints {
-                if !state.provinces.contains_key(&wp) {
-                    return Err(CommandError::UnknownProvince);
-                }
-            }
-            let (from, kinds, current_movement) = {
-                let a = state.armies.get(&army).ok_or(CommandError::UnknownArmy)?;
-                if a.owner != player {
-                    return Err(CommandError::NotYourArmy);
-                }
-                if a.air_mission.is_some() {
-                    return Err(CommandError::InvalidTarget);
-                }
-                if army_is_in_combat(state, a) {
-                    return Err(CommandError::InvalidTarget);
-                }
-                let ks = army_unit_kinds(state, &a.units);
-                if ks.is_empty() {
-                    return Err(CommandError::UnknownArmy);
-                }
-                (a.location, ks, a.movement.clone())
-            };
-            let current_next = current_movement
-                .as_ref()
-                .filter(|movement| !movement.retreating)
-                .and_then(|movement| movement.path.front().copied());
-            if kinds.contains(&UnitKind::Aircraft) {
-                let target = *waypoints.last().ok_or(CommandError::EmptySelection)?;
-                return apply(
-                    state,
-                    player,
-                    Command::LaunchAirMission {
-                        army,
-                        target,
-                        mission: AirMissionKind::Ferry,
-                    },
-                );
-            }
-            let mut full_path = VecDeque::new();
-            let mut cursor = current_next.unwrap_or(from);
-            if let Some(next) = current_next {
-                // A primeira perna já está parcialmente percorrida. Mantê-la
-                // na nova rota preserva a posição interpolada do marcador.
-                full_path.push_back(next);
-            }
-            for wp in waypoints {
-                if wp == cursor {
-                    continue;
-                }
-                let seg = find_army_path_for_player(state, player, cursor, wp, &kinds)
-                    .ok_or(CommandError::NoPath)?;
-                for step in seg {
-                    if full_path.len() >= 128 {
-                        return Err(CommandError::NoPath);
-                    }
-                    full_path.push_back(step);
-                }
-                cursor = wp;
-            }
-            let first = *full_path.front().ok_or(CommandError::NoPath)?;
-            let ticks = army_march_edge_ticks_for_player(state, player, from, first, &kinds)
-                .ok_or(CommandError::NoPath)?;
-            if let Some(a) = state.armies.get_mut(&army) {
-                a.stance = ArmyStance::Normal;
-                a.paused = false;
-                a.attack_target = None;
-                a.bombard_target = None;
-            }
-            let movement =
-                if let Some(current) = current_movement.filter(|_| current_next.is_some()) {
-                    Movement {
-                        path: full_path,
-                        ticks_left: current.ticks_left,
-                        ticks_total: current.ticks_total,
-                        retreating: false,
-                        stop: None,
-                        direct_km: None,
-                    }
-                } else {
-                    Movement::new(full_path, ticks, false)
-                };
-            set_army_movement(state, army, Some(movement));
-            Ok(())
+            move_army_route(state, player, army, waypoints)
         }
+        Command::EditArmyRoute {
+            army,
+            from,
+            expected_path,
+            waypoints,
+        } => edit_army_route(state, player, army, from, expected_path, waypoints),
         Command::MoveArmyToRoadPoint {
             army,
             from,

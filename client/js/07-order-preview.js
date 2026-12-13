@@ -329,6 +329,13 @@ function updateRoutesAndPositions(now) {
     const m = armyMarkers.get(army.id);
     if (m) m.marker.setLngLat(pos);
     if (army.id === maritimePreviewArmyId) continue;
+    if (army.id === routeEditor?.army) {
+      syncRouteEditor(army);
+      if (routeEditor) {
+        drawRouteEditor(army, pos, now);
+        continue;
+      }
+    }
 
     let coords = [pos];
     if (!isNavyArmy(army) && !armyHasOnlyAircraft(army)
@@ -396,6 +403,15 @@ function updateRoutesAndPositions(now) {
         properties: { armyId: army.id, color, selected: isSelected },
         geometry: { type: 'LineString', coordinates: coords },
       });
+      if (isSelected && editableLandRoute(army)) {
+        for (const pid of mv.path.slice(0, -1)) {
+          const point = armyAnchor(pid, null, false);
+          if (point) features.push({
+            type: 'Feature', properties: { armyId: army.id, color: '#101b29', selected: true, intermediate: true },
+            geometry: { type: 'Point', coordinates: point },
+          });
+        }
+      }
       features.push({
         type: 'Feature',
         properties: { armyId: army.id, color: mv.stop ? '#f8fafc' : color, selected: isSelected },

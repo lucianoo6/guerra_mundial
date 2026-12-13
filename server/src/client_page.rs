@@ -71,6 +71,10 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../client/js/07-order-preview.js"),
     ),
     (
+        "js/07-route-editor.js",
+        include_str!("../../client/js/07-route-editor.js"),
+    ),
+    (
         "js/08-troop-sprites.js",
         include_str!("../../client/js/08-troop-sprites.js"),
     ),

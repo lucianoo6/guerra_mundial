@@ -20,6 +20,7 @@ function updateArmyActionButtons() {
   }
   $('btnSplitArmy').disabled = !canSplit;
 
+  syncRouteEditor(curArmy);
   $('btnRouteMode').disabled = !isOwnArmy;
   $('btnRouteMode').classList.toggle('active-mode', orderMode === 'route');
   $('btnRouteMode').textContent = orderMode === 'route' ? `${t('btnRoute')} (${routeWaypoints.length})` : t('btnRoute');
@@ -423,6 +424,7 @@ function render() {
 }
 
 function onProvince(id, lngLat = null) {
+  if (routeEditor) return;
   if (orderMode === 'missile' && missileFromProv != null) {
     send({ type: 'LaunchTacticalMissile', from_province: missileFromProv, target_province: id });
     orderMode = 'idle';

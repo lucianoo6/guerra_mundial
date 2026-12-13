@@ -509,3 +509,9 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - O chefe calcula litros restantes nas rotas e reserva combustível de aviação para patrulhas. O treino ajusta margem de reserva terrestre, margem de QAV e prioridade de receita dos derivados.
 
 - O relatório de cada época mostra todos os candidatos, pesos alterados, comparação com o perfil de entrada, resultado por lado e qual perfil foi selecionado.
+
+## 13/12/2026 — Edição de rotas terrestres
+
+- A rota da tropa selecionada destaca as províncias intermediárias com círculos claros.
+- Em **Editar rota**, é possível arrastar um ponto ou trecho até outra província ou cruzamento terrestre e conferir a previsão de chegada antes de aplicar.
+- O destino e o trecho já iniciado são preservados. Alterações concorrentes na rota invalidam a edição.
