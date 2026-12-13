@@ -37,6 +37,7 @@
   "missile_max_km": 2200,
   "missile_speed_km_per_hour": 1800,
   "missile_unit_damage": 45,
+  "ordnance": {"cycle_ticks":600,"bombs_per_cycle":1,"bomb_building_damage":60,"missiles_per_cycle":1,"stockpile_limit":20,"bomb_research":"aerial_bombs","missile_research":"tactical_missiles"},
   "missile_building_damage": 60,
   "missile_morale_drop": 15,
   "antiair_intercept_chance_percent": 45,
@@ -68,6 +69,7 @@
     "Sea": { "move_cost_percent": 100, "defense_bonus": 0 }
   },
   "buildings": {
+    "MunitionsPlant": {"cost":{"money":35000,"metal":800,"oil":0},"build_ticks":3600,"max_hp":140},
     "Barracks": {
       "cost": { "money": 500, "metal": 50, "oil": 0 },
       "build_ticks": 3600,

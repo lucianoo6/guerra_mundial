@@ -314,7 +314,7 @@ function commandErrorText(code) {
     OutOfRange: 'The destination is outside this unit’s range.',
     NoPath: 'There is no valid route to the destination.',
   };
-  return (currentLang === 'en' ? en[code] : pt[code]) || code;
+  return (currentLang === 'en' ? en[code] : pt[code]) || t(code);
 }
 
 function addChat(m) {

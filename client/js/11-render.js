@@ -25,7 +25,9 @@ function updateArmyActionButtons() {
   $('btnRouteMode').textContent = orderMode === 'route' ? `${t('btnRoute')} (${routeWaypoints.length})` : t('btnRoute');
   $('btnSendRoute').style.display = orderMode === 'route' && routeWaypoints.length > 0 ? 'inline-block' : 'none';
 
-  $('btnAttackMode').disabled = !isOwnArmy || armyUsesTransport(curArmy);
+  const bombing = isAircraftArmy && Boolean(state.config?.ordnance);
+  $('btnAttackMode').disabled = !isOwnArmy || armyUsesTransport(curArmy) || (bombing && !armyBombingRadiusKm(curArmy));
+  $('btnAttackMode').textContent = t(bombing ? 'btnBombard' : 'btnAttack');
   $('btnAttackMode').classList.toggle('active-mode', orderMode === 'attack');
 
   $('btnFortify').disabled = !isOwnArmy;
@@ -361,7 +363,7 @@ function render() {
     const sup = a.supplied ? t('supplied') : t('unsupplied');
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
     if (a.air_mission) {
-      const mKind = { Strike: t('airStrikeLbl'), Intercept: t('airInterceptLbl'), Patrol: t('airPatrolLbl') }[a.air_mission.kind] || t('airReconLbl');
+      const mKind = { Bombard: t('btnBombard'), Strike: t('airStrikeLbl'), Intercept: t('airInterceptLbl'), Patrol: t('airPatrolLbl') }[a.air_mission.kind] || t('airReconLbl');
       const phase = a.air_mission.returning ? t('returningBase') : t('headingTo', { p: state.provinces[a.air_mission.target]?.name || '?' });
       const intercept = airInterceptStatus(a);
       const interceptTxt = intercept ? ` · ${intercept.label}` : '';
@@ -379,7 +381,7 @@ function render() {
       parts.push(`${t('armyWord')} #${a.id} (${a.units.length} ${t('unitsShort')}) · ${sup}`);
     }
     if (orderMode === 'retreat') parts.push(t('clickRetreatHint'));
-    else if (orderMode === 'attack') parts.push(t('clickAttackHint'));
+    else if (orderMode === 'attack') parts.push(t(armyIsPureAir(a) && state.config?.ordnance ? 'clickBombardHint' : 'clickAttackHint'));
     else if (orderMode === 'air_recon') parts.push(t(state?.config?.aggressive_air_patrol ? 'clickAggressivePatrolHint' : 'clickAirReconHint'));
     else if (orderMode === 'route') {
       const wNames = routeWaypoints.map((wp, index) => state.provinces[wp.id ?? wp]?.name || (wp.point ? `Ponto ${index + 1}` : wp)).join(' → ');
@@ -411,6 +413,8 @@ function render() {
     (state.missiles || []).forEach(ms => {
       qLines.push(`[${t('qMissile')} #${ms.id}] → ${state.provinces[ms.target]?.name || ms.target} (${formatEta(ms.ticks_left)})`);
     });
+    const ordnance = state.players?.[me()]?.ordnance;
+    if (ordnance) qLines.unshift(t('ordnanceStock', ordnance));
     $('queue').textContent = qLines.length ? qLines.join('\n') : t('queueEmpty');
   }
 
@@ -429,6 +433,16 @@ function onProvince(id, lngLat = null) {
   }
   const cur = state?.armies?.[selArmy];
   const pureAir = cur?.owner === me() && armyIsPureAir(cur);
+  if (pureAir && orderMode === 'attack' && state.config?.ordnance) {
+    const coords = lngLat ? wrapLonLat([lngLat.lng, lngLat.lat]) : centroids[id];
+    if (!coords) return;
+    const point = coords.map(value => Math.round(value * 1e6));
+    selectedArmyIds().forEach(army => send({ type: 'BombardPoint', army, point }));
+    orderMode = 'idle';
+    clearOrderPreview();
+    render();
+    return;
+  }
   if (lngLat && pureAir && ['idle', 'move', 'air_recon', 'route'].includes(orderMode)) {
     const [lon, lat] = wrapLonLat([lngLat.lng, lngLat.lat]);
     const point = [Math.round(lon * 1e6), Math.round(lat * 1e6)];

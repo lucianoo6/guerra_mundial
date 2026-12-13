@@ -2,7 +2,8 @@
 
 use super::*;
 mod salvo;
-use salvo::*;
+pub(super) use salvo::ranged_salvo_damage;
+use salvo::{aggressive_patrol_salvos, ranged_salvo_timing};
 
 fn salvo_position(army: &Army) -> (ProvinceId, ProvinceId, u16) {
     let Some(movement) = army.movement.as_ref() else {

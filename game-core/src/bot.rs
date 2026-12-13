@@ -6,6 +6,12 @@ use crate::commands::Command;
 use crate::model::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+mod aviation;
+mod policy;
+mod recruitment;
+mod refining;
+pub use policy::{active_bot, BotPolicy};
+
 const TECH_PRIORITY: &[&str] = &[
     "field_logistics",
     "refining_distillation",
@@ -28,13 +34,20 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
         return Vec::new();
     };
 
+    let boss_policy = state.config.boss_policies.get(&player).copied();
+    let policy = boss_policy.unwrap_or_default();
+    let visible_units = boss_policy.map(|_| state.visible_for(player).units);
     let mut cmds = Vec::new();
     let mut res = me.resources;
 
     // 0) Habilita automaticamente QAV e derivados quando a nação bot passa a ter uso real.
     let want_air = state.player_has_aviation_use(player);
     let want_by = state.player_has_byproduct_use(player);
-    if !me.refining.auto_ground
+    if let Some(policy) = boss_policy {
+        if let Some(command) = refining::adjust(state, me, policy) {
+            cmds.push(command);
+        }
+    } else if !me.refining.auto_ground
         || me.refining.auto_aviation != want_air
         || me.refining.auto_byproducts != want_by
     {
@@ -62,7 +75,10 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
     for u in state.units.values() {
         if state.are_allied(u.owner, player) {
             *friendly_hp_by_prov.entry(u.location).or_default() += u.hp;
-        } else {
+        } else if visible_units
+            .as_ref()
+            .is_none_or(|units| units.contains_key(&u.id))
+        {
             *hostile_hp_by_prov.entry(u.location).or_default() += u.hp;
         }
     }
@@ -186,7 +202,17 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
         .filter(|o| o.owner == player)
         .count();
     let max_queue = (my_provs.len() / 4).clamp(1, 3);
-    if my_prod_count < max_queue && !my_provs.is_empty() {
+    if let Some(visible) = &visible_units {
+        recruitment::recruit(
+            state,
+            me,
+            visible,
+            &frontier,
+            &mut res,
+            max_queue.saturating_sub(my_prod_count),
+            &mut cmds,
+        );
+    } else if my_prod_count < max_queue && !my_provs.is_empty() {
         let prod_candidates = [
             UnitKind::Tank,
             UnitKind::Mechanized,
@@ -308,6 +334,8 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
     };
 
     let mut orders_issued = 0usize;
+    let mut aviation_fuel = me.fuel_aviation;
+    let mut bombs = me.ordnance.bombs;
     for aid in my_stationary_armies {
         if orders_issued >= 6 {
             break;
@@ -316,6 +344,27 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
             continue;
         };
         if merged_armies.contains(&aid) {
+            continue;
+        }
+        if army.units.iter().any(|id| {
+            state
+                .units
+                .get(id)
+                .is_some_and(|unit| unit.kind == UnitKind::Aircraft)
+        }) {
+            let combat_order = visible_units.as_ref().and_then(|visible| {
+                aviation::combat_order(state, army, visible, aviation_fuel, bombs)
+            });
+            let flight =
+                combat_order.or_else(|| aviation::order(state, army, &frontier, aviation_fuel));
+            if let Some((order, fuel)) = flight {
+                if matches!(order, Command::BombardPoint { .. }) {
+                    bombs -= army.units.len() as u32;
+                }
+                aviation_fuel -= fuel;
+                cmds.push(order);
+                orders_issued += 1;
+            }
             continue;
         }
         let army_hp: i32 = army
@@ -345,7 +394,7 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
                     state.edge_type(army.location, nb.id) == Some(EdgeType::Road)
                         && state.provinces.get(&nb.id).is_some_and(|np| {
                             !np.is_sea
-                                && np.owner.is_some_and(|o| state.are_allied(player, o))
+                                && np.owner == Some(player)
                                 && hostile_hp_by_prov.get(&nb.id).copied().unwrap_or(0) == 0
                         })
                 }) {
@@ -376,7 +425,7 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
         }
 
         // 6c) Avalia vizinhos terrestres não-aliados (expansão neutra ou ataque em vantagem).
-        let mut best_target: Option<(i32, ProvinceId, bool)> = None; // (score, id, is_enemy)
+        let mut best_target: Option<(i64, ProvinceId, bool)> = None; // (score, id, is_enemy)
         let mut threatened_by_stronger = false;
 
         for nb in &cur_prov.neighbors {
@@ -394,15 +443,27 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
             }
             let foe_hp = hostile_hp_by_prov.get(&nb.id).copied().unwrap_or(0);
             let is_enemy = np.owner.is_some();
+            let distance = i64::from(nb.km) * i64::from(policy.distance_penalty) / 100;
+            let vp = i64::from(np.victory_points);
             if foe_hp == 0 {
                 // Província indefesa: prioriza províncias-chave (alto VP) e inimigas!
-                let score = (np.victory_points as i32) * 30 + if is_enemy { 25 } else { 15 };
+                let score = vp * i64::from(policy.open_vp)
+                    + i64::from(if is_enemy {
+                        policy.enemy_bonus
+                    } else {
+                        policy.neutral_bonus
+                    })
+                    - distance;
                 if best_target.is_none_or(|(bs, _, _)| score > bs) {
                     best_target = Some((score, nb.id, is_enemy));
                 }
-            } else if army_hp * 10 >= foe_hp * 11 {
+            } else if i64::from(army_hp) * 100
+                >= i64::from(foe_hp) * i64::from(policy.min_attack_ratio_pct)
+            {
                 // Ataque em vantagem (>= 1.1x HP do defensor).
-                let score = (np.victory_points as i32) * 20 + (army_hp - foe_hp) / 10;
+                let score = vp * i64::from(policy.defended_vp)
+                    + (i64::from(army_hp) - i64::from(foe_hp)) / 10
+                    - distance;
                 if best_target.is_none_or(|(bs, _, _)| score > bs) {
                     best_target = Some((score, nb.id, true));
                 }

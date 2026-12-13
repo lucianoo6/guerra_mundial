@@ -56,7 +56,7 @@ const UNIT_LABELS = {
 
 const UNIT_POWER_RANK = { Navy: 7, Aircraft: 6, Tank: 5, Artillery: 4, Mechanized: 3, AntiAir: 2, Infantry: 1 };
 
-const BUILDING_ORDER = ['Barracks', 'Factory', 'Airbase', 'Port', 'SupplyDepot', 'Fortification', 'RadarStation'];
+const BUILDING_ORDER = ['Barracks', 'Factory', 'Airbase', 'Port', 'SupplyDepot', 'Fortification', 'RadarStation', 'MunitionsPlant'];
 const BUILDING_LABELS = {
   Barracks: 'Quartel',
   Factory: 'Fábrica',

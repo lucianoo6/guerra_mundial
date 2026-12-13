@@ -614,7 +614,6 @@ function renderVictoryModal() {
   const winnerName = state.winner != null ? (state.players?.[state.winner]?.name || '?') : t('draw');
   const modal = document.querySelector('#modalVictory .victory-modal');
   modal.classList.toggle('defeat', !won && !draw);
-
   $('vicTitle').textContent = won ? t('vicWinTitle') : draw ? t('vicDrawTitle') : t('vicLossTitle');
   $('vicSub').textContent = t('vicSub', { m: currentMatchId, t: state.tick });
   $('vicScore').textContent = String(myVp);
@@ -623,7 +622,8 @@ function renderVictoryModal() {
   $('vicStamp').textContent = `TICK ${state.tick} · ${t('vicNations', { n: ranking.length })}`;
   $('vicFtrLeft').textContent = `AFTER-ACTION REPORT // ${String(currentMatchId).toUpperCase()}`;
   $('vicVerdict').textContent = won ? t('vicWinVerdict') : draw ? t('vicDrawVerdict') : t('vicLossVerdict');
-  $('vicVerdictTxt').textContent = won ? t('vicWinTxt') : draw ? t('vicDrawTxt') : t('vicLossTxt', { w: winnerName });
+  const reason = state.players?.[state.winner]?.victory_points >= goal ? t('vicWinTxt', { g: goal }) : t('vicElimTxt');
+  $('vicVerdictTxt').textContent = won ? reason : draw ? t('vicDrawTxt') : t('vicLossTxt', { w: winnerName, reason });
 
   const myProvs = Object.values(state.provinces || {}).filter(p => !p.is_sea && p.owner === myId);
   const keyProvs = myProvs.filter(p => p.is_key_province).length;
@@ -775,7 +775,7 @@ function renderWarResearchModal() {
   const branches = [
     { code: 'LW', name: currentLang === 'en' ? 'Land Warfare' : 'Guerra Terrestre', ids: ['field_logistics', 'mechanized_doctrine', 'composite_armor'] },
     { code: 'AS', name: currentLang === 'en' ? 'Air & Radar' : 'Aéreo & Radar', ids: ['radar_network', 'air_defense_grid'] },
-    { code: 'EW', name: currentLang === 'en' ? 'Ballistics & Missiles' : 'Artilharia & Mísseis', ids: ['precision_ballistics', 'tactical_missiles'] },
+    { code: 'EW', name: currentLang === 'en' ? 'Ballistics & Missiles' : 'Artilharia & Mísseis', ids: ['precision_ballistics', 'aerial_bombs', 'tactical_missiles'] },
   ];
   const knownIds = new Set(branches.flatMap(b => b.ids));
   const extraIds = Object.keys(allTechs).filter(id => !knownIds.has(id));

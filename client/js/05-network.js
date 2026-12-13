@@ -31,7 +31,9 @@ function fillSlotSelect() {
     const o = document.createElement('option');
     o.value = p.id;
     let tag = ' ' + t('slotFree');
-    if (p.claimed) {
+    if (p.is_boss) {
+      tag = ' [' + t('lobbyBossTag') + ']';
+    } else if (p.claimed) {
       tag = p.auto_bot
         ? (p.account ? ` [${p.account} · Auto-Bot]` : ' ' + t('slotAutoBot'))
         : (p.account ? ` [${p.account}]` : ' ' + t('slotClaimed'));
@@ -114,7 +116,26 @@ async function joinSelectedMatch() {
   }
 }
 
+let wallClock = null;
+
+function renderWallClock() {
+  const display = $('matchWallClock');
+  let label = '–';
+  if (wallClock) {
+    const sinceSync = wallClock.running && ws?.readyState === 1
+      ? performance.now() - wallClock.receivedAt : 0;
+    const seconds = Math.floor((wallClock.elapsed_ms + sinceSync) / 1000);
+    label = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(value => String(value).padStart(2, '0')).join(':');
+  }
+  if (display.textContent !== label) display.textContent = label;
+}
+
+setInterval(renderWallClock, 250);
+
 function connectWs() {
+  wallClock = null;
+  renderWallClock();
   if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
   if (ws) {
     wsClosingIntentional = true;
@@ -151,6 +172,10 @@ function connectWs() {
     if (ws !== sock) return;
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
+    if (Number.isFinite(m.wall_clock?.elapsed_ms)) {
+      wallClock = { ...m.wall_clock, receivedAt: performance.now() };
+      renderWallClock();
+    }
     if (m.type === 'Snapshot') {
       const hadState = Boolean(state);
       if (!hadState) visibleSalvoFlights.clear();
@@ -244,6 +269,7 @@ function applyDelta(d) {
     if (d.my_resources) mePlayer.resources = d.my_resources;
     if (d.my_fuel_ground !== undefined) mePlayer.fuel_ground = d.my_fuel_ground;
     if (d.my_fuel_aviation !== undefined) mePlayer.fuel_aviation = d.my_fuel_aviation;
+    if (d.my_ordnance !== undefined) mePlayer.ordnance = d.my_ordnance;
     if (d.my_refining !== undefined) mePlayer.refining = d.my_refining;
     if (d.my_refining_caps !== undefined) mePlayer.refining_caps = d.my_refining_caps;
     if (d.my_researched_techs !== undefined) mePlayer.researched_techs = d.my_researched_techs;
@@ -394,6 +420,7 @@ function renderBuildings() {
     else if (atFull) req = t('installed');
     else if (existing && existing.hp < existing.max_hp) req = t('repairBldg');
     btn.innerHTML = `<span class="b-name">${escHtml(bldgLabel(kind))}</span><span class="b-meta">${escHtml(sub)}</span>${req ? `<span class="b-req">${escHtml(req)}</span>` : ''}`;
+    if (kind === 'MunitionsPlant') btn.title = t('ordnanceStock', state.players?.[me()]?.ordnance || { bombs: 0, missiles: 0 });
     btn.onclick = () => send({ type: 'Construct', province: selProv, kind });
     grid.appendChild(btn);
   });
@@ -445,14 +472,17 @@ function renderIntel() {
   $('btnSpySabotage').title = `${t('btnSpySabotage')}${spyTip}`;
 
   const techs = myResearchedSet();
+  const ordnance = state?.config?.ordnance;
+  const research = ordnance?.missile_research ?? 'tactical_missiles';
+  const stock = state?.players?.[me()]?.ordnance;
   const canLaunchMissile = Boolean(
-    prov && !prov.is_sea && prov.owner === me() && techs.has('tactical_missiles') &&
+    prov && !prov.is_sea && prov.owner === me() && techs.has(research) && (!ordnance || stock?.missiles > 0) &&
     ((prov.buildings?.Factory?.hp > 0) || (prov.buildings?.Airbase?.hp > 0))
   );
   $('btnMissileMode').disabled = !canLaunchMissile && orderMode !== 'missile';
   $('btnMissileMode').classList.toggle('active-mode', orderMode === 'missile');
-  $('btnMissileMode').title = techs.has('tactical_missiles')
-    ? t('btnMissile')
+  $('btnMissileMode').title = techs.has(research)
+    ? (ordnance ? t('ordnanceStock', stock || { bombs: 0, missiles: 0 }) : t('btnMissile'))
     : `${t('reqLabel')}: ${techName(state?.config?.techs?.tactical_missiles || { id: 'tactical_missiles', name: 'Mísseis Táticos Guiados' })}`;
 
   const reports = mePl?.intel_reports || [];

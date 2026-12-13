@@ -779,7 +779,7 @@ async function init() {
     map.on('click', e => {
       if (e.originalEvent?.__routeStopHandled ||
           map.queryRenderedFeatures(e.point, { layers: ['prov-fill', 'sea-fill'] }).length) return;
-      if (['idle', 'move', 'air_recon', 'route'].includes(orderMode) && armyIsPureAir(state?.armies?.[selArmy])) {
+      if ((['idle', 'move', 'air_recon', 'route'].includes(orderMode) || (orderMode === 'attack' && state?.config?.ordnance)) && armyIsPureAir(state?.armies?.[selArmy])) {
         onProvince(null, e.lngLat);
       }
     });

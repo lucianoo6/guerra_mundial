@@ -268,6 +268,7 @@ fn speed_test_room(id: &str, tick_ms: u64) -> Arc<MatchRoom> {
         id: id.into(),
         name: id.into(),
         tick_ms,
+        elapsed_real_ms: 0,
         scenario: "south_america".into(),
         bot_players: BTreeSet::new(),
         state,
@@ -376,6 +377,7 @@ async fn mesma_partida_em_velocidades_diferentes_gera_mesmo_hash() {
             id: id.into(),
             name: id.into(),
             tick_ms,
+            elapsed_real_ms: 0,
             scenario: "south_america".into(),
             bot_players: BTreeSet::new(),
             state,
@@ -576,7 +578,11 @@ fn e1_teste_de_carga_50_nacoes_com_bots_dentro_do_orcamento() {
     let mgr = MatchManager::new(
         world,
         sc50.clone(),
-        crate::troops::with_repo_troops(cfg.with_tech_tree(tree)),
+        crate::troops::with_troop_catalog(
+            cfg.with_tech_tree(tree),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../troops"),
+        )
+        .unwrap(),
         Duration::from_secs(1),
         None,
         None,
@@ -698,7 +704,11 @@ fn audit_world_50_real_capitals() {
         &std::fs::read_to_string(root.join("data/scenario_world.json")).unwrap(),
     )
     .unwrap();
-    let config = crate::troops::with_repo_troops(GameConfig::default());
+    let config = crate::troops::with_troop_catalog(
+        GameConfig::default(),
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../troops"),
+    )
+    .unwrap();
     let state = GameState::from_data_with_config(&world, &scenario, config).unwrap();
     let by_iso: std::collections::HashMap<&str, u32> = world
         .provinces

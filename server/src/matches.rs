@@ -1,3 +1,4 @@
+mod clock;
 mod starting_units;
 
 use crate::accounts::AccountStore;
@@ -34,27 +35,7 @@ pub struct PlayerSession {
     pub account: Option<String>,
 }
 
-pub const DEFAULT_TICK_MS: u64 = 1000;
-
-/// Converte um multiplicador de velocidade (1x, 2x, 5x, 10x, 100x, 1000x) em duração de tick (ms).
-pub fn tick_ms_for_speed(speed: u32) -> Result<u64, String> {
-    match speed {
-        1 => Ok(1000),
-        2 => Ok(500),
-        5 => Ok(200),
-        10 => Ok(100),
-        100 => Ok(10),
-        1000 => Ok(1),
-        other => Err(format!(
-            "Velocidade inválida: {other}x (valores suportados: 1, 2, 5, 10, 100 ou 1000)"
-        )),
-    }
-}
-
-/// Converte duração de tick (ms) no multiplicador aproximado (ex.: 200ms -> 5x).
-pub fn speed_for_tick_ms(tick_ms: u64) -> u32 {
-    1000u64.checked_div(tick_ms).unwrap_or(1).max(1) as u32
-}
+pub use clock::{speed_for_tick_ms, tick_ms_for_speed, DEFAULT_TICK_MS};
 
 fn default_schema_version() -> u32 {
     CURRENT_SCHEMA_VERSION
@@ -81,6 +62,8 @@ pub struct MatchRecord {
     pub name: String,
     #[serde(default = "default_tick_ms")]
     pub tick_ms: u64,
+    #[serde(default)]
+    pub elapsed_real_ms: u64,
     #[serde(default = "default_scenario_id")]
     pub scenario: String,
     #[serde(default)]
@@ -118,6 +101,7 @@ pub struct PlayerSlotInfo {
     pub claimed: bool,
     pub account: Option<String>,
     pub is_bot: bool,
+    pub is_boss: bool,
     pub auto_bot: bool,
     pub victory_points: u32,
 }
@@ -162,6 +146,7 @@ pub struct MatchRoom {
     pub scenario: String,
     /// Duração atual do tick em ms; mutável em partida via `set_speed` (S6).
     tick_ms: AtomicU64,
+    clock: Mutex<clock::MatchClock>,
     /// Sala pausada: o loop de ticks continua acordando, mas não avança a simulação.
     paused: AtomicBool,
     /// Acorda o loop de ticks quando a velocidade muda, sem esperar o intervalo antigo.
@@ -205,6 +190,7 @@ impl MatchRoom {
             name: record.name,
             scenario: record.scenario,
             tick_ms: AtomicU64::new(tick_ms),
+            clock: clock::MatchClock::new(record.elapsed_real_ms),
             paused: AtomicBool::new(false),
             speed_changed: Notify::new(),
             state: Arc::new(Mutex::new(record.state)),
@@ -320,7 +306,11 @@ impl MatchRoom {
             );
         }
         self.tick_ms.store(new_ms, Ordering::SeqCst);
-        self.paused.store(paused, Ordering::SeqCst);
+        {
+            let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+            self.paused.store(paused, Ordering::SeqCst);
+            self.run_clock(!paused && !state.finished);
+        }
         self.speed_changed.notify_one();
         let ev = SpeedBroadcast {
             tick_ms: new_ms,
@@ -387,16 +377,7 @@ impl MatchRoom {
                 perm.union(&temp).copied().collect()
             };
             let mut accepted_bot_cmds: Vec<RecordedCommand> = Vec::new();
-            // No mundo com 50 nações, recalcular vários bots no mesmo tick degrada
-            // progressivamente conforme crescem os exércitos. Distribui uma IA a
-            // cada cinco ticks, mantendo o relógio da partida fluido mesmo em 10x.
-            let bot_cycle = active_bots.len().max(1) as u64 * 5;
-            let cycle_slot = g.tick % bot_cycle;
-            let active_bot = cycle_slot
-                .is_multiple_of(5)
-                .then(|| active_bots.get((cycle_slot / 5) as usize))
-                .flatten();
-            if let Some(&pid) = active_bot {
+            if let Some(pid) = game_core::bot::active_bot(g.tick, &active_bots) {
                 let cmds = decide_bot_commands(&g, pid);
                 for cmd in cmds {
                     if apply(&mut g, pid, cmd.clone()).is_ok() {
@@ -444,7 +425,12 @@ impl MatchRoom {
             .unwrap_or_else(|e| e.into_inner())
             .record_if_due(&g);
 
-        let finished_winner = if g.finished { Some(g.winner) } else { None };
+        let finished_winner = if g.finished {
+            self.run_clock(false);
+            Some(g.winner)
+        } else {
+            None
+        };
         (finished_winner, new_alerts)
     }
 
@@ -460,6 +446,14 @@ impl MatchRoom {
         let webhook_url = std::env::var("ATTACK_WEBHOOK_URL")
             .ok()
             .filter(|s| !s.trim().is_empty());
+        self.run_clock(
+            !self.is_paused()
+                && !self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|err| err.into_inner())
+                    .finished,
+        );
         let room = Arc::clone(self);
         let handle = tokio::spawn(async move {
             let make_interval = |d: Duration| {
@@ -550,6 +544,7 @@ impl MatchRoom {
     }
 
     pub fn stop_loop(&self) {
+        self.run_clock(false);
         if let Some(handle) = self
             .tick_handle
             .lock()
@@ -574,6 +569,7 @@ impl MatchRoom {
             id: self.id.clone(),
             name: self.name.clone(),
             tick_ms: self.tick_ms(),
+            elapsed_real_ms: self.clock_view().elapsed_ms,
             scenario: self.scenario.clone(),
             bot_players: bots_g.clone(),
             state: state_g.clone(),
@@ -644,6 +640,8 @@ impl MatchRoom {
                     claimed: sess.is_some(),
                     account: sess.and_then(|s| s.account.clone()),
                     is_bot: bots.contains(&p.id),
+                    is_boss: (bots.contains(&p.id) || auto_bots.contains(&p.id))
+                        && g.config.boss_policies.contains_key(&p.id),
                     auto_bot: auto_bots.contains(&p.id),
                     victory_points: g.player_victory_points(p.id),
                 }
@@ -1035,13 +1033,14 @@ impl MatchManager {
         let sc_key = scenario_id.unwrap_or(&self.default_scenario);
         let scenario = self.scenario_for_match(sc_key)?;
         let seed = u64::from_le_bytes(random_bytes::<8>());
-        let config = self.config.read().unwrap().clone();
+        let mut config = self.config.read().unwrap().clone();
+        config.boss_policies = crate::admin_bots::policies(sc_key, &self.world, &scenario)?;
         let state =
             GameState::from_data_with_config(&self.world, &scenario, config)?.with_seed(seed);
         let bot_players: BTreeSet<PlayerId> = if fill_bots {
             state.players.keys().copied().collect()
         } else {
-            BTreeSet::new()
+            state.config.boss_policies.keys().copied().collect()
         };
         let match_id = id.unwrap_or_else(|| format!("m-{}", &random_token()[..8]));
         let match_name = match name {
@@ -1065,6 +1064,7 @@ impl MatchManager {
             id: match_id.clone(),
             name: match_name,
             tick_ms: tick_ms.max(1),
+            elapsed_real_ms: 0,
             scenario: sc_key.to_string(),
             bot_players,
             state,

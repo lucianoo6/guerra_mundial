@@ -32,10 +32,12 @@ if errorlevel 1 exit /b 1
 echo.
 echo Compilando o servidor no modo de desenvolvimento...
 echo.
-call "%CARGO_EXE%" build --manifest-path "%SERVER_SOURCE%\Cargo.toml" -p server --bin server --target x86_64-pc-windows-msvc
+call "%CARGO_EXE%" build --manifest-path "%SERVER_SOURCE%\Cargo.toml" -p server --bin server --bin bot_sim --target x86_64-pc-windows-msvc
 if errorlevel 1 goto build_failed
 if not exist "%~dp0.local\target-live\debug" mkdir "%~dp0.local\target-live\debug"
 copy /y "%CARGO_TARGET_DIR%\x86_64-pc-windows-msvc\debug\server.exe" "%SERVER_EXE%" >nul
+if errorlevel 1 goto build_failed
+copy /y "%CARGO_TARGET_DIR%\x86_64-pc-windows-msvc\debug\bot_sim.exe" "%~dp0.local\target-live\debug\bot_sim.exe" >nul
 if errorlevel 1 goto build_failed
 echo [OK] Compilacao concluida com sucesso.
 echo Para iniciar, execute: ligar-servidor.bat

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 mod movement;
+pub use movement::AirMissionKind;
 mod player;
 pub use player::Player;
 mod setup;
@@ -177,6 +178,7 @@ pub enum BuildingKind {
     SupplyDepot,
     Fortification,
     RadarStation,
+    MunitionsPlant,
 }
 
 /// Instância de uma construção existente em uma província (pode sofrer dano em combate).
@@ -195,24 +197,6 @@ pub enum ArmyStance {
     #[default]
     Normal,
     Fortified,
-}
-
-/// Tipo de missão aérea (J7 + CoN: Strike, Recon, Patrol, Ferry).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum AirMissionKind {
-    Strike,
-    Recon,
-    Patrol,
-    Ferry,
-    /// Decola contra um contato aéreo hostil: engaja em voo, persegue e orbita.
-    Intercept,
-}
-
-impl AirMissionKind {
-    /// Missões que permanecem em órbita sobre o alvo consumindo `patrol_fuel_ticks`.
-    pub fn loiters(self) -> bool {
-        matches!(self, AirMissionKind::Patrol | AirMissionKind::Intercept)
-    }
 }
 
 /// Missão aérea ativa com retorno obrigatório à base de origem (J7).
@@ -1054,6 +1038,7 @@ impl GameState {
                     fuel_aviation: 25_000,
                     fuel_ground_credit_ml: 0,
                     fuel_aviation_credit_ml: 0,
+                    ordnance: Default::default(),
                     refining: RefiningSettings::default(),
                     core_provinces: BTreeSet::from([core]),
                     researched_techs: BTreeSet::new(),
