@@ -609,9 +609,9 @@
     "transforms": {},
     "stats": {
       "cost": {
-        "money": 4300000,
-        "metal": 1200,
-        "oil": 180
+        "money": 2400000000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
         "money": 65,
@@ -620,6 +620,7 @@
       },
       "fuel_liters_per_km": 0,
       "fuel_milliliters_per_km": 9000,
+      "bombing_radius_km": 250,
       "attack_range_km": 200,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,

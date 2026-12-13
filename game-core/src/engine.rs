@@ -11,6 +11,7 @@ mod combat;
 mod conquest;
 mod economy;
 mod movement;
+mod ordnance;
 #[cfg(test)]
 mod tests;
 
@@ -223,6 +224,7 @@ pub fn tick(state: &mut GameState) {
     occupation_and_recon_decay(state);
     economy_and_supply(state);
     construction(state);
+    ordnance::production(state);
     research(state);
     production(state);
     movement(state);

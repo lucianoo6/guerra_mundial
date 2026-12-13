@@ -39,7 +39,7 @@ const PROP_3D_LAYER = 'province-props-3d';
 const PROP_ASSET_VERSION = 'sat90i';
 const BUILDING_PROP = {
   Barracks: 'barracks', Factory: 'factory', Airbase: 'airbase', Port: 'port',
-  SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar',
+  SupplyDepot: 'depot', Fortification: 'fortification', RadarStation: 'radar', MunitionsPlant: 'factory',
 };
 const BUILDING_PROP_ORDER = ['Fortification', 'Barracks', 'Factory', 'SupplyDepot', 'Airbase', 'Port', 'RadarStation'];
 

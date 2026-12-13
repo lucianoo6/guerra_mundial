@@ -19,7 +19,15 @@ function syncWarHud() {
 
   $('waMove')?.classList.toggle('active-mode', isOwnArmy && orderMode === 'move');
   if ($('waMove')) $('waMove').disabled = !isOwnArmy;
-  if ($('waAttack')) { $('waAttack').disabled = !isOwnArmy || armyUsesTransport(curArmy); $('waAttack').classList.toggle('active-mode', orderMode === 'attack'); }
+  const attackButton = $('waAttack');
+  if (attackButton) {
+    const bombing = isAircraftArmy && Boolean(state.config?.ordnance);
+    const label = t(bombing ? 'btnBombard' : 'btnAttack');
+    attackButton.disabled = !isOwnArmy || armyUsesTransport(curArmy) || (bombing && !armyBombingRadiusKm(curArmy));
+    attackButton.classList.toggle('active-mode', orderMode === 'attack');
+    attackButton.querySelector('span').textContent = label;
+    attackButton.title = label;
+  }
   if ($('waRoute')) { $('waRoute').disabled = !isOwnArmy; $('waRoute').classList.toggle('active-mode', orderMode === 'route'); }
   if ($('waFortify')) { $('waFortify').disabled = !isOwnArmy; $('waFortify').classList.toggle('active-mode', Boolean(isOwnArmy && curArmy.stance === 'Fortified' && !isMoving)); }
   const airPatrolling = airMissionLoiters(curArmy?.air_mission) && !curArmy.air_mission.returning && !isMoving;
@@ -142,8 +150,9 @@ function renderUnitPanel(army) {
   const facColor = factionOf(army.owner)?.color || '#38bdf8';
 
   const isStealth = Boolean(troop?.stats?.stealth);
+  const bossTag = currentMatchSummary()?.players?.some(player => player.id === army.owner && player.is_boss) ? ' · ' + t('lobbyBossTag') : '';
   $('upCount').textContent = t('upUnits', { n: units.length });
-  $('upOwner').textContent = `${owner?.name || '?'} · ${own ? (troop?.name || unitLabel(mainKind)) : (hostile ? t('upHostile') : t('upAllied'))}${isStealth ? ' · FURTIVO' : ''}`;
+  $('upOwner').textContent = `${owner?.name || '?'}${bossTag} · ${own ? (troop?.name || unitLabel(mainKind)) : (hostile ? t('upHostile') : t('upAllied'))}${isStealth ? ' · FURTIVO' : ''}`;
   const extraArmies = groupArmies.length - 1;
   $('upName').textContent = `${t('upArmyName', { id: army.id })}${extraArmies > 0 ? ` +${extraArmies}` : ''}`;
 
@@ -365,6 +374,7 @@ function lobbyIsMine(m, p) {
 }
 function lobbySlotState(m, p) {
   if (lobbyIsMine(m, p)) return { cls: 'free', tag: t('lobbyYouTag'), pick: true };
+  if (p.is_boss) return { cls: 'bot', tag: t('lobbyBossTag'), pick: !p.claimed };
   if (!p.claimed) return p.is_bot ? { cls: 'bot', tag: t('lobbyBotTag'), pick: true } : { cls: 'free', tag: t('lobbyFreeTag'), pick: true };
   const tag = p.auto_bot ? t('lobbyAutoBotTag') : (p.account || t('lobbyTakenTag'));
   return { cls: 'taken', tag, pick: false };

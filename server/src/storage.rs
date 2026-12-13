@@ -528,16 +528,17 @@ impl Storage for PostgresStorage {
             + bots_json.len()
             + vp_json.len()) as u64;
         let sql = format!(
-            "INSERT INTO matches (id, name, schema_version, tick_ms, scenario, bot_players, state, tokens, replay_commands, vp_history, updated_at) \
-             VALUES ({id}, {name}, {ver}, {tick_ms}, {scenario}, {bots}::jsonb, {state}::jsonb, {tokens}::jsonb, {replay}::jsonb, {vp}::jsonb, NOW()) \
+            "INSERT INTO matches (id, name, schema_version, tick_ms, scenario, bot_players, state, tokens, replay_commands, vp_history, elapsed_real_ms, updated_at) \
+             VALUES ({id}, {name}, {ver}, {tick_ms}, {scenario}, {bots}::jsonb, {state}::jsonb, {tokens}::jsonb, {replay}::jsonb, {vp}::jsonb, {elapsed_real_ms}, NOW()) \
              ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, schema_version = EXCLUDED.schema_version, \
              tick_ms = EXCLUDED.tick_ms, scenario = EXCLUDED.scenario, bot_players = EXCLUDED.bot_players, \
              state = EXCLUDED.state, tokens = EXCLUDED.tokens, \
-             replay_commands = EXCLUDED.replay_commands, vp_history = EXCLUDED.vp_history, updated_at = NOW();",
+             replay_commands = EXCLUDED.replay_commands, vp_history = EXCLUDED.vp_history, elapsed_real_ms = EXCLUDED.elapsed_real_ms, updated_at = NOW();",
             id = pg_dollar_quote(&record.id),
             name = pg_dollar_quote(&record.name),
             ver = record.schema_version,
             tick_ms = record.tick_ms,
+            elapsed_real_ms = record.elapsed_real_ms.min(i64::MAX as u64),
             scenario = pg_dollar_quote(&record.scenario),
             bots = pg_dollar_quote(&bots_json),
             state = pg_dollar_quote(&state_json),
@@ -552,13 +553,13 @@ impl Storage for PostgresStorage {
     async fn load_matches(&self) -> Result<Vec<MatchRecord>, String> {
         let rows = self
             .query(
-                "SELECT id, name, schema_version, tick_ms, scenario, bot_players::text, state::text, tokens::text, replay_commands::text, vp_history::text \
+                "SELECT id, name, schema_version, tick_ms, scenario, bot_players::text, state::text, tokens::text, replay_commands::text, vp_history::text, elapsed_real_ms \
                  FROM matches ORDER BY id;",
             )
             .await?;
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            if row.len() < 10 {
+            if row.len() < 11 {
                 continue;
             }
             let id = row[0].clone().unwrap_or_default();
@@ -596,6 +597,7 @@ impl Storage for PostgresStorage {
                 "tokens": tokens_val,
                 "replay_commands": replay_val,
                 "vp_history": vp_val,
+                "elapsed_real_ms": row[10].as_deref().and_then(|s| s.parse::<u64>().ok()).unwrap_or_default(),
             })
             .to_string();
             let rec = crate::migrations::deserialize_and_migrate(&combined)

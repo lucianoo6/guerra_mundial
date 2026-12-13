@@ -130,6 +130,7 @@ impl GameState {
                     fuel_aviation: 25_000,
                     fuel_ground_credit_ml: 0,
                     fuel_aviation_credit_ml: 0,
+                    ordnance: Default::default(),
                     refining: RefiningSettings::default(),
                     core_provinces: cores,
                     researched_techs,

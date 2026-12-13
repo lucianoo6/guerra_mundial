@@ -1,4 +1,5 @@
 mod accounts;
+mod admin_bots;
 mod admin_troops;
 mod client_page;
 mod crypto;
@@ -8,13 +9,12 @@ mod metrics;
 mod migrations;
 mod props;
 mod ratelimit;
+mod scenario_lineups;
 mod storage;
-mod troops;
+use server::troops;
 mod vp_history;
-
-use admin_troops::*;
-
 use accounts::AccountStore;
+use admin_troops::*;
 use axum::{
     body::Bytes,
     extract::{
@@ -41,11 +41,9 @@ use std::{
 use storage::{FileStorage, PostgresStorage, Storage};
 use tokio::sync::{broadcast, watch};
 use troops::{CreateTroop, ImageVariant, TroopStore, UpdateTroop};
-
 const MAX_WS_PAYLOAD_BYTES: usize = 4096;
 const MAX_HTTP_BODY_BYTES: usize = 64 * 1024;
 const MAX_TROOP_UPLOAD_BYTES: usize = 48 * 1024 * 1024;
-
 #[derive(Clone)]
 struct AppState {
     matches: Arc<MatchManager>,
@@ -64,9 +62,7 @@ struct AppState {
     match_create_limiter: Arc<Mutex<RateLimiter>>,
     shutdown_rx: watch::Receiver<bool>,
 }
-
 struct ConnectionGuard(Arc<Metrics>);
-
 impl ConnectionGuard {
     fn new(m: Arc<Metrics>) -> Self {
         m.inc_connected();
@@ -363,13 +359,16 @@ async fn main() {
     );
 
     let shutdown_tx_sig = shutdown_tx.clone();
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async move {
-            shutdown_signal().await;
-            let _ = shutdown_tx_sig.send(true);
-        })
-        .await
-        .unwrap();
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        shutdown_signal().await;
+        let _ = shutdown_tx_sig.send(true);
+    })
+    .await
+    .unwrap();
 
     // Desligamento gracioso: encerra flush periódico, para loops e garante persistência final.
     let _ = shutdown_tx.send(true);
@@ -403,6 +402,7 @@ fn build_router(state: AppState) -> Router {
         .route("/assets/flags/flags.css", get(flags_css))
         .route("/assets/flags/flags.png", get(flags_png))
         .route("/assets/props/:name", get(prop_image_handler))
+        .merge(admin_bots::routes())
         .route("/troops-admin", get(troops_admin))
         .route("/troops-config.js", get(troops_config_js))
         .route("/starting-units.js", get(starting_units_js))
@@ -1182,13 +1182,7 @@ async fn handle_socket(
         let g = room.state.lock().unwrap_or_else(|e| e.into_inner());
         g.visible_for(session.player_id)
     };
-    let initial = serde_json::json!({
-        "type": "Snapshot",
-        "tick_ms": room.tick_ms(),
-        "paused": room.is_paused(),
-        "state": &last_view,
-    })
-    .to_string();
+    let initial = room.snapshot_payload(&last_view);
     if socket.send(Message::Text(initial)).await.is_err() {
         return;
     }
@@ -1227,10 +1221,7 @@ async fn handle_socket(
                 };
                 let delta = StateDelta::diff(&last_view, &next_view);
                 last_view = next_view;
-                let payload = serde_json::json!({
-                    "type": "Delta",
-                    "delta": delta,
-                }).to_string();
+                let payload = room.delta_payload(delta);
                 if socket.send(Message::Text(payload)).await.is_err() {
                     break;
                 }
@@ -1246,10 +1237,7 @@ async fn handle_socket(
                         };
                         let delta = StateDelta::diff(&last_view, &next_view);
                         last_view = next_view;
-                        let payload = serde_json::json!({
-                            "type": "Delta",
-                            "delta": delta,
-                        }).to_string();
+                        let payload = room.delta_payload(delta);
                         if socket.send(Message::Text(payload)).await.is_err() {
                             break;
                         }
@@ -1278,6 +1266,7 @@ async fn handle_socket(
                     let payload = serde_json::json!({
                         "type": "Speed",
                         "speed": sp,
+                        "wall_clock": room.clock_view(),
                     }).to_string();
                     if socket.send(Message::Text(payload)).await.is_err() {
                         break;
@@ -1288,12 +1277,7 @@ async fn handle_socket(
                         let g = room.state.lock().unwrap();
                         g.visible_for(session.player_id)
                     };
-                    let payload = serde_json::json!({
-                        "type": "Snapshot",
-                        "tick_ms": room.tick_ms(),
-                        "paused": room.is_paused(),
-                        "state": &last_view,
-                    }).to_string();
+                    let payload = room.snapshot_payload(&last_view);
                     if socket.send(Message::Text(payload)).await.is_err() {
                         break;
                     }

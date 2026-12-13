@@ -472,6 +472,13 @@ function paintAirInterceptStatus(el, status) {
   detail.textContent = status.detail;
   el.append(label, detail);
 }
+function armyBombingRadiusKm(army) {
+  if (!armyIsPureAir(army)) return 0;
+  const radii = army.units.map(id => state.config?.unit_definitions?.[state.unit_definitions?.[id]]?.stats?.bombing_radius_km
+    ?? state.config?.units?.Aircraft?.bombing_radius_km ?? 0);
+  return radii.every(radius => radius > 0) ? Math.max(...radii) : 0;
+}
+
 function armyIsPureAir(army) {
   const us = (army.units || []).map(uid => state?.units?.[uid]).filter(Boolean);
   return us.length > 0 && us.every(u => u.kind === 'Aircraft');

@@ -1,9 +1,11 @@
+use crate::bot::BotPolicy;
 use crate::model::{ArmorClass, BuildingKind, ProvinceId, Resources, Terrain, UnitKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-
 mod defaults;
 mod fuel_and_travel;
+mod ordnance;
+pub use ordnance::{BuildingStats, OrdnanceConfig, OrdnanceStock};
 mod territory;
 pub use defaults::{default_buildings, default_techs};
 use defaults::{
@@ -11,9 +13,7 @@ use defaults::{
 };
 pub(crate) use territory::land_position_province;
 pub use territory::{RoadTerritories, ROAD_PROGRESS_SCALE};
-
 pub(crate) const MILLILITERS_PER_LITER: u64 = 1_000;
-
 /// Modificadores táticos de um bioma/terreno.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerrainStats {
@@ -22,7 +22,6 @@ pub struct TerrainStats {
     /// Bônus de defesa somado às unidades em combate na província.
     pub defense_bonus: i32,
 }
-
 fn default_terrains() -> BTreeMap<Terrain, TerrainStats> {
     BTreeMap::from([
         (
@@ -78,23 +77,6 @@ fn default_terrains() -> BTreeMap<Terrain, TerrainStats> {
 }
 
 /// Estatísticas e balanceamento de uma construção de província (J5, orientado por dados).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BuildingStats {
-    pub cost: Resources,
-    pub build_ticks: u32,
-    pub max_hp: i32,
-    #[serde(default)]
-    pub defense_bonus: i32,
-    #[serde(default)]
-    pub income_bonus: Resources,
-    #[serde(default)]
-    pub vision_bonus: u8,
-    #[serde(default)]
-    pub is_supply_hub: bool,
-    #[serde(default)]
-    pub required_tech: Option<String>,
-}
-
 /// Efeito aplicado ao concluir uma tecnologia (J6).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -405,6 +387,8 @@ pub struct UnitStats {
     pub fuel_liters_per_km: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fuel_milliliters_per_km: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bombing_radius_km: Option<u32>,
     /// Alcance máximo de ataque à distância em quilômetros. Zero desativa.
     #[serde(default)]
     pub attack_range_km: u32,
@@ -641,6 +625,10 @@ pub struct GameConfig {
     /// Dano do míssil tático em unidades hostis no alvo (J8).
     #[serde(default = "default_missile_unit_damage")]
     pub missile_unit_damage: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ordnance: Option<OrdnanceConfig>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub boss_policies: BTreeMap<crate::PlayerId, BotPolicy>,
     /// Dano do míssil tático em construções no alvo (J8).
     #[serde(default = "default_missile_building_damage")]
     pub missile_building_damage: i32,
@@ -799,6 +787,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 1,
                 fuel_milliliters_per_km: None,
+                bombing_radius_km: None,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -834,6 +823,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 fuel_milliliters_per_km: None,
+                bombing_radius_km: None,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -873,6 +863,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 7,
                 fuel_milliliters_per_km: None,
+                bombing_radius_km: None,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -912,6 +903,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 fuel_milliliters_per_km: None,
+                bombing_radius_km: None,
                 attack_range_km: 250,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -951,6 +943,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 4,
                 fuel_milliliters_per_km: None,
+                bombing_radius_km: None,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -986,6 +979,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 5,
                 fuel_milliliters_per_km: None,
+                bombing_radius_km: None,
                 attack_range_km: 900,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -1025,6 +1019,7 @@ impl Default for GameConfig {
                 },
                 fuel_liters_per_km: 40,
                 fuel_milliliters_per_km: None,
+                bombing_radius_km: None,
                 attack_range_km: 450,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -1090,6 +1085,8 @@ impl Default for GameConfig {
             missile_max_km: default_missile_max_km(),
             missile_speed_km_per_hour: default_missile_speed_km_per_hour(),
             missile_unit_damage: default_missile_unit_damage(),
+            ordnance: None,
+            boss_policies: BTreeMap::new(),
             missile_building_damage: default_missile_building_damage(),
             missile_morale_drop: default_missile_morale_drop(),
             antiair_intercept_chance_percent: default_antiair_intercept_chance_percent(),

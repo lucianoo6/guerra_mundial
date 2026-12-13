@@ -5,7 +5,7 @@ use super::*;
 /// Patrulhas agressivas disparam em ticks alternados (por id) para espalhar a carga do tick.
 const AGGRESSIVE_PATROL_STAGGER_TICKS: u64 = 5;
 
-pub(super) fn ranged_salvo_damage(
+pub(in crate::engine) fn ranged_salvo_damage(
     state: &GameState,
     owner: PlayerId,
     ranged_members: &[UnitId],

@@ -460,7 +460,11 @@ mod tests {
         let state = game_core::GameState::from_data_with_config(
             &world,
             &sc,
-            crate::troops::with_repo_troops(cfg.with_tech_tree(tree)),
+            crate::troops::with_troop_catalog(
+                cfg.with_tech_tree(tree),
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../troops"),
+            )
+            .unwrap(),
         )
         .expect("cenário mundial 50 nações deve inicializar sem erro");
         assert_eq!(state.players.len(), 50);

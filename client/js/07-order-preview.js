@@ -102,9 +102,10 @@ function updateOrderPreview(targetId, pt) {
 
     const previewUnits = (army.units || []).map(uid => state.units?.[uid]).filter(Boolean);
     const attackIsAir = orderMode === 'attack' && previewUnits.length > 0 && previewUnits.every(u => u.kind === 'Aircraft');
+    const bombing = attackIsAir && Boolean(state.config?.ordnance);
     const attackIsNaval = orderMode === 'attack' && previewUnits.some(u => u.kind === 'Navy') && state.provinces?.[army.location]?.is_sea && !pv?.is_sea;
 
-    const airFree = armyIsPureAir(army) && (orderMode === 'air_recon' || orderMode === 'route'
+    const airFree = armyIsPureAir(army) && (bombing || orderMode === 'air_recon' || orderMode === 'route'
       || (orderMode === 'move' && !airTransferTarget(targetId, pt && map.unproject(pt))));
     if (airFree && pt) {
       const point = map.unproject(pt);
@@ -112,7 +113,7 @@ function updateOrderPreview(targetId, pt) {
     }
     if (airFree || attackIsAir) {
       isAttack = attackIsAir;
-      actionLabel = attackIsAir ? '✈ ATACAR' : orderMode === 'route' ? '✈ PONTO DA ROTA' : '👁 PATRULHAR AQUI';
+      actionLabel = attackIsAir ? (bombing ? t('btnBombard') : '✈ ATACAR') : orderMode === 'route' ? '✈ PONTO DA ROTA' : '👁 PATRULHAR AQUI';
       tipCls = attackIsAir ? 'is-attack' : 'is-recon';
       cursorCls = attackIsAir ? 'cursor-attack' : 'cursor-recon';
       color = attackIsAir ? '#ef4444' : '#22d3ee';
@@ -121,12 +122,15 @@ function updateOrderPreview(targetId, pt) {
       const baseCoord = centroids[army.air_mission?.home_base ?? army.location];
       const fromBaseKm = baseCoord && dstCoord ? haversineKm(baseCoord, dstCoord) : Infinity;
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
-      if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
+      if (bombing && !armyBombingRadiusKm(army)) blockedReason = t('BombardmentUnavailable');
+      else if (bombing && !myResearchedSet().has(state.config.ordnance.bomb_research)) blockedReason = t('TechRequired');
+      else if (bombing && (state.players?.[me()]?.ordnance?.bombs ?? 0) < army.units.length) blockedReason = t('NotEnoughOrdnance');
+      else if (!armyHasKind(army, 'Aircraft')) blockedReason = 'Exército sem aeronaves';
       else if (army.air_mission && !army.air_mission.sortie) blockedReason = 'Aeronave já está em missão aérea';
       else if (Number(army.refuel_ticks_left || 0) > 0) blockedReason = `Reabastecendo na base (${formatEta(army.refuel_ticks_left)})`;
       else if (!army.air_mission && !provinceHasAlliedAirbase(army.location)) blockedReason = 'Precisa de Base Aérea operacional na origem';
       else if (fromBaseKm > maxKm || (!army.air_mission && !airFree && targetId === army.location)) blockedReason = `Fora de alcance aéreo (máx ${maxKm} km da base)`;
-      else metaText = `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
+      else metaText = bombing ? t('bombRadiusHint', { radius: armyBombingRadiusKm(army) }) : `Distância ${Math.round(distanceKm)} km / alcance ${maxKm} km`;
     } else if (armyIsPureAir(army) && (orderMode === 'move' || orderMode === 'route')) {
       actionLabel = orderMode === 'route' ? '✈ ROTA (BASE AÉREA)' : '✈ TRANSFERIR BASE';
       tipCls = 'is-move';
@@ -161,15 +165,14 @@ function updateOrderPreview(targetId, pt) {
       tipCls = 'is-retreat';
       cursorCls = 'cursor-retreat';
       color = '#f59e0b';
-      const prevLoc = army.previous_location;
       const nbs = worldGraph[army.location] || worldGraph[String(army.location)] || [];
       if (startCoord && dstCoord) coords = [startCoord, dstCoord];
-      if (!armyIsInCombatClient(army)) blockedReason = 'Unidade não está em combate';
-      else if (prevLoc != null && prevLoc !== targetId) blockedReason = `Só pode recuar para ${provMeta[prevLoc]?.name || 'origem'}`;
-      else if (!nbs.includes(targetId) || isEnemyProv) blockedReason = 'Destino inválido para retirada';
-      else {
+      if (!armyIsInCombatClient(army)) blockedReason = t('retreatNeedsCombat');
+      else if (!nbs.includes(targetId) || hasEnemyUnit || (pv?.is_sea ? !isNavyArmy(army) : pv?.owner !== army.owner)) {
+        blockedReason = t('retreatDestination');
+      } else {
         const res = computePreviewPath(army, army.location, targetId);
-        metaText = res ? `⏱ ${formatEta(res.ticks)} · Retirada para origem` : 'Retirada para origem';
+        metaText = res ? '⏱ ' + formatEta(res.ticks) : '';
       }
     } else {
       // move | attack | route

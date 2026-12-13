@@ -108,6 +108,9 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
                 format!("Sobrevoo em {target_name} concluído (área revelada até T:{until})."),
             );
         }
+        AirMissionKind::Bombard => {
+            super::ordnance::resolve_bombardment(state, aid, owner, &mission, &members);
+        }
         AirMissionKind::Strike => {
             let embarked = embarked_units(state);
             // Dano aéreo imediato nas forças hostis em `target` + dano às construções + fogo AA de resposta.

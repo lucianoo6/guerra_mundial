@@ -52,3 +52,24 @@ impl super::GameState {
                 })
     }
 }
+
+use serde::{Deserialize, Serialize};
+
+/// Tipo de missão aérea (J7 + CoN: Strike, Recon, Patrol, Ferry).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum AirMissionKind {
+    Strike,
+    Bombard,
+    Recon,
+    Patrol,
+    Ferry,
+    /// Decola contra um contato aéreo hostil: engaja em voo, persegue e orbita.
+    Intercept,
+}
+
+impl AirMissionKind {
+    /// Missões que permanecem em órbita sobre o alvo consumindo `patrol_fuel_ticks`.
+    pub fn loiters(self) -> bool {
+        matches!(self, AirMissionKind::Patrol | AirMissionKind::Intercept)
+    }
+}

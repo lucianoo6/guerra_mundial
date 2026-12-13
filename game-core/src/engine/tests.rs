@@ -1919,6 +1919,7 @@ fn j7_navio_sai_do_porto_cruza_zonas_maritimas_e_bombardeia_costa() {
                 fuel_aviation: 50_000,
                 fuel_ground_credit_ml: 0,
                 fuel_aviation_credit_ml: 0,
+                ordnance: Default::default(),
                 refining: RefiningSettings::default(),
                 core_provinces: BTreeSet::from([core]),
                 researched_techs: BTreeSet::new(),
@@ -3223,7 +3224,7 @@ fn infantaria_conquista_provincias_atravessadas_e_danifica_construcoes() {
 }
 
 #[test]
-fn combate_bloqueia_marcha_e_retirada_so_volta_a_origem() {
+fn combate_bloqueia_marcha_mas_permite_recuar_para_outra_provincia_propria() {
     let mut s = GameState::demo();
     let attacker = s.spawn_army_for_unit(Unit {
         id: 911,
@@ -3256,16 +3257,19 @@ fn combate_bloqueia_marcha_e_retirada_so_volta_a_origem() {
         ),
         Err(CommandError::InvalidTarget)
     );
+    let retreat = Command::RetreatArmy {
+        army: attacker,
+        to: 3,
+    };
     assert_eq!(
-        apply(
-            &mut s,
-            1,
-            Command::RetreatArmy {
-                army: attacker,
-                to: 1
-            }
-        ),
-        Ok(())
+        apply(&mut s, 1, retreat.clone()),
+        Err(CommandError::DestinationHostile)
+    );
+    s.provinces.get_mut(&3).unwrap().owner = Some(1);
+    assert_eq!(apply(&mut s, 1, retreat), Ok(()));
+    assert_eq!(
+        s.armies[&attacker].movement.as_ref().unwrap().path.front(),
+        Some(&3)
     );
     assert!(s.armies[&attacker]
         .movement
@@ -3649,6 +3653,7 @@ fn con_navegacao_embarque_anfibio_e_preferencia_terrestre() {
             fuel_aviation: 20_000,
             fuel_ground_credit_ml: 0,
             fuel_aviation_credit_ml: 0,
+            ordnance: Default::default(),
             refining: RefiningSettings::default(),
             core_provinces: BTreeSet::from([1]),
             researched_techs: BTreeSet::new(),
@@ -4421,4 +4426,169 @@ fn tropa_terrestre_destroi_aeronave_pousada_sem_sofrer_contra_ataque() {
     assert!(!state.units.contains_key(&912));
     assert_eq!(state.units[&913].hp, 100);
     assert_eq!(state.provinces[&4].owner, Some(1));
+}
+
+#[test]
+fn fabrica_produz_bombas_e_misseis_so_apos_as_pesquisas() {
+    let mut state = GameState::demo();
+    state.config.ordnance = Some(crate::config::OrdnanceConfig {
+        cycle_ticks: 10,
+        bombs_per_cycle: 1,
+        bomb_building_damage: 60,
+        missiles_per_cycle: 2,
+        stockpile_limit: 3,
+        bomb_research: "bombas".into(),
+        missile_research: "misseis".into(),
+    });
+    state.provinces.get_mut(&1).unwrap().buildings.insert(
+        BuildingKind::MunitionsPlant,
+        BuildingInstance {
+            kind: BuildingKind::MunitionsPlant,
+            hp: 100,
+            max_hp: 100,
+        },
+    );
+    state.tick = 10;
+    crate::engine::ordnance::production(&mut state);
+    assert!(state.players[&1].ordnance.is_empty());
+
+    let player = state.players.get_mut(&1).unwrap();
+    player.researched_techs.insert("bombas".into());
+    crate::engine::ordnance::production(&mut state);
+    assert_eq!(state.players[&1].ordnance.bombs, 1);
+    assert_eq!(state.players[&1].ordnance.missiles, 0);
+
+    state
+        .players
+        .get_mut(&1)
+        .unwrap()
+        .researched_techs
+        .insert("misseis".into());
+    state.tick = 20;
+    crate::engine::ordnance::production(&mut state);
+    state.tick = 30;
+    crate::engine::ordnance::production(&mut state);
+    assert_eq!(state.players[&1].ordnance.bombs, 3);
+    assert_eq!(state.players[&1].ordnance.missiles, 3);
+}
+
+#[test]
+fn bombardeio_acerta_em_duas_provincias_no_raio_e_volta_para_base() {
+    let mut state = GameState::demo();
+    let root = state.provinces.get_mut(&1).unwrap();
+    root.buildings.insert(
+        BuildingKind::Airbase,
+        BuildingInstance {
+            kind: BuildingKind::Airbase,
+            hp: 140,
+            max_hp: 140,
+        },
+    );
+    state.config.ordnance = Some(crate::config::OrdnanceConfig {
+        cycle_ticks: 10,
+        bombs_per_cycle: 1,
+        bomb_building_damage: 60,
+        missiles_per_cycle: 1,
+        stockpile_limit: 10,
+        bomb_research: "bombas".into(),
+        missile_research: "misseis".into(),
+    });
+    state.config.air_centers = BTreeMap::from([
+        (1, [0, 0]),
+        (2, [990_000, 0]),
+        (3, [1_010_000, 0]),
+        (4, [1_500_000, 0]),
+    ]);
+    let army = state.spawn_army_for_unit(Unit {
+        id: 991,
+        owner: 1,
+        kind: UnitKind::Aircraft,
+        hp: 120,
+        location: 1,
+        movement: None,
+        supplied: true,
+    });
+    for (id, owner, location, kind) in [
+        (992, 2, 2, UnitKind::Infantry),
+        (993, 2, 3, UnitKind::Aircraft),
+        (994, 2, 4, UnitKind::Infantry),
+        (995, 1, 2, UnitKind::Infantry),
+    ] {
+        state.spawn_army_for_unit(Unit {
+            id,
+            owner,
+            kind,
+            hp: 100,
+            location,
+            movement: None,
+            supplied: true,
+        });
+    }
+    for (id, owner, hp) in [(2, 2, 100), (3, 1, 100), (4, 2, 100)] {
+        let province = state.provinces.get_mut(&id).unwrap();
+        province.owner = Some(owner);
+        province.buildings.insert(
+            BuildingKind::Factory,
+            BuildingInstance {
+                kind: BuildingKind::Factory,
+                hp,
+                max_hp: hp,
+            },
+        );
+    }
+    let order = Command::BombardPoint {
+        army,
+        point: [1_000_000, 0],
+    };
+    assert_eq!(
+        apply(&mut state, 1, order.clone()),
+        Err(CommandError::TechRequired)
+    );
+    state
+        .players
+        .get_mut(&1)
+        .unwrap()
+        .researched_techs
+        .insert("bombas".into());
+    assert_eq!(
+        apply(&mut state, 1, order.clone()),
+        Err(CommandError::BombardmentUnavailable)
+    );
+    state
+        .config
+        .units
+        .get_mut(&UnitKind::Aircraft)
+        .unwrap()
+        .bombing_radius_km = Some(25);
+    assert_eq!(
+        apply(&mut state, 1, order.clone()),
+        Err(CommandError::NotEnoughOrdnance)
+    );
+    state.players.get_mut(&1).unwrap().ordnance.bombs = 1;
+    apply(&mut state, 1, order).unwrap();
+    assert_eq!(state.players[&1].ordnance.bombs, 0);
+    let outbound = state.armies[&army].movement.as_ref().unwrap().ticks_left;
+    for _ in 0..outbound {
+        movement(&mut state);
+    }
+    assert!(state.units[&992].hp < 100);
+    assert!(state.units[&993].hp < 100);
+    assert_eq!(state.units[&994].hp, 100);
+    assert_eq!(state.units[&995].hp, 100);
+    assert_eq!(state.provinces[&2].buildings[&BuildingKind::Factory].hp, 40);
+    assert_eq!(
+        state.provinces[&3].buildings[&BuildingKind::Factory].hp,
+        100
+    );
+    assert_eq!(
+        state.provinces[&4].buildings[&BuildingKind::Factory].hp,
+        100
+    );
+    assert!(state.armies[&army].air_mission.as_ref().unwrap().returning);
+    let returning = state.armies[&army].movement.as_ref().unwrap().ticks_left;
+    for _ in 0..returning {
+        movement(&mut state);
+    }
+    assert_eq!(state.armies[&army].location, 1);
+    assert!(state.armies[&army].air_mission.is_none());
 }

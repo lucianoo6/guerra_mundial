@@ -169,6 +169,7 @@
       if (!reply.ok) throw new Error((await reply.json()).error || `HTTP ${reply.status}`);
       Object.assign(country, update);
       drafts.delete(selected);
+      recordAdminSave(country.name);
       showStatus(`${country.name} salvo. A configuração vale para partidas novas.`);
     } catch (error) {
       showStatus(error.message, true);

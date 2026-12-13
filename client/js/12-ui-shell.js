@@ -261,7 +261,7 @@ $('btnAttackMode').onclick = () => {
     const army = state?.armies?.[selArmy];
     if (armyIsPureAir(army)) {
       const range = armyAirMissionRangeKm(army, true);
-      showShortcutFeedback(`Ataque aéreo: clique numa tropa inimiga visível dentro de ${range} km.`);
+      showShortcutFeedback(state.config?.ordnance ? t('clickBombardHint') : `Ataque aéreo: clique numa tropa inimiga visível dentro de ${range} km.`);
     }
   }
   render();

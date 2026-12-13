@@ -468,3 +468,44 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 ## 11/12/2026 — Aeronaves pousadas
 
 - Helicópteros e aviões pousados podem receber dano e ser destruídos, mas não contra-atacam. As defesas de outras unidades continuam funcionando.
+
+## 12/12/2026 — Bombardeio aéreo e fábrica de munições
+
+- O B-2 estreia com raio de bombardeio de 25 km. O painel permite habilitar a função e ajustar o raio de cada aeronave. A missão atinge forças hostis de superfície no raio e retorna à base.
+- As pesquisas de bombas aéreas e mísseis táticos liberam a produção correspondente na Fábrica de Munições. Cada aeronave usa uma bomba ao decolar em missão de bombardeio e cada lançamento tático usa um míssil.
+
+- Bombardeio causa 60 HP de dano por bomba a cada construção inimiga no raio, medido até o ponto da província.
+
+- Painel administrativo organizado por catálogo, cadastro e tropas por país, com edição direta de visual e atributos e registro do último salvamento no navegador.
+
+- Ajustado o custo de produção do B-2 Spirit para 2,4 bilhões em dinheiro do jogo.
+
+- Adicionado treinador offline em Python com simulação Rust, métricas por época e perfil JSON. A aba Bots associa um perfil treinado a um país e cenário para as próximas partidas.
+
+- Aba Bots inicia e cancela treinamento offline, mostra progresso por época e validação, e permite selecionar ou baixar o perfil gerado.
+
+- Treinamento pode partir de um perfil JSON existente ou do último resultado do painel. Os campos de treino explicam o efeito de cada parâmetro ao passar o mouse ou focar com o teclado.
+
+- A tabela de treino mostra a velocidade equivalente de cada época, calculada com os ticks efetivamente simulados e o tempo real daquela época.
+
+- O treino mostra a estratégia do melhor perfil por época e na validação, incluindo tropas produzidas, alvos, ordens e motivos de recusa por partida.
+
+- O bot usa a validação oficial de autonomia, tempo de voo, combustível e bases ao ordenar patrulhas e transferências. O relatório de treino destaca vitórias declaradas e partidas encerradas pelo limite de ticks.
+
+- O HUD mostra o tempo real acumulado da partida, separado da velocidade e dos ticks. O relatório do treinador também mostra tempo real por simulação.
+
+- O relatório de treino exibe o tempo dentro do jogo por partida e a média até a vitória declarada, sem contar as partidas interrompidas no limite de ticks.
+
+- O relatório de treino apresenta o tempo real em horas, minutos e segundos nas partidas e na tabela de épocas.
+
+- O treino compara o perfil de entrada com o perfil final contra o bot padrão na mesma validação, destacando vitórias declaradas, placar e tempo para vencer.
+
+- Durante o combate, o recuo terrestre pode seguir para outra província própria vizinha, desde que tenha rota direta compatível e esteja livre de inimigos.
+
+- O duelo Brasil × Argentina usa uma meta de 59 PV. O relatório final indica se a meta foi atingida ou se os adversários foram eliminados.
+
+- O bot chefe compara alvos visíveis, composição da força, requisitos, produção, custo e combustível ao recrutar. Também pode ordenar interceptação e bombardeio com a aeronave e os recursos adequados.
+
+- O chefe calcula litros restantes nas rotas e reserva combustível de aviação para patrulhas. O treino ajusta margem de reserva terrestre, margem de QAV e prioridade de receita dos derivados.
+
+- O relatório de cada época mostra todos os candidatos, pesos alterados, comparação com o perfil de entrada, resultado por lado e qual perfil foi selecionado.

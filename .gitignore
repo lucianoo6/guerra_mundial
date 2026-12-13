@@ -11,3 +11,7 @@ backups/
 __pycache__/
 *.pyc
 *.tmp
+
+/data/boss-profile.local.json
+/data/boss-profile.local.tmp
+/data/bot-training.local.json

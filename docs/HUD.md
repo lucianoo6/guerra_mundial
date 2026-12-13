@@ -126,3 +126,9 @@ Ajustes e regras consolidadas em `client/index.html` para manter a HUD legível 
   - `renderRoster()` (`lastRosterSig` sem `ticks_left`, atualização em `[data-roster-status]`)
   - `renderOob()` (`oobSig`, atualização em `[data-oob-sub]`)
   - `renderQueue()` (`queueSig`, atualização em `[data-q-bar]`, `[data-q-pct]`, `[data-q-eta]`)
+
+### Arsenal · Bots
+
+A aba administrativa Bots lista país e cenário, importa um perfil JSON treinado e mostra seu desempenho de validação. O operador pode remover o vínculo para as próximas partidas.
+
+Na mesma aba, Treinar bot abre os parâmetros da execução e uma tabela por época com partidas, vitórias, empates, derrotas, PV e tempo. O último treino pode ser cancelado, exportado como JSON ou selecionado para ativação.

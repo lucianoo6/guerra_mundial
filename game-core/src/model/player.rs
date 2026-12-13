@@ -15,6 +15,11 @@ pub struct Player {
     pub fuel_ground_credit_ml: u16,
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub fuel_aviation_credit_ml: u16,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::config::OrdnanceStock::is_empty"
+    )]
+    pub ordnance: crate::config::OrdnanceStock,
     /// Preferências de refino automático da nação.
     #[serde(default)]
     pub refining: RefiningSettings,

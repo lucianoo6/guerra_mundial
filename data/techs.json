@@ -1,5 +1,6 @@
 {
   "techs": [
+    { "id": "aerial_bombs", "name": "Bombas Aéreas", "description": "Libera a produção de bombas na Fábrica de Munições e o bombardeio por aeronaves equipadas.", "cost": { "money": 25000, "metal": 600, "oil": 0 }, "research_ticks": 3600, "prerequisites": [], "effects": [] },
     {
       "id": "field_logistics",
       "name": "Logística de Campanha",
@@ -74,7 +75,7 @@
     {
       "id": "tactical_missiles",
       "name": "Mísseis Táticos Guiados",
-      "description": "Habilita o lançamento de mísseis convencionais de longo alcance a partir de Fábricas ou Bases Aéreas (interceptáveis por Antiaérea).",
+      "description": "Libera a produção de mísseis na Fábrica de Munições e o lançamento de mísseis táticos de fábricas ou bases aéreas.",
       "cost": { "money": 2200, "metal": 260, "oil": 140 },
       "research_ticks": 14400,
       "prerequisites": ["precision_ballistics"],

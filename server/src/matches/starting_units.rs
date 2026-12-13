@@ -1,14 +1,7 @@
-use super::{Arc, BTreeMap, MatchManager, Scenario, World};
-use game_core::model::ScenarioPlayer;
+use super::{Arc, MatchManager, Scenario};
 
-pub(super) fn country_code<'a>(world: &'a World, player: &ScenarioPlayer) -> Option<&'a str> {
-    let code = player.provinces.first()?;
-    world
-        .provinces
-        .iter()
-        .find(|province| province.country == *code || province.iso == *code)
-        .map(|province| province.country.as_str())
-}
+use crate::scenario_lineups::apply_lineups;
+pub(super) use crate::scenario_lineups::country_code;
 
 impl MatchManager {
     pub(super) fn scenario_for_match(&self, key: &str) -> Result<Arc<Scenario>, String> {
@@ -28,22 +21,31 @@ impl MatchManager {
 
         // O painel grava no cenário mundial. O código do país vincula as
         // composições mesmo quando os IDs de jogador diferem entre cenários.
-        let lineups: BTreeMap<_, _> = world_scenario
-            .players
+        Ok(Arc::new(apply_lineups(
+            &self.world,
+            selected,
+            world_scenario,
+        )))
+    }
+}
+
+impl MatchManager {
+    pub(crate) fn boss_countries(&self) -> Result<Vec<crate::admin_bots::BossCountry>, String> {
+        let scenarios = self
+            .scenarios
+            .read()
+            .map_err(|_| "Cenários indisponíveis.")?;
+        Ok(scenarios
             .iter()
-            .filter_map(|player| Some((country_code(&self.world, player)?, player)))
-            .collect();
-        let mut scenario = selected.as_ref().clone();
-        for player in &mut scenario.players {
-            if let Some(source) =
-                country_code(&self.world, player).and_then(|code| lineups.get(code))
-            {
-                player.starting_units.clone_from(&source.starting_units);
-                player
-                    .starting_unit_models
-                    .clone_from(&source.starting_unit_models);
-            }
-        }
-        Ok(Arc::new(scenario))
+            .flat_map(|(key, scenario)| {
+                scenario.players.iter().filter_map(move |player| {
+                    Some(crate::admin_bots::BossCountry {
+                        scenario: key.clone(),
+                        country: country_code(&self.world, player)?.to_owned(),
+                        name: player.name.clone(),
+                    })
+                })
+            })
+            .collect())
     }
 }
