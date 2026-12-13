@@ -26,15 +26,55 @@ function getCountryOwner(iso) {
   return countryOwnerMap.has(iso) ? countryOwnerMap.get(iso) : null;
 }
 
+let mapGlobeMode = true;
+
+function setMapGlobeMode(enabled) {
+  mapGlobeMode = Boolean(enabled);
+  const btn = $('btnToggleGlobe');
+  if (btn) {
+    btn.textContent = t(mapGlobeMode ? 'projGlobe' : 'projFlat');
+    btn.classList.toggle('active', mapGlobeMode);
+  }
+  if (!mapReady || !map) return;
+  try {
+    map.setProjection({ type: mapGlobeMode ? 'globe' : 'mercator' });
+    map.setPaintProperty('bg', 'background-color', mapGlobeMode ? '#03070d' : '#091420');
+    map.setPaintProperty('bg', 'background-pattern', mapGlobeMode ? undefined : 'ocean-grid');
+    if (map.getLayer(PROP_SOURCE)) {
+      map.setPaintProperty(PROP_SOURCE, 'icon-opacity', mapGlobeMode
+        ? ['interpolate', ['linear'], ['zoom'], PROP_MIN_ZOOM, 0, PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA]]
+        : ['interpolate', ['linear'], ['zoom'], PROP_MIN_ZOOM, 0, PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA], PROP_3D_MIN_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA], PROP_3D_MIN_ZOOM + 0.15, 0.001]);
+    }
+  } catch {}
+  renderLabels();
+}
+
+$('btnToggleGlobe')?.addEventListener('click', () => setMapGlobeMode(!mapGlobeMode));
+
+function isOnVisibleGlobeSide(lon, lat, center, z) {
+  if (!mapGlobeMode || z >= 5.5) return true;
+  const r = Math.PI / 180;
+  const lat1 = center.lat * r, lat2 = lat * r, dLon = (lon - center.lng) * r;
+  const dot = Math.sin(lat1) * Math.sin(lat2) + Math.cos(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return dot > 0.14;
+}
+
 function renderLabels() {
   if (!mapReady) return;
   const layer = $('labelLayer');
   const z = map.getZoom();
+  const center = map.getCenter();
+  const canvas = map.getCanvas();
+  const cw = canvas ? canvas.clientWidth : window.innerWidth;
+  const ch = canvas ? canvas.clientHeight : window.innerHeight;
+  // Suaviza a grade plana de tela ao entrar no modo globo 3D
+  const gridEl = document.querySelector('.map-grid-overlay');
+  if (gridEl) gridEl.style.opacity = !mapGlobeMode ? '' : (z <= 3.0 ? '0' : z >= 5.2 ? '' : String(((z - 3.0) / 2.2).toFixed(2)));
   const bounds = map.getBounds();
   const frag = document.createDocumentFragment();
 
   // Rótulos de países (pré-ordenados por área + detecção de colisão para não sobrepor)
-  const minArea = z < 2.1 ? 30 : z < 3.2 ? 10 : z < 4.4 ? 3 : 0.8;
+  const minArea = z < 1.5 ? 55 : z < 2.1 ? 30 : z < 3.2 ? 10 : z < 4.4 ? 3 : 0.8;
   const placedBoxes = [];
   const fits = (x, y, w, h) => {
     for (const b of placedBoxes) {
@@ -46,9 +86,11 @@ function renderLabels() {
   if (z < 5.4) {
     for (const c of countryMeta) {
       if (c.area < minArea) continue;
-      if (c.cx < bounds.getWest() - 8 || c.cx > bounds.getEast() + 8 ||
-          c.cy < bounds.getSouth() - 6 || c.cy > bounds.getNorth() + 6) continue;
+      if (!mapGlobeMode && (c.cx < bounds.getWest() - 8 || c.cx > bounds.getEast() + 8 ||
+          c.cy < bounds.getSouth() - 6 || c.cy > bounds.getNorth() + 6)) continue;
+      if (!isOnVisibleGlobeSide(c.cx, c.cy, center, z)) continue;
       const pt = map.project([c.cx, c.cy]);
+      if (pt.x < -60 || pt.x > cw + 60 || pt.y < -30 || pt.y > ch + 30) continue;
       const estW = c.name.length * 7.8 + 26;
       if (!fits(pt.x, pt.y, estW, 18)) continue;
       const el = document.createElement('div');

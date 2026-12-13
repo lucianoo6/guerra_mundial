@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guerra Mundial — Comando Estratégico</title>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" crossorigin="anonymous">
 <link rel="stylesheet" href="/assets/flags/flags.css">
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
 <style>
 /*@include css/01-base.css*/
 /*@include css/02-map-markers.css*/
@@ -331,7 +331,7 @@
     <div id="warLayersPanel" class="hud-panel">
       <div class="hud-panel-title">
         <span><i class="dot-accent"></i><span data-i18n="warLayersTitle">Visão de Teatro</span></span>
-        <span class="hud-panel-hdr-act"><small class="mono">GLOBAL</small><button type="button" class="hud-win-btn" id="btnMinLayers" title="Recolher / expandir">−</button></span>
+        <span class="hud-panel-hdr-act"><button type="button" class="hud-win-btn" id="btnToggleGlobe" data-i18n="projGlobe" data-i18n-title="projToggleTitle" title="Alternar Globo 3D / Mapa Plano" style="width:auto;padding:0 6px;font-size:9px;letter-spacing:0.06em;text-transform:uppercase">Globo</button><button type="button" class="hud-win-btn" id="btnMinLayers" title="Recolher / expandir">−</button></span>
       </div>
       <div class="war-minimap" id="miniMap" data-i18n-title="hudMiniHint" title="Clique para centralizar o mapa">
         <canvas id="miniCanvas" width="268" height="106"></canvas>

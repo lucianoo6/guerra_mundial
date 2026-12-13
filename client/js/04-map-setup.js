@@ -77,22 +77,21 @@ async function init() {
     container: 'map',
     style: {
       version: 8,
+      projection: { type: 'globe' },
+      sky: { 'sky-color': '#03070d', 'horizon-color': '#0b2239', 'sky-horizon-blend': 0.45, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0.8, 1, 3.8, 0.75, 5.5, 0] },
       sources: {},
-      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#091420' } }],
+      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#03070d' } }],
     },
     center: [-56, -24],
     zoom: 3.0,
-    minZoom: 1.2,
+    minZoom: 0.8,
     maxZoom: 8,
     renderWorldCopies: false,
     attributionControl: false,
   });
-
   map.on('load', () => {
     const ocean = makeOceanGridImage();
     map.addImage('ocean-grid', ocean, { pixelRatio: 1 });
-    map.setPaintProperty('bg', 'background-pattern', 'ocean-grid');
-
     const relief = makeSmoothReliefImage();
     map.addImage('land-relief', relief, { pixelRatio: 2 });
 

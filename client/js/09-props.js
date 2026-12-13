@@ -128,11 +128,15 @@ function ensurePropLayer() {
       'symbol-sort-key': ['get', 'sortKey'],
     },
     paint: {
-      'icon-opacity': ['interpolate', ['linear'], ['zoom'],
-        PROP_MIN_ZOOM, 0,
-        PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA],
-        PROP_3D_MIN_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA],
-        PROP_3D_MIN_ZOOM + 0.15, 0.001],
+      'icon-opacity': (typeof mapGlobeMode !== 'undefined' && mapGlobeMode)
+        ? ['interpolate', ['linear'], ['zoom'],
+            PROP_MIN_ZOOM, 0,
+            PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA]]
+        : ['interpolate', ['linear'], ['zoom'],
+            PROP_MIN_ZOOM, 0,
+            PROP_FADE_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA],
+            PROP_3D_MIN_ZOOM, ['case', ['get', 'destroyed'], PROP_DESTROYED_ALPHA, PROP_ACTIVE_ALPHA],
+            PROP_3D_MIN_ZOOM + 0.15, 0.001],
     },
   });
   ensureProp3DLayer();
@@ -435,6 +439,7 @@ void main() {
       prop3DLayerReady = true;
     },
     render(gl, args) {
+      if (typeof mapGlobeMode !== 'undefined' && mapGlobeMode) return;
       if (!prog || !vao || !prop3DInstances.length || !map) return;
       const z = map.getZoom();
       if (z < PROP_3D_MIN_ZOOM) return;
