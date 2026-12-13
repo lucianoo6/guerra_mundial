@@ -193,6 +193,16 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
             UnitKind::Artillery,
             UnitKind::Infantry,
         ];
+        let definitions: Vec<_> = prod_candidates
+            .iter()
+            .flat_map(|&kind| {
+                state
+                    .config
+                    .unit_definitions
+                    .values()
+                    .filter(move |unit| unit.kind == kind)
+            })
+            .collect();
         // Prefere província na fronteira (ou capital) que já tenha Fábrica ou Quartel operacional.
         let ordered_provs: Vec<ProvinceId> = frontier
             .iter()
@@ -210,8 +220,8 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
             let Some(p) = state.provinces.get(&pid) else {
                 continue;
             };
-            for &kind in &prod_candidates {
-                let st = state.config.unit(kind);
+            for definition in &definitions {
+                let st = &definition.stats;
                 if let Some(ref tid) = st.required_tech {
                     if !me.researched_techs.contains(tid) {
                         continue;
@@ -224,16 +234,16 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
                 }
                 if res.can_afford(&st.cost) {
                     res.sub(&st.cost);
-                    cmds.push(Command::Produce {
+                    cmds.push(Command::ProduceUnit {
                         province: pid,
-                        kind,
+                        definition_id: definition.id.clone(),
                     });
                     break;
                 }
             }
             if cmds
                 .iter()
-                .filter(|c| matches!(c, Command::Produce { .. }))
+                .filter(|c| matches!(c, Command::ProduceUnit { .. }))
                 .count()
                 >= max_queue.saturating_sub(my_prod_count)
             {

@@ -756,11 +756,14 @@ impl GameState {
             if is_stealth {
                 return friendly_aa_provinces.contains(&location);
             }
-            if self
-                .provinces
-                .get(&location)
-                .and_then(|province| province.owner)
-                .is_some_and(|province_owner| friendly_owners.contains(&province_owner))
+            let province_at_position = crate::config::land_position_province(
+                &self.config.road_territories,
+                location,
+                movement,
+            );
+            if province_at_position
+                .and_then(|id| self.provinces.get(&id)?.owner)
+                .is_some_and(|owner| friendly_owners.contains(&owner))
             {
                 return true;
             }
@@ -782,25 +785,7 @@ impl GameState {
                     .and_then(|pl| pl.recon_reveals.get(&location))
                     .is_some_and(|until| *until > self.tick)
             });
-            if recon_active {
-                return true;
-            }
-
-            // Durante uma invasão, revela a força assim que a animação cruza
-            // a metade da aresta (a fronteira), antes de chegar ao ponto de conquista.
-            let Some(movement) = movement else {
-                return false;
-            };
-            let Some(next) = movement.path.front() else {
-                return false;
-            };
-            let entering_friendly_territory = self
-                .provinces
-                .get(next)
-                .and_then(|province| province.owner)
-                .is_some_and(|province_owner| friendly_owners.contains(&province_owner));
-            let crossed_border = movement.ticks_left.saturating_mul(2) <= movement.ticks_total;
-            entering_friendly_territory && crossed_border
+            recon_active
         };
 
         let players = self

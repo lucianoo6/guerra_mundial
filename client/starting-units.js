@@ -9,11 +9,7 @@
   const saveButton = document.getElementById('lineupSave');
   const countries = new Map();
   const drafts = new Map();
-  const categories = {
-    Infantry: 'Infantaria', Mechanized: 'Mecanizada', Tank: 'Blindado',
-    Artillery: 'Artilharia', AntiAir: 'Antiaérea', Aircraft: 'Aeronave', Navy: 'Embarcação',
-  };
-  const options = new Map();
+  let models = [];
   let selected = null;
 
   function showStatus(message, error = false) {
@@ -39,16 +35,11 @@
     const unitLabel = document.createElement('label');
     unitLabel.textContent = 'Unidade';
     const select = document.createElement('select');
-    for (const [category, entries] of options) {
-      const group = document.createElement('optgroup');
-      group.label = category;
-      for (const [value, name] of entries) group.append(new Option(name, value));
-      select.append(group);
-    }
+    for (const model of models) select.append(new Option(model.name, model.id));
     if (unit && !Array.from(select.options).some(option => option.value === unit)) {
-      select.append(new Option(`Modelo ausente (${unit.slice(6)})`, unit));
+      select.append(new Option(`Modelo ausente (${unit})`, unit));
     }
-    select.value = unit;
+    if (unit) select.value = unit;
     unitLabel.append(select);
     const countLabel = document.createElement('label');
     countLabel.textContent = 'Quantidade';
@@ -68,10 +59,7 @@
 
   function groupUnits(country) {
     const counts = new Map();
-    for (const unit of [
-      ...country.starting_units.map(kind => `kind:${kind}`),
-      ...country.starting_unit_models.map(id => `model:${id}`),
-    ]) counts.set(unit, (counts.get(unit) || 0) + 1);
+    for (const unit of country.starting_unit_models) counts.set(unit, (counts.get(unit) || 0) + 1);
     return Array.from(counts, ([unit, count]) => ({ unit, count }));
   }
 
@@ -151,7 +139,7 @@
   });
 
   addButton.addEventListener('click', () => {
-    const row = unitRow('kind:Infantry', 1);
+    const row = unitRow(null, 1);
     rows.append(row);
     row.querySelector('select').focus();
     refreshTotal();
@@ -160,16 +148,14 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const country = countries.get(selected);
-    const update = { starting_units: [], starting_unit_models: [] };
+    const update = { starting_unit_models: [] };
     try {
       const units = readRows();
       const bytes = units.reduce((sum, { unit, count }) =>
         sum + count * (new TextEncoder().encode(unit).length + 3), 64);
       if (bytes > 64 * 1024) throw new Error('A lista é grande demais. Reduza as quantidades.');
       for (const { unit, count } of units) {
-        const [type, id] = unit.split(/:(.*)/s);
-        const target = type === 'kind' ? update.starting_units : update.starting_unit_models;
-        for (let index = 0; index < count; index++) target.push(id);
+        for (let index = 0; index < count; index++) update.starting_unit_models.push(unit);
       }
       countrySelect.disabled = true;
       saveButton.disabled = true;
@@ -203,8 +189,7 @@
       if (!catalogReply.ok) throw new Error('Catálogo indisponível.');
       const catalog = (await catalogReply.json()).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
       const list = (await countryReply.json()).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-      options.set('Categorias genéricas', Object.entries(categories).map(([id, name]) => [`kind:${id}`, name]));
-      options.set('Modelos do catálogo', catalog.map(troop => [`model:${troop.id}`, troop.name]));
+      models = catalog;
       if (!list.length) throw new Error('Nenhum país disponível.');
       countryMenu.replaceChildren(...list.map(country => {
         const id = String(country.id);

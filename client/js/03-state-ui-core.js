@@ -374,6 +374,8 @@ function computeEconomyRates() {
     prod.oil += Math.trunc((o * moralePct) / div) * 1000;
   });
 
+  const unitStats = u => cfg.unit_definitions?.[state.unit_definitions?.[u?.id]]?.stats ?? cfg.units?.[u?.kind];
+  const fuelRate = stats => stats?.fuel_milliliters_per_km == null ? (stats?.fuel_liters_per_km || stats?.upkeep?.oil || 0) : stats.fuel_milliliters_per_km / 1000;
   const armyUnitIds = new Set();
   const movingFuelPerTick = new Map();
   Object.values(state.armies || {}).forEach(army => {
@@ -382,16 +384,14 @@ function computeEconomyRates() {
       if (army.movement && !army.air_mission) {
         const next = army.movement.path?.[0];
         const edge = state.provinces?.[army.location]?.neighbors?.find(n => n.id === next);
-        const unit = state.units?.[uid];
-        const litersPerKm = cfg.units?.[unit?.kind]?.fuel_liters_per_km || cfg.units?.[unit?.kind]?.upkeep?.oil || 0;
-        movingFuelPerTick.set(uid, edge ? (edge.km * litersPerKm) / Math.max(1, army.movement.ticks_total || 1) : 0);
+        movingFuelPerTick.set(uid, edge ? (edge.km * fuelRate(unitStats(state.units?.[uid]))) / Math.max(1, army.movement.ticks_total || 1) : 0);
       }
     });
   });
 
   Object.values(state.units || {}).forEach(u => {
     if (u.owner !== myId) return;
-    const up = cfg.units?.[u.kind]?.upkeep;
+    const up = unitStats(u)?.upkeep;
     if (!up) return;
     upkeep.money += up.money || 0;
     upkeep.metal += up.metal || 0;
@@ -400,8 +400,7 @@ function computeEconomyRates() {
     } else if (!armyUnitIds.has(u.id) && u.movement) {
       const next = u.movement.path?.[0];
       const edge = state.provinces?.[u.location]?.neighbors?.find(n => n.id === next);
-      const litersPerKm = cfg.units?.[u.kind]?.fuel_liters_per_km || up.oil || 0;
-      upkeep.oil += (edge ? (edge.km * litersPerKm) / Math.max(1, u.movement.ticks_total || 1) : 0) * interval;
+      upkeep.oil += (edge ? (edge.km * fuelRate(unitStats(u))) / Math.max(1, u.movement.ticks_total || 1) : 0) * interval;
     }
   });
 

@@ -2,8 +2,10 @@ use super::*;
 use game_core::{Neighbor, Resources, Terrain, UnitKind, WorldProvince};
 
 #[test]
-fn world_starting_units_are_saved_and_used_by_new_matches() {
-    let (world, scenario) = test_world();
+fn painel_atualiza_tropas_iniciais_nos_dois_cenarios() {
+    let (world, mut scenario) = test_world();
+    scenario.players[0].id = 9;
+    scenario.players[0].starting_units = vec![UnitKind::Tank];
     let source = serde_json::json!({
         "players": [
             {"id":1,"name":"Brasil","provinces":["BRA"],"resource_multipliers":{"money_pct":119}},
@@ -25,14 +27,12 @@ fn world_starting_units_are_saved_and_used_by_new_matches() {
     let manager = MatchManager::new(world, scenario, config, Duration::from_secs(1), None, None)
         .with_scenario("world_50", serde_json::from_value(source.clone()).unwrap());
     let update = StartingUnitsUpdate {
-        starting_units: vec![UnitKind::Infantry; 2],
-        starting_unit_models: vec!["archer".into(); 3],
+        starting_unit_models: vec!["archer".into(); 5],
     };
     manager
         .update_world_starting_units(1, update, &path)
         .unwrap();
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    let _ = std::fs::remove_file(path);
     assert_eq!(
         saved["players"][0]["resource_multipliers"],
         source["players"][0]["resource_multipliers"]
@@ -52,7 +52,54 @@ fn world_starting_units_are_saved_and_used_by_new_matches() {
             .values()
             .filter(|id| *id == "archer")
             .count(),
-        3
+        5
+    );
+    let regional = manager
+        .create_match_full(None, None, None, Some("south_america"), false, false)
+        .unwrap();
+    {
+        let state = regional.state.lock().unwrap();
+        let units: Vec<_> = state
+            .units
+            .values()
+            .filter(|unit| unit.owner == 9)
+            .collect();
+        assert_eq!(units.len(), 5);
+        assert!(units
+            .iter()
+            .all(|unit| state.unit_definition_id(unit.id) == Some("archer")));
+    }
+
+    manager
+        .update_world_starting_units(
+            1,
+            StartingUnitsUpdate {
+                starting_unit_models: vec![],
+            },
+            &path,
+        )
+        .unwrap();
+    let _ = std::fs::remove_file(path);
+    let regional_new = manager
+        .create_match_full(None, None, None, Some("south_america"), false, false)
+        .unwrap();
+    assert!(!regional_new
+        .state
+        .lock()
+        .unwrap()
+        .units
+        .values()
+        .any(|unit| unit.owner == 9));
+    assert_eq!(
+        regional
+            .state
+            .lock()
+            .unwrap()
+            .units
+            .values()
+            .filter(|unit| unit.owner == 9)
+            .count(),
+        5
     );
 }
 

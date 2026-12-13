@@ -23,6 +23,7 @@
   "air_recon_duration_ticks": 15,
   "naval_bombard_building_damage": 10,
   "conquest_initial_morale": 45,
+  "capture_damage_pct": 25,
   "occupation_duration_ticks": 20,
   "morale_recovery_per_interval": 5,
   "morale_combat_penalty": 8,

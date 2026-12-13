@@ -217,3 +217,19 @@ pub fn default_techs() -> BTreeMap<String, TechDef> {
     ];
     list.into_iter().map(|t| (t.id.clone(), t)).collect()
 }
+
+pub(super) fn default_conquest_initial_morale() -> u8 {
+    45
+}
+
+pub(super) fn default_occupation_duration_ticks() -> u32 {
+    20
+}
+
+pub(super) fn default_capture_damage_pct() -> u32 {
+    25
+}
+
+pub(super) fn default_morale_recovery_per_interval() -> u8 {
+    5
+}

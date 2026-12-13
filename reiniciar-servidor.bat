@@ -5,7 +5,7 @@ cd /d "%~dp0"
 
 echo Desligando o servidor atual...
 call "%~dp0desligar-servidor.bat" --sem-pausa
-ping 127.0.0.1 -n 2 >nul
+if errorlevel 1 exit /b 1
 
 echo Ligando novamente em um terminal visivel...
 call "%~dp0ligar-servidor.bat"

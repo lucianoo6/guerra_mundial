@@ -7,14 +7,15 @@
   let troops=[],baseUnits={},technologies=[];
   const status=(message,error=false)=>{const el=document.querySelector('#configStatus');el.textContent=message;el.className='status '+(error?'error':'success')};
   const num=(card,name)=>Number(card.querySelector(`[name="${name}"]`).value);
-  const field=(name,label,value,min=0)=>`<label>${label}<input name="${name}" type="number" min="${min}" step="1" value="${value}"></label>`;
+  const field=(name,label,value,min=0,step=1)=>`<label>${label}<input name="${name}" type="number" min="${min}" step="${step}" value="${value}"></label>`;
   const effectiveStats=troop=>structuredClone(troop.stats||baseUnits[categoryKinds[troop.category]]||{});
   function render(){
     const grid=document.querySelector('#configGrid');grid.innerHTML='';
     for(const troop of troops){
       const data=effectiveStats(troop);if(!data.cost||!data.upkeep)continue;
       const card=document.createElement('article');card.className='config-card';
-      const stats=numberFields.map(([key,label])=>field(key,label,data[key]??(key==='speed_km_per_hour'?data.speed_km_per_tick:undefined),['max_hp','build_ticks','speed_km_per_hour','sea_speed_percent'].includes(key)?1:0)).join('')+(troop.category==='aircraft'?field('flight_range_km','Autonomia de voo (km)',data.flight_range_km??data.attack_range_km??0):'');
+      const fuel = data.fuel_milliliters_per_km == null ? (data.fuel_liters_per_km || data.upkeep.oil || 0) : data.fuel_milliliters_per_km / 1000;
+      const stats=numberFields.map(([key,label])=>field(key,label,key==='fuel_liters_per_km'?fuel:data[key]??(key==='speed_km_per_hour'?data.speed_km_per_tick:undefined),['max_hp','build_ticks','speed_km_per_hour','sea_speed_percent'].includes(key)?1:0,key==='fuel_liters_per_km'?0.001:1)).join('')+(troop.category==='aircraft'?field('flight_range_km','Autonomia de voo (km)',data.flight_range_km??data.attack_range_km??0):'');
       const costs=['money','metal','oil'].map(key=>field(`cost_${key}`,`Custo: ${key}`,data.cost[key])).join('');
       const salvoStats=troop.category==='aircraft'?'':salvoFields.map(([key,label])=>field(key,label,data[key]||(key==='salvo_interval_ticks'?(troop.category==='navy'?200:150):7200),1)).join('');
       const upkeep=['money','metal'].map(key=>field(`upkeep_${key}`,`Manutenção: ${key}`,data.upkeep[key])).join('');
@@ -35,7 +36,15 @@
   async function save(card,troop,data){
     if(troop.category!=='aircraft')for(const [key] of salvoFields)data[key]=num(card,key);
     data.low_flight=card.querySelector('[name="low_flight"]')?.value==='true';
-    for(const [key] of numberFields)data[key]=num(card,key);data.flight_range_km=troop.category==='aircraft'?num(card,'flight_range_km'):0;for(const key of ['money','metal'])data.upkeep[key]=num(card,`upkeep_${key}`);for(const key of ['money','metal','oil'])data.cost[key]=num(card,`cost_${key}`);data.upkeep.oil=0;data.stealth=card.querySelector('[name="stealth"]').value==='true';data.required_building=card.querySelector('[name="required_building"]').value||null;data.required_tech=card.querySelector('[name="required_tech"]').value||null;
+    const fuelInput=card.querySelector('[name="fuel_liters_per_km"]');
+    const fuelMl=Math.round(Number(fuelInput.value.replace(',', '.'))*1000);
+    if (!fuelInput.value || !fuelInput.checkValidity() || !Number.isSafeInteger(fuelMl) || fuelMl<0 || fuelMl>0xffffffff) {
+      return status('Informe o consumo em L/km com até três casas decimais.',true);
+    }
+    for(const [key] of numberFields)data[key]=num(card,key);
+    data.fuel_liters_per_km=0;
+    data.fuel_milliliters_per_km=fuelMl;
+    data.flight_range_km=troop.category==='aircraft'?num(card,'flight_range_km'):0;for(const key of ['money','metal'])data.upkeep[key]=num(card,`upkeep_${key}`);for(const key of ['money','metal','oil'])data.cost[key]=num(card,`cost_${key}`);data.upkeep.oil=0;data.stealth=card.querySelector('[name="stealth"]').value==='true';data.required_building=card.querySelector('[name="required_building"]').value||null;data.required_tech=card.querySelector('[name="required_tech"]').value||null;
     try{data.bonus_vs=JSON.parse(card.querySelector('[name="bonus_vs"]').value||'{}')}catch{return status('O campo de bônus precisa conter um JSON válido.',true)}status(`Salvando ${troop.name}...`);
     try{const response=await fetch(`/api/admin/troops/${encodeURIComponent(troop.id)}/stats`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const body=await response.json();if(!response.ok)throw new Error(body.error||`HTTP ${response.status}`);troop.stats=body.stats;render();status(`${troop.name} salva. A configuração valerá nas próximas partidas.`)}catch(error){status(error.message,true)}
   }

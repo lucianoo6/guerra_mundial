@@ -10,8 +10,6 @@ const SPRITE_DIRECTIONS = ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudo
 const SPRITE_DEFAULT_DIR = 'sudeste';
 const SPRITE_SAFE_TRANSFORMS = new Set(['scaleX(-1)']);
 const TEAM_TINT_STRENGTH = 0.85;
-const UNIT_KIND_CATEGORY = { Tank: 'tank', Mechanized: 'mechanized', Artillery: 'artillery', Infantry: 'infantry', Aircraft: 'aircraft', Navy: 'navy' };
-let troopByCategory = null; // fallback por categoria
 let troopById = {};
 const spriteCache = new Map(); // chave -> { status: 'loading' | 'ready' | 'error', canvas }
 let spriteRenderQueued = false;
@@ -21,19 +19,14 @@ async function loadTroopCatalog() {
     const r = await fetch('/api/troops');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const list = await r.json();
-    const byCat = {};
     troopById = {};
     for (const troop of Array.isArray(list) ? list : []) {
       if (!troop || typeof troop.id !== 'string' || typeof troop.category !== 'string') continue;
-      const cur = byCat[troop.category];
-      const isProc = troop.id.startsWith('proc-');
-      if (!cur || (isProc && !cur.id.startsWith('proc-'))) byCat[troop.category] = troop;
       troopById[troop.id] = troop;
     }
-    troopByCategory = byCat;
   } catch (err) {
     console.warn('Catálogo de tropas indisponível; mantendo símbolos SVG.', err);
-    troopByCategory = {};
+    troopById = {};
   }
   scheduleArmyRender();
 }
@@ -62,10 +55,14 @@ function armyScreenDirection(army, now = performance.now()) {
     const deg = ((bearing + 90 - mapBearing) % 360 + 360) % 360;
     return SPRITE_DIRECTIONS[Math.round(deg / 45) % 8];
   }
-  if (!mv || !mv.path || !mv.path.length) return null;
-  const navy = usesSeaMovementLine(army);
-  let from = armyAnchor(army.location, mv.path[0], navy);
-  let to = armyAnchor(mv.path[0], army.location, navy);
+  const landing = army.amphibious?.state === 'Disembarking';
+  const boarding = army.amphibious?.state === 'Embarking';
+  const origin = landing ? army.previous_location : army.location;
+  const destination = landing ? army.location : mv?.path?.[0];
+  if (origin == null || destination == null) return null;
+  const navy = usesSeaMovementLine(army) || boarding || landing;
+  let from = armyAnchor(origin, destination, navy);
+  let to = armyAnchor(destination, origin, navy);
   from = army.air_mission?.leg_origin?.map(value => value / 1e6) || from;
   const flightPoint = army.air_mission?.point?.map(value => value / 1e6);
   if (flightPoint) {
@@ -73,10 +70,10 @@ function armyScreenDirection(army, now = performance.now()) {
     else to = flightPoint;
   }
   if (!from || !to) return null;
-  if (navy || (!armyHasOnlyAircraft(army) && landRouteBetween(army.location, mv.path[0]))) {
-    const at = alongLine(armyLeg(army.location, mv.path[0], navy), armyMoveFraction(army, performance.now()));
-    from = at.from;
-    to = at.to;
+  if (navy || (!armyHasOnlyAircraft(army) && landRouteBetween(origin, destination))) {
+    const leg = armyLeg(origin, destination, navy);
+    const progress = landing ? 1 : (boarding ? 0 : armyMoveFraction(army, now));
+    if (leg) ({ from, to } = alongLine(leg, progress));
   }
   let toLon = to[0];
   if (toLon - from[0] > 180) toLon -= 360;
@@ -167,17 +164,18 @@ function requestTintedImage(key, baseUrl, maskUrl, color, label) {
   return entry;
 }
 
-function variantUrls(base, small) {
-  const sizeQ = small ? 'size=128' : '';
-  return {
-    baseUrl: sizeQ ? `${base}?${sizeQ}` : base,
-    maskUrl: `${base}?mask=1${sizeQ ? '&' + sizeQ : ''}`,
-  };
+function variantUrls(base, small, revision) {
+  const query = new URLSearchParams({ v: String(revision) });
+  if (small) query.set('size', '128');
+  const baseUrl = `${base}?${query}`;
+  query.set('mask', '1');
+  return { baseUrl, maskUrl: `${base}?${query}` };
 }
 
 function requestTintedSprite(troop, dir, small, color) {
-  const key = `${troop.id}|${dir}|${small ? 128 : 256}|${color}`;
-  const { baseUrl, maskUrl } = variantUrls(`/troops/${encodeURIComponent(troop.id)}/${dir}`, small);
+  const revision = troop.image_revision ?? '0';
+  const key = `${troop.id}|${revision}|${dir}|${small ? 128 : 256}|${color}`;
+  const { baseUrl, maskUrl } = variantUrls(`/troops/${encodeURIComponent(troop.id)}/${dir}`, small, revision);
   const effectiveMaskUrl = troop.has_mask ? maskUrl : null;
   return { key, entry: requestTintedImage(key, baseUrl, effectiveMaskUrl, color, `${troop.id}/${dir}`) };
 }
@@ -187,12 +185,15 @@ function spriteDisplayPx() {
   return Math.max(SPRITE_MIN_PX, Math.min(SPRITE_MAX_PX, SPRITE_MIN_PX + (z - SPRITE_MIN_ZOOM) * SPRITE_PX_PER_ZOOM));
 }
 
+function armyTroopModel(army) {
+  if (armyUsesTransport(army)) return troopById[transportShipId()];
+  const id = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
+  return id ? troopById[id] : undefined;
+}
+
 // Devolve o sprite pronto para o exército (ou null para manter o símbolo SVG).
-function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
-  if (!troopByCategory) return null;
-  const definitionId = (army.units || []).map(uid => state?.unit_definitions?.[uid]).find(Boolean);
-  const troop = armyUsesTransport(army) ? troopById[transportShipId()]
-    : (definitionId && troopById[definitionId]) || troopByCategory[UNIT_KIND_CATEGORY[kind]];
+function resolveArmySprite(army, fac, m, scale, displayPx) {
+  const troop = armyTroopModel(army);
   if (!troop) return null;
   m.spriteDir = armyScreenDirection(army) || m.spriteDir || SPRITE_DEFAULT_DIR;
   const dir = closestSpriteDirection(troop.images, m.spriteDir);
@@ -201,7 +202,7 @@ function resolveArmySprite(army, kind, fac, m, scale, displayPx) {
   const { key, entry } = requestTintedSprite(troop, dir, small, fac.color);
   if (entry.status !== 'ready') {
     // Reaproveita apenas outro ângulo do mesmo veículo enquanto carrega.
-    return m.spriteKey?.startsWith(`${troop.id}|`)
+    return m.spriteKey?.startsWith(`${troop.id}|${troop.image_revision ?? '0'}|`)
       ? { key: m.spriteKey, canvas: null, transform: m.spriteTransform, size } : null;
   }
   const raw = troop.transforms ? troop.transforms[dir] : '';

@@ -128,6 +128,8 @@ impl GameState {
                     resources: s.config.starting_resources,
                     fuel_ground: 72_000,
                     fuel_aviation: 25_000,
+                    fuel_ground_credit_ml: 0,
+                    fuel_aviation_credit_ml: 0,
                     refining: RefiningSettings::default(),
                     core_provinces: cores,
                     researched_techs,

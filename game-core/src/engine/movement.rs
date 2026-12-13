@@ -266,12 +266,16 @@ pub(super) fn movement(state: &mut GameState) {
         // Missões aéreas já reservam todo o combustível antes da decolagem.
         // Forças terrestres, navais e rebases aéreos comuns pagam enquanto avançam.
         if is_moving && !on_air_mission {
-            let liters_per_km: u64 = members
+            let ml_per_km: u64 = members
                 .iter()
                 .filter_map(|uid| state.units.get(uid))
-                .map(|unit| u64::from(state.stats_for_unit(unit).movement_fuel_liters_per_km()))
+                .map(|unit| {
+                    state
+                        .stats_for_unit(unit)
+                        .movement_fuel_milliliters_per_km()
+                })
                 .sum();
-            let liters_this_tick = state
+            let ml_this_tick = state
                 .armies
                 .get(&aid)
                 .and_then(|army| {
@@ -288,28 +292,21 @@ pub(super) fn movement(state: &mut GameState) {
                     let before_ticks =
                         u64::from(movement.ticks_total.saturating_sub(movement.ticks_left));
                     let after_ticks = (before_ticks + 1).min(total_ticks);
-                    let leg_liters = u64::from(km).saturating_mul(liters_per_km);
+                    let leg_ml = u64::from(km).saturating_mul(ml_per_km);
                     Some(
-                        (leg_liters.saturating_mul(after_ticks) / total_ticks)
-                            .saturating_sub(leg_liters.saturating_mul(before_ticks) / total_ticks),
+                        (leg_ml.saturating_mul(after_ticks) / total_ticks)
+                            .saturating_sub(leg_ml.saturating_mul(before_ticks) / total_ticks),
                     )
                 })
-                .unwrap_or(0)
-                .min(i64::MAX as u64) as i64;
-            if liters_this_tick > 0 {
+                .unwrap_or(0);
+            if ml_this_tick > 0 {
                 let is_air_army = kinds.iter().all(|&k| k == UnitKind::Aircraft);
                 let Some(player) = state.players.get_mut(&owner) else {
                     continue;
                 };
-                let tank = if is_air_army {
-                    &mut player.fuel_aviation
-                } else {
-                    &mut player.fuel_ground
-                };
-                if *tank < liters_this_tick {
+                if !player.spend_movement_fuel(is_air_army, ml_this_tick) {
                     continue;
                 }
-                *tank -= liters_this_tick;
             }
         }
         let has_land = kinds.iter().any(|k| k.domain() == UnitDomain::Land);
@@ -404,7 +401,7 @@ pub(super) fn movement(state: &mut GameState) {
                 continue;
             };
             if contested.contains(&army.location)
-                && mv.ticks_left >= mv.ticks_total
+                && !mv.is_between_nodes()
                 && !mv.retreating
                 && !on_air_mission
                 && !crossing_intercepts.contains_key(&aid)
@@ -415,6 +412,8 @@ pub(super) fn movement(state: &mut GameState) {
                 .get(&aid)
                 .is_some_and(|battle_province| *battle_province == loc);
             if intercept_at_current_location {
+                // O encontro usa a mesma âncora de combate para os dois exércitos.
+                mv.ticks_left = mv.ticks_total;
                 mv.stop = None;
             }
             if crossing_intercepts.contains_key(&aid) && !intercept_at_current_location {
@@ -672,11 +671,13 @@ pub(super) fn movement(state: &mut GameState) {
         .map(|unit| unit.id)
         .collect();
     for unit_id in loose_ids {
-        let Some((owner, liters_per_km, location, movement)) =
+        let Some((owner, ml_per_km, location, movement)) =
             state.units.get(&unit_id).and_then(|unit| {
                 Some((
                     unit.owner,
-                    u64::from(state.stats_for_unit(unit).movement_fuel_liters_per_km()),
+                    state
+                        .stats_for_unit(unit)
+                        .movement_fuel_milliliters_per_km(),
                     unit.location,
                     unit.movement.clone()?,
                 ))
@@ -685,7 +686,7 @@ pub(super) fn movement(state: &mut GameState) {
             continue;
         };
         let next = movement.path.front().copied();
-        let liters_this_tick = next
+        let ml_this_tick = next
             .and_then(|next| {
                 state.provinces.get(&location).and_then(|province| {
                     province
@@ -697,16 +698,14 @@ pub(super) fn movement(state: &mut GameState) {
                             let before_ticks =
                                 u64::from(movement.ticks_total.saturating_sub(movement.ticks_left));
                             let after_ticks = (before_ticks + 1).min(total_ticks);
-                            let leg_liters = u64::from(neighbor.km).saturating_mul(liters_per_km);
-                            (leg_liters.saturating_mul(after_ticks) / total_ticks).saturating_sub(
-                                leg_liters.saturating_mul(before_ticks) / total_ticks,
-                            )
+                            let leg_ml = u64::from(neighbor.km).saturating_mul(ml_per_km);
+                            (leg_ml.saturating_mul(after_ticks) / total_ticks)
+                                .saturating_sub(leg_ml.saturating_mul(before_ticks) / total_ticks)
                         })
                 })
             })
-            .unwrap_or(0)
-            .min(i64::MAX as u64) as i64;
-        if liters_this_tick > 0 {
+            .unwrap_or(0);
+        if ml_this_tick > 0 {
             let is_air_unit = state
                 .units
                 .get(&unit_id)
@@ -714,15 +713,9 @@ pub(super) fn movement(state: &mut GameState) {
             let Some(player) = state.players.get_mut(&owner) else {
                 continue;
             };
-            let tank = if is_air_unit {
-                &mut player.fuel_aviation
-            } else {
-                &mut player.fuel_ground
-            };
-            if *tank < liters_this_tick {
+            if !player.spend_movement_fuel(is_air_unit, ml_this_tick) {
                 continue;
             }
-            *tank -= liters_this_tick;
         }
         let Some(unit) = state.units.get_mut(&unit_id) else {
             continue;

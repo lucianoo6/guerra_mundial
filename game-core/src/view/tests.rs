@@ -365,6 +365,10 @@ fn visao_envia_cobertura_real_de_radar_por_dominio() {
 #[test]
 fn invasor_aparece_ao_cruzar_fronteira_antes_do_ponto_de_conquista() {
     let mut s = GameState::demo();
+    s.config.road_territories = std::sync::Arc::new(BTreeMap::from([(
+        (2, 1),
+        vec![(0, 500_000, 2), (500_000, 1_000_000, 1)],
+    )]));
     let enemy = s.spawn_army_for_unit(Unit {
         id: 21,
         owner: 2,
@@ -715,4 +719,32 @@ fn aeronave_em_voo_mostra_blip_no_radar_e_so_identifica_na_visao_curta() {
     let view = s.visible_for(1);
     assert!(view.units.contains_key(&89));
     assert!(view.armies.contains_key(&enemy));
+}
+
+#[test]
+fn invasor_revelado_apenas_quando_cruza_fronteira_marcada_na_rota() {
+    let mut state = GameState::demo();
+    state.provinces.get_mut(&1).unwrap().owner = Some(1);
+    state.provinces.get_mut(&2).unwrap().owner = Some(2);
+    state.config.road_territories = std::sync::Arc::new(BTreeMap::from([(
+        (2, 1),
+        vec![(0, 750_000, 2), (750_000, 1_000_000, 1)],
+    )]));
+    let army = state.spawn_army_for_unit(Unit {
+        id: 995,
+        owner: 2,
+        kind: UnitKind::Tank,
+        hp: 200,
+        location: 2,
+        movement: None,
+        supplied: true,
+    });
+    for (ticks_left, visible) in [(40, false), (26, false), (25, true), (20, true)] {
+        let mut movement = Movement::new(VecDeque::from([1]), 100, false);
+        movement.ticks_left = ticks_left;
+        crate::commands::set_army_movement(&mut state, army, Some(movement));
+        let view = state.visible_for(1);
+        assert_eq!(view.units.contains_key(&995), visible);
+        assert_eq!(view.armies.contains_key(&army), visible);
+    }
 }

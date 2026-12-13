@@ -3,6 +3,14 @@ setlocal
 title Guerra Mundial - Ligar servidor
 cd /d "%~dp0"
 
+set "SERVER_SOURCE=%~dp0"
+if exist "%~dp0.local\server-source.bat" call "%~dp0.local\server-source.bat"
+if not exist "%SERVER_SOURCE%\Cargo.toml" (
+    echo [ERRO] Projeto do servidor nao encontrado em "%SERVER_SOURCE%".
+    pause
+    exit /b 1
+)
+if not defined SAVES_DIR set "SAVES_DIR=%~dp0data\saves"
 set "SERVER_EXE=%~dp0.local\target-live\debug\server.exe"
 
 if not exist "%SERVER_EXE%" (
@@ -24,5 +32,5 @@ if errorlevel 1 (
 
 echo Abrindo o servidor em um terminal visivel...
 echo Endereco: http://localhost:3000
-start "Guerra Mundial - Servidor" cmd.exe /k ""%SERVER_EXE%""
+start "Guerra Mundial - Servidor" /d "%SERVER_SOURCE%\." cmd.exe /k ""%SERVER_EXE%""
 exit /b 0

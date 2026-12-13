@@ -29,10 +29,10 @@
     "client/js/04-map-setup.js": 875,
     "client/js/14-screens.js": 1358,
     "game-core/src/commands.rs": 2094,
-    "game-core/src/config.rs": 1153,
-    "game-core/src/model.rs": 1454,
-    "game-core/src/view.rs": 1427,
-    "server/src/main.rs": 1424,
-    "server/src/matches.rs": 1167
+    "game-core/src/config.rs": 1128,
+    "game-core/src/model.rs": 1392,
+    "game-core/src/view.rs": 1412,
+    "server/src/main.rs": 1412,
+    "server/src/matches.rs": 1157
   }
 }

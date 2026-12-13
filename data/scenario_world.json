@@ -13,10 +13,11 @@
         "money_pct": 119,
         "oil_pct": 145
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -32,10 +33,11 @@
         "money_pct": 106,
         "oil_pct": 129
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -51,10 +53,11 @@
         "money_pct": 145,
         "oil_pct": 165
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -70,10 +73,11 @@
         "money_pct": 119,
         "oil_pct": 151
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -89,10 +93,11 @@
         "money_pct": 117,
         "oil_pct": 136
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -107,10 +112,11 @@
         "money_pct": 102,
         "oil_pct": 124
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -125,10 +131,11 @@
         "money_pct": 98,
         "oil_pct": 97
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -143,10 +150,11 @@
         "money_pct": 99,
         "oil_pct": 65
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -161,10 +169,11 @@
         "money_pct": 89,
         "oil_pct": 127
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -179,10 +188,11 @@
         "money_pct": 124,
         "oil_pct": 120
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -191,16 +201,18 @@
       "provinces": [
         "FRA"
       ],
+      "capital": "FRA",
       "research_speed_pct": 101,
       "resource_multipliers": {
         "metal_pct": 100,
         "money_pct": 123,
         "oil_pct": 74
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -215,10 +227,11 @@
         "money_pct": 127,
         "oil_pct": 87
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -233,10 +246,11 @@
         "money_pct": 120,
         "oil_pct": 94
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -251,10 +265,11 @@
         "money_pct": 117,
         "oil_pct": 65
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -269,10 +284,11 @@
         "money_pct": 110,
         "oil_pct": 76
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -287,10 +303,11 @@
         "money_pct": 94,
         "oil_pct": 86
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -306,13 +323,12 @@
         "oil_pct": 71
       },
       "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
         "archer",
-        "archer"
-      ],
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+        "archer",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -327,10 +343,11 @@
         "money_pct": 104,
         "oil_pct": 134
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -345,10 +362,11 @@
         "money_pct": 99,
         "oil_pct": 69
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -363,10 +381,11 @@
         "money_pct": 114,
         "oil_pct": 88
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -382,10 +401,11 @@
         "money_pct": 119,
         "oil_pct": 159
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -401,10 +421,11 @@
         "money_pct": 141,
         "oil_pct": 147
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -420,10 +441,11 @@
         "money_pct": 124,
         "oil_pct": 121
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -438,10 +460,11 @@
         "money_pct": 126,
         "oil_pct": 68
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -459,10 +482,11 @@
       "starting_techs": [
         "field_logistics"
       ],
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Artillery"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "archer",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -478,10 +502,11 @@
         "money_pct": 117,
         "oil_pct": 111
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -496,10 +521,11 @@
         "money_pct": 114,
         "oil_pct": 120
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -514,10 +540,11 @@
         "money_pct": 104,
         "oil_pct": 108
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -532,10 +559,11 @@
         "money_pct": 103,
         "oil_pct": 103
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -550,10 +578,11 @@
         "money_pct": 101,
         "oil_pct": 95
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -568,10 +597,11 @@
         "money_pct": 103,
         "oil_pct": 148
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -586,10 +616,11 @@
         "money_pct": 113,
         "oil_pct": 159
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -604,10 +635,11 @@
         "money_pct": 101,
         "oil_pct": 121
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -622,10 +654,11 @@
         "money_pct": 102,
         "oil_pct": 65
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -640,10 +673,11 @@
         "money_pct": 97,
         "oil_pct": 133
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -658,10 +692,11 @@
         "money_pct": 89,
         "oil_pct": 70
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -676,10 +711,11 @@
         "money_pct": 91,
         "oil_pct": 70
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -694,10 +730,11 @@
         "money_pct": 92,
         "oil_pct": 65
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -712,10 +749,11 @@
         "money_pct": 97,
         "oil_pct": 129
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -730,10 +768,11 @@
         "money_pct": 84,
         "oil_pct": 76
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -748,10 +787,11 @@
         "money_pct": 103,
         "oil_pct": 76
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -766,10 +806,11 @@
         "money_pct": 102,
         "oil_pct": 117
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -784,10 +825,11 @@
         "money_pct": 98,
         "oil_pct": 135
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -802,10 +844,11 @@
         "money_pct": 89,
         "oil_pct": 83
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -820,10 +863,11 @@
         "money_pct": 101,
         "oil_pct": 89
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -838,10 +882,11 @@
         "money_pct": 97,
         "oil_pct": 65
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Artillery"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "archer",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -856,10 +901,11 @@
         "money_pct": 99,
         "oil_pct": 71
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Artillery"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "archer",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -874,10 +920,11 @@
         "money_pct": 113,
         "oil_pct": 78
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Artillery"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "archer",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -892,10 +939,11 @@
         "money_pct": 107,
         "oil_pct": 74
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Artillery"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "archer",
+        "uh-15-super-cougar"
       ]
     },
     {
@@ -910,10 +958,11 @@
         "money_pct": 97,
         "oil_pct": 84
       },
-      "starting_units": [
-        "Infantry",
-        "Infantry",
-        "Tank"
+      "starting_unit_models": [
+        "infantaria-motorizada-brasileira",
+        "infantaria-motorizada-brasileira",
+        "leopard-2a4",
+        "uh-15-super-cougar"
       ]
     }
   ],

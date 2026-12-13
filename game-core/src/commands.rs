@@ -200,19 +200,15 @@ pub enum CommandError {
 }
 
 fn army_is_in_combat(state: &GameState, army: &Army) -> bool {
-    if army.movement.as_ref().is_some_and(|movement| {
-        movement.stop.is_some() && movement.ticks_left < movement.ticks_total
-    }) {
-        return false;
-    }
-    state.units.values().any(|unit| {
-        unit.hp > 0
-            && unit.location == army.location
-            && !unit.movement.as_ref().is_some_and(|movement| {
-                movement.stop.is_some() && movement.ticks_left < movement.ticks_total
-            })
-            && !state.are_allied(unit.owner, army.owner)
-    })
+    let in_transit =
+        |movement: &Option<Movement>| movement.as_ref().is_some_and(Movement::is_between_nodes);
+    !in_transit(&army.movement)
+        && state.units.values().any(|unit| {
+            unit.hp > 0
+                && unit.location == army.location
+                && !in_transit(&unit.movement)
+                && !state.are_allied(unit.owner, army.owner)
+        })
 }
 
 fn army_unit_kinds(state: &GameState, unit_ids: &[UnitId]) -> Vec<UnitKind> {
@@ -380,8 +376,8 @@ fn air_mission_fuel_cost(
             } else {
                 u64::from(outbound_km).saturating_mul(2)
             };
-            let liters_per_km = u64::from(stats.movement_fuel_liters_per_km());
-            let patrol_liters = if mission.loiters() || timed_ticks > 0 {
+            let ml_per_km = stats.movement_fuel_milliliters_per_km();
+            let patrol_ml = if mission.loiters() || timed_ticks > 0 {
                 let bonus =
                     u64::from(state.tech_speed_bonus_percent(unit.owner, UnitKind::Aircraft));
                 let speed = u64::from(stats.speed_km_per_hour.max(1)) * (100 + bonus) / 100;
@@ -391,14 +387,15 @@ fn air_mission_fuel_cost(
                     } else {
                         state.config.air_patrol_fuel_ticks.max(1)
                     }))
-                    .saturating_mul(liters_per_km)
+                    .saturating_mul(ml_per_km)
                     .div_ceil(u64::from(state.config.travel_time_scale.max(1)))
             } else {
                 0
             };
             (if timed_ticks > 0 { 0 } else { flight_km })
-                .saturating_mul(liters_per_km)
-                .saturating_add(patrol_liters)
+                .saturating_mul(ml_per_km)
+                .saturating_add(patrol_ml)
+                .div_ceil(crate::config::MILLILITERS_PER_LITER)
                 .min(i64::MAX as u64) as i64
         })
         .sum()

@@ -21,9 +21,9 @@
     },
     "stats": {
       "cost": {
-        "money": 1600,
-        "metal": 200,
-        "oil": 160
+        "money": 82000000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
         "money": 55,
@@ -76,9 +76,9 @@
     },
     "stats": {
       "cost": {
-        "money": 240,
-        "metal": 40,
-        "oil": 15
+        "money": 4500000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
         "money": 12,
@@ -87,14 +87,15 @@
       },
       "fuel_liters_per_km": 4,
       "attack_range_km": 60,
-      "projectile_speed_km_per_hour": 0,
-      "salvo_interval_ticks": 0,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 15,
       "flight_range_km": 0,
+      "low_flight": false,
       "radar_range_km": 60,
       "max_hp": 90,
       "attack": 32,
       "defense": 2,
-      "build_ticks": 500,
+      "build_ticks": 600,
       "speed_km_per_hour": 1200,
       "sea_speed_percent": 50,
       "vision_range": 1,
@@ -127,6 +128,40 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 2700000000,
+        "metal": 0,
+        "oil": 0
+      },
+      "upkeep": {
+        "money": 65,
+        "metal": 8,
+        "oil": 0
+      },
+      "fuel_liters_per_km": 40,
+      "attack_range_km": 450,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 200,
+      "flight_range_km": 0,
+      "low_flight": false,
+      "radar_range_km": 450,
+      "max_hp": 260,
+      "attack": 30,
+      "defense": 10,
+      "build_ticks": 9000,
+      "speed_km_per_hour": 2160,
+      "sea_speed_percent": 160,
+      "vision_range": 2,
+      "required_building": "Port",
+      "required_tech": null,
+      "bonus_vs": {
+        "Infantry": 125,
+        "Tank": 120,
+        "Aircraft": 150
+      },
+      "stealth": false
     }
   },
   {
@@ -147,20 +182,22 @@
     "transforms": {},
     "stats": {
       "cost": {
-        "money": 210,
-        "metal": 30,
-        "oil": 15
+        "money": 10000000,
+        "metal": 1,
+        "oil": 1
       },
       "upkeep": {
         "money": 10,
         "metal": 1,
         "oil": 0
       },
-      "fuel_liters_per_km": 4,
+      "fuel_liters_per_km": 0,
+      "fuel_milliliters_per_km": 800,
       "attack_range_km": 0,
-      "projectile_speed_km_per_hour": 0,
-      "salvo_interval_ticks": 0,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 150,
       "flight_range_km": 0,
+      "low_flight": false,
       "radar_range_km": 30,
       "max_hp": 150,
       "attack": 20,
@@ -197,20 +234,21 @@
     "transforms": {},
     "stats": {
       "cost": {
-        "money": 300,
-        "metal": 50,
-        "oil": 30
+        "money": 18000000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
-        "money": 15,
-        "metal": 2,
+        "money": 0,
+        "metal": 1,
         "oil": 0
       },
       "fuel_liters_per_km": 7,
       "attack_range_km": 0,
-      "projectile_speed_km_per_hour": 0,
-      "salvo_interval_ticks": 0,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 150,
       "flight_range_km": 0,
+      "low_flight": false,
       "radar_range_km": 30,
       "max_hp": 200,
       "attack": 28,
@@ -251,20 +289,21 @@
     },
     "stats": {
       "cost": {
-        "money": 40000,
-        "metal": 600,
-        "oil": 60
+        "money": 63000000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
         "money": 20,
         "metal": 20,
-        "oil": 6
+        "oil": 0
       },
       "fuel_liters_per_km": 5,
       "attack_range_km": 900,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
       "flight_range_km": 900,
+      "low_flight": false,
       "radar_range_km": 900,
       "max_hp": 120,
       "attack": 34,
@@ -305,12 +344,12 @@
     },
     "stats": {
       "cost": {
-        "money": 160000,
-        "metal": 1000,
-        "oil": 60
+        "money": 510000000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
-        "money": 20,
+        "money": 1422,
         "metal": 25,
         "oil": 0
       },
@@ -319,6 +358,7 @@
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
       "flight_range_km": 2000,
+      "low_flight": false,
       "radar_range_km": 200,
       "max_hp": 120,
       "attack": 34,
@@ -356,20 +396,21 @@
     "transforms": {},
     "stats": {
       "cost": {
-        "money": 62000,
-        "metal": 800,
-        "oil": 95
+        "money": 170000000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
-        "money": 32,
-        "metal": 28,
-        "oil": 10
+        "money": 500,
+        "metal": 0,
+        "oil": 0
       },
       "fuel_liters_per_km": 8,
       "attack_range_km": 1150,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
       "flight_range_km": 1150,
+      "low_flight": false,
       "radar_range_km": 1250,
       "max_hp": 150,
       "attack": 42,
@@ -411,8 +452,8 @@
     },
     "stats": {
       "cost": {
-        "money": 10000,
-        "metal": 10,
+        "money": 60000,
+        "metal": 1,
         "oil": 1
       },
       "upkeep": {
@@ -420,11 +461,13 @@
         "metal": 0,
         "oil": 0
       },
-      "fuel_liters_per_km": 1,
+      "fuel_liters_per_km": 0,
+      "fuel_milliliters_per_km": 250,
       "attack_range_km": 0,
-      "projectile_speed_km_per_hour": 0,
-      "salvo_interval_ticks": 0,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 150,
       "flight_range_km": 0,
+      "low_flight": false,
       "radar_range_km": 30,
       "max_hp": 100,
       "attack": 10,
@@ -464,20 +507,21 @@
     },
     "stats": {
       "cost": {
-        "money": 300,
+        "money": 12000000,
         "metal": 50,
         "oil": 30
       },
       "upkeep": {
         "money": 15,
-        "metal": 2,
+        "metal": 20,
         "oil": 0
       },
       "fuel_liters_per_km": 7,
       "attack_range_km": 0,
-      "projectile_speed_km_per_hour": 0,
-      "salvo_interval_ticks": 0,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 150,
       "flight_range_km": 0,
+      "low_flight": false,
       "radar_range_km": 30,
       "max_hp": 200,
       "attack": 28,
@@ -511,7 +555,41 @@
       "sudoeste": "custom/mig-23mf-flogger/sudoeste.png",
       "sul": "custom/mig-23mf-flogger/sul.png"
     },
-    "transforms": {}
+    "transforms": {},
+    "stats": {
+      "cost": {
+        "money": 1400000,
+        "metal": 1,
+        "oil": 0
+      },
+      "upkeep": {
+        "money": 1,
+        "metal": 6,
+        "oil": 0
+      },
+      "fuel_liters_per_km": 2,
+      "attack_range_km": 900,
+      "projectile_speed_km_per_hour": 0,
+      "salvo_interval_ticks": 0,
+      "flight_range_km": 2500,
+      "low_flight": false,
+      "radar_range_km": 900,
+      "max_hp": 120,
+      "attack": 34,
+      "defense": 4,
+      "build_ticks": 7200,
+      "speed_km_per_hour": 21600,
+      "sea_speed_percent": 100,
+      "vision_range": 2,
+      "required_building": "Airbase",
+      "required_tech": null,
+      "bonus_vs": {
+        "Mechanized": 140,
+        "Tank": 150,
+        "Artillery": 170
+      },
+      "stealth": false
+    }
   },
   {
     "id": "northrop-grumman-b-2-spirit",
@@ -531,7 +609,7 @@
     "transforms": {},
     "stats": {
       "cost": {
-        "money": 185000,
+        "money": 4300000,
         "metal": 1200,
         "oil": 180
       },
@@ -540,11 +618,13 @@
         "metal": 40,
         "oil": 0
       },
-      "fuel_liters_per_km": 12,
+      "fuel_liters_per_km": 0,
+      "fuel_milliliters_per_km": 9000,
       "attack_range_km": 200,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
       "flight_range_km": 3000,
+      "low_flight": false,
       "radar_range_km": 200,
       "max_hp": 180,
       "attack": 72,
@@ -585,12 +665,12 @@
     "transforms": {},
     "stats": {
       "cost": {
-        "money": 900,
-        "metal": 1200,
-        "oil": 5000
+        "money": 2500000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
-        "money": 32,
+        "money": 10,
         "metal": 10,
         "oil": 0
       },
@@ -599,6 +679,7 @@
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 150,
       "flight_range_km": 0,
+      "low_flight": false,
       "radar_range_km": 40,
       "max_hp": 90,
       "attack": 32,
@@ -636,6 +717,40 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 19000000,
+        "metal": 0,
+        "oil": 0
+      },
+      "upkeep": {
+        "money": 10,
+        "metal": 4,
+        "oil": 0
+      },
+      "fuel_liters_per_km": 4,
+      "attack_range_km": 250,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 150,
+      "flight_range_km": 0,
+      "low_flight": false,
+      "radar_range_km": 250,
+      "max_hp": 90,
+      "attack": 32,
+      "defense": 2,
+      "build_ticks": 4500,
+      "speed_km_per_hour": 1200,
+      "sea_speed_percent": 50,
+      "vision_range": 1,
+      "required_building": "Factory",
+      "required_tech": null,
+      "bonus_vs": {
+        "Infantry": 130,
+        "Mechanized": 135,
+        "Tank": 160
+      },
+      "stealth": false
     }
   },
   {
@@ -660,20 +775,21 @@
     },
     "stats": {
       "cost": {
-        "money": 1600,
-        "metal": 200,
-        "oil": 160
+        "money": 140000000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
-        "money": 55,
-        "metal": 6,
-        "oil": 14
+        "money": 10,
+        "metal": 0,
+        "oil": 0
       },
       "fuel_liters_per_km": 5,
       "attack_range_km": 900,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
       "flight_range_km": 900,
+      "low_flight": false,
       "radar_range_km": 900,
       "max_hp": 120,
       "attack": 34,
@@ -725,9 +841,10 @@
       },
       "fuel_liters_per_km": 40,
       "attack_range_km": 0,
-      "projectile_speed_km_per_hour": 0,
-      "salvo_interval_ticks": 0,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 200,
       "flight_range_km": 0,
+      "low_flight": false,
       "radar_range_km": 0,
       "max_hp": 100,
       "attack": 0,
@@ -765,6 +882,40 @@
       "noroeste": "scaleX(-1)",
       "oeste": "scaleX(-1)",
       "sudoeste": "scaleX(-1)"
+    },
+    "stats": {
+      "cost": {
+        "money": 650000000,
+        "metal": 260,
+        "oil": 140
+      },
+      "upkeep": {
+        "money": 0,
+        "metal": 1,
+        "oil": 0
+      },
+      "fuel_liters_per_km": 40,
+      "attack_range_km": 450,
+      "projectile_speed_km_per_hour": 7200,
+      "salvo_interval_ticks": 200,
+      "flight_range_km": 0,
+      "low_flight": false,
+      "radar_range_km": 450,
+      "max_hp": 260,
+      "attack": 30,
+      "defense": 10,
+      "build_ticks": 9000,
+      "speed_km_per_hour": 2160,
+      "sea_speed_percent": 160,
+      "vision_range": 2,
+      "required_building": "Port",
+      "required_tech": null,
+      "bonus_vs": {
+        "Infantry": 125,
+        "Tank": 120,
+        "Aircraft": 150
+      },
+      "stealth": false
     }
   },
   {
@@ -789,22 +940,22 @@
     },
     "stats": {
       "cost": {
-        "money": 1600,
-        "metal": 200,
-        "oil": 160
+        "money": 50000000,
+        "metal": 0,
+        "oil": 0
       },
       "upkeep": {
-        "money": 55,
-        "metal": 6,
-        "oil": 14
+        "money": 1,
+        "metal": 1,
+        "oil": 0
       },
       "fuel_liters_per_km": 5,
-      "attack_range_km": 900,
+      "attack_range_km": 50,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
       "flight_range_km": 900,
       "low_flight": true,
-      "radar_range_km": 900,
+      "radar_range_km": 350,
       "max_hp": 120,
       "attack": 34,
       "defense": 4,

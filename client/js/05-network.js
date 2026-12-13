@@ -307,15 +307,7 @@ function renderProductionButtons() {
   grid.replaceChildren();
 
   const definitions = Object.values(state?.config?.unit_definitions || {}).filter(def => def.id !== transportShipId());
-  const choices = definitions.map(def => ({ kind: def.kind, definitionId: def.id, name: def.name, stats: def.stats }));
-  for (const kind of UNIT_ORDER) {
-    if (!definitions.some(def => def.kind === kind)) {
-      choices.push({ kind, definitionId: null, name: unitLabel(kind), stats: state?.config?.units?.[kind] });
-    }
-  }
-  choices.forEach(choice => {
-    const { kind, definitionId } = choice;
-    const st = choice.stats;
+  definitions.forEach(({ kind, id, name, stats: st }) => {
     if (!st) return;
     const costTxt = `$${fmtNum(st.cost.money)} M${fmtNum(st.cost.metal)} ${t('oilShort')}${fmtNum(st.cost.oil)}`;
     const missingTech = st.required_tech && !techs.has(st.required_tech);
@@ -327,7 +319,7 @@ function renderProductionButtons() {
     } else if (isOwnProv && missingBldg) {
       reqNote = `${t('reqLabel')}: ${bldgLabel(st.required_building)}`;
     }
-    const uLbl = choice.name;
+    const uLbl = name;
     const btn = document.createElement('button');
     btn.className = 'prod-btn';
     btn.disabled = Boolean(!isOwnProv || missingTech || missingBldg);
@@ -335,9 +327,7 @@ function renderProductionButtons() {
     btn.innerHTML = `<span class="sym-icon" style="color:#e2e8f0">${UNIT_SYMBOLS[kind]}</span><span><span class="u-name">${escHtml(uLbl)}</span><span class="cost">${escHtml(costTxt)}</span>${reqNote ? `<span class="b-req">${escHtml(reqNote)}</span>` : ''}</span>`;
     btn.onclick = () => {
       if (selProv == null) { logMsg(t('evSelectOwnProv'), true); return; }
-      send(definitionId
-        ? { type: 'ProduceUnit', province: selProv, definition_id: definitionId }
-        : { type: 'Produce', province: selProv, kind });
+      send({ type: 'ProduceUnit', province: selProv, definition_id: id });
     };
     grid.appendChild(btn);
   });
