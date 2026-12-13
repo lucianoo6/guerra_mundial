@@ -109,6 +109,7 @@ function renderArmies() {
   if (salvoFrame == null) renderSalvoTraces(performance.now());
   const armies = Object.values(state.armies || {}).sort((a, b) => a.id - b.id);
   const now = performance.now();
+  const viewport = tacticalViewport();
 
   // Detecta combate por província (facções hostis presentes na mesma província)
   const ownersByProv = {};
@@ -155,7 +156,8 @@ function renderArmies() {
     if (!units.length) continue;
     const pos = getArmyPosition(a, now);
     if (!pos) continue;
-    posById.set(a.id, pos);
+    const markerInView = viewport.point(pos);
+    if (markerInView) posById.set(a.id, pos);
     const moving = Boolean(a.movement && a.movement.path && a.movement.path.length);
     const aircraftInFlight = Boolean(a.air_mission) || moving;
     if (isAlliedOrSelf(a.owner)) {
@@ -168,7 +170,7 @@ function renderArmies() {
       }, 0);
       const radiusKm = Math.max(1, visionRange);
       const aircraft = units.every(unit => unit.kind === 'Aircraft');
-      if (!aircraft || aircraftInFlight) {
+      if ((!aircraft || aircraftInFlight) && viewport.circle(pos, radiusKm)) {
         const sensorType = aircraft ? 'aircraft' : 'unit';
         const sensorPos = pos;
         const sensorKey = `${sensorType}|${sensorPos[0].toFixed(3)}|${sensorPos[1].toFixed(3)}`;
@@ -179,16 +181,18 @@ function renderArmies() {
       }
       if (aircraft && a.id === selArmy) {
         const base = armyAnchor(a.air_mission?.home_base ?? a.location, null, false);
-        if (base) radarFeatures.push(...sensorGradientFeatures(base, armyAirMissionRangeKm(a, true), 'air-range', a.id));
+        const range = armyAirMissionRangeKm(a, true);
+        if (base && viewport.circle(base, range)) radarFeatures.push(...sensorGradientFeatures(base, range, 'air-range', a.id));
       }
       const interceptKm = state.config?.air_intercept_radius_km ?? 0;
       const interceptor = a.air_mission?.kind === 'Intercept' || (a.air_mission?.kind === 'Patrol' && !moving);
       if (aircraft && interceptKm > 0 && interceptor && !a.air_mission.returning) {
         const ready = !(a.air_mission.intercept_cooldown_ticks > 0);
         const center = a.air_mission.point?.map(n => n / 1e6) ?? centroids[a.air_mission.target];
-        if (center) radarFeatures.push(sensorCircleFeature(center, interceptKm, 'intercept', `${a.id}-intercept`, { role: 'intercept', fillOpacity: 0, ready }));
+        if (center && viewport.circle(center, interceptKm)) radarFeatures.push(sensorCircleFeature(center, interceptKm, 'intercept', `${a.id}-intercept`, { role: 'intercept', fillOpacity: 0, ready }));
       }
     }
+    if (!markerInView) continue;
     let slotKey, groupKey;
     if (!moving) {
       slotKey = `S:${a.location}`;
@@ -506,7 +510,7 @@ function renderArmies() {
   if (radarSource) {
     radarSource.setData({ type: 'FeatureCollection', features: radarFeatures });
   }
-  renderRadarBlips();
+  renderRadarBlips(viewport);
 
   const anyMoving = updateRoutesAndPositions(now);
   if (anyMoving) ensureMoveAnimation();
@@ -595,7 +599,7 @@ $('btnRcCenter')?.addEventListener('click', () => {
   map.easeTo({ center: activeRadarContact.pos, zoom: Math.max(map.getZoom(), 3.6), duration: 400 });
 });
 
-function renderRadarBlips() {
+function renderRadarBlips(viewport) {
   if (!mapReady || !map || !state) return;
   const contacts = Array.isArray(state.radar_contacts) ? state.radar_contacts : [];
   const seen = new Set();
@@ -606,7 +610,7 @@ function renderRadarBlips() {
   };
   for (const c of contacts) {
     const pos = radarBlipPosition(c);
-    if (!pos) continue;
+    if (!pos || !viewport.point(pos)) continue;
     if (c.air_only && !activeAirRadarSensors.some(sensor => haversineKm(sensor.pos, pos) <= sensor.radiusKm)) continue;
     const key = `${c.province}|${c.next_province ?? ''}|${c.signature}`;
     seen.add(key);

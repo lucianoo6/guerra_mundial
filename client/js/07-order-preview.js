@@ -303,9 +303,13 @@ function updateOrderPreview(targetId, pt) {
   return true;
 }
 
+const ROUTE_GEOJSON_INTERVAL_MS = 200;
+let routeAnimationActive = false;
+
 function updateRoutesAndPositions(now) {
   if (!state || !mapReady) return false;
   const armies = Object.values(state.armies || {});
+  const viewport = tacticalViewport();
   const features = [];
   let anyMoving = false;
 
@@ -324,14 +328,14 @@ function updateRoutesAndPositions(now) {
     }
     const pos = getArmyPosition(army, now);
     if (!pos) continue;
-    if (!army.paused) anyMoving = true;
-
     const m = armyMarkers.get(army.id);
+    if (m && !army.paused) anyMoving = true;
     if (m) m.marker.setLngLat(pos);
     if (army.id === maritimePreviewArmyId) continue;
     if (army.id === routeEditor?.army) {
       syncRouteEditor(army);
       if (routeEditor) {
+        if (!army.paused) anyMoving = true;
         drawRouteEditor(army, pos, now);
         continue;
       }
@@ -387,7 +391,8 @@ function updateRoutesAndPositions(now) {
         }
       }
     }
-    if (coords.length >= 2) {
+    if (coords.length >= 2 && (army.id === selArmy || viewport.line(coords))) {
+      if (!army.paused) anyMoving = true;
       const isSelected = army.id === selArmy;
       let color = '#38bdf8';
       if (army.paused) color = '#94a3b8';
@@ -425,7 +430,7 @@ function updateRoutesAndPositions(now) {
     if (army.bombard_target == null) continue;
     const fromC = centroids[army.location];
     const toC = centroids[army.bombard_target];
-    if (!fromC || !toC) continue;
+    if (!fromC || !toC || !viewport.line([fromC, toC])) continue;
     features.push({
       type: 'Feature',
       properties: { armyId: army.id, color: '#fb923c', selected: army.id === selArmy },
@@ -442,7 +447,7 @@ function updateRoutesAndPositions(now) {
   for (const ms of (state.missiles || [])) {
     const fromC = centroids[ms.from];
     const toC = centroids[ms.target];
-    if (!fromC || !toC) continue;
+    if (!fromC || !toC || !viewport.line([fromC, toC])) continue;
     anyMoving = true;
     const total = Math.max(1, ms.ticks_total || ms.ticks_left || 1);
     const elapsed = Math.max(0, total - (ms.ticks_left || 0));
@@ -490,22 +495,19 @@ function updateRoutesAndPositions(now) {
   const src = map.getSource('routes');
   if (src) src.setData({ type: 'FeatureCollection', features });
   lastRouteGeoAt = now;
+  routeAnimationActive = anyMoving;
   return anyMoving;
 }
 
 function updateMovingMarkersOnly(now) {
-  if (!state || !mapReady) return false;
-  let anyMoving = (state.missiles || []).length > 0;
-  for (const army of Object.values(state.armies || {})) {
-    const mv = army.movement;
+  for (const [id, marker] of armyMarkers) {
+    const army = state.armies?.[id];
+    const mv = army?.movement;
     if (!mv || !mv.path || !mv.path.length) continue;
     const pos = getArmyPosition(army, now);
     if (!pos) continue;
-    if (!army.paused) anyMoving = true;
-    const m = armyMarkers.get(army.id);
-    if (m) m.marker.setLngLat(pos);
+    marker.marker.setLngLat(pos);
   }
-  return anyMoving;
 }
 
 function ensureMoveAnimation() {
@@ -515,10 +517,9 @@ function ensureMoveAnimation() {
     if (!state || !mapReady) return;
     const now = performance.now();
     // Atualiza marcadores DOM a 60 FPS, mas limita rebuild de GeoJSON de rotas a ~5 Hz.
-    const stillMoving = (now - lastRouteGeoAt >= 200)
-      ? updateRoutesAndPositions(now)
-      : updateMovingMarkersOnly(now);
-    if (stillMoving) moveRafId = requestAnimationFrame(step);
+    if (now - lastRouteGeoAt >= ROUTE_GEOJSON_INTERVAL_MS) updateRoutesAndPositions(now);
+    else updateMovingMarkersOnly(now);
+    if (routeAnimationActive) moveRafId = requestAnimationFrame(step);
   };
   moveRafId = requestAnimationFrame(step);
 }

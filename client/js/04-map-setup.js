@@ -828,8 +828,8 @@ async function init() {
 
     map.on('zoom', updateUnitZoom);
     loadTroopCatalog();
-    map.on('move', renderLabels);
-    map.on('move', updateMiniViewport);
+    map.on('move', () => { renderLabels(); updateMiniViewport(); });
+    map.on('moveend', scheduleArmyRender);
     map.on('mousemove', e => {
       const el = $('mapCoords');
       if (!el || !e?.lngLat) return;

@@ -168,3 +168,42 @@ function renderSalvoTraces(now) {
   }
 }
 
+
+// Folga para os sprites nas bordas e pequenas mudanças da câmera entre atualizações.
+const TACTICAL_VIEW_MARGIN = 0.12;
+const TACTICAL_EARTH_RADIUS_KM = 6371;
+
+function tacticalViewport() {
+  const bounds = map.getBounds();
+  const west = bounds.getWest();
+  const east = bounds.getEast();
+  const width = east >= west ? east - west : east + 360 - west;
+  const center = west + width / 2;
+  const halfWidth = width * (0.5 + TACTICAL_VIEW_MARGIN);
+  const south = bounds.getSouth();
+  const north = bounds.getNorth();
+  const padding = (north - south) * TACTICAL_VIEW_MARGIN;
+  const relativeLon = lon => ((lon - center + 180) % 360 + 360) % 360 - 180;
+
+  const intersects = (midLon, lonRadius, minLat, maxLat) =>
+    maxLat >= south - padding && minLat <= north + padding
+      && Math.abs(relativeLon(midLon)) <= halfWidth + lonRadius;
+
+  return {
+    point: ([lon, lat]) => intersects(lon, 0, lat, lat),
+    circle: ([lon, lat], km) => {
+      const angular = Math.max(0, km) / TACTICAL_EARTH_RADIUS_KM;
+      const latRadius = angular * 180 / Math.PI;
+      const lonRadius = Math.abs(lat) + latRadius >= 90
+        ? 180 : Math.asin(Math.min(1, Math.sin(angular) / Math.cos(lat * Math.PI / 180))) * 180 / Math.PI;
+      return intersects(lon, lonRadius, lat - latRadius, lat + latRadius);
+    },
+    line: coords => coords.some(([lon, lat], i) => {
+      if (i === 0) return false;
+      const [prevLon, prevLat] = coords[i - 1];
+      const span = relativeLon(lon - prevLon + center);
+      return intersects(prevLon + span / 2, Math.abs(span) / 2,
+        Math.min(prevLat, lat), Math.max(prevLat, lat));
+    }),
+  };
+}

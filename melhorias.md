@@ -515,3 +515,9 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - A rota da tropa selecionada destaca as províncias intermediárias com círculos claros.
 - Em **Editar rota**, é possível arrastar um ponto ou trecho até outra província ou cruzamento terrestre e conferir a previsão de chegada antes de aplicar.
 - O destino e o trecho já iniciado são preservados. Alterações concorrentes na rota invalidam a edição.
+
+
+## 13/12/2026 — Renderização do mapa limitada à área visível
+
+- O cliente desenha marcadores de tropas, contatos de radar e rotas que alcançam a área visível do mapa, com folga nas bordas.
+- Radares e rotas que cruzam a área continuam aparecendo mesmo com a tropa fora da tela. A filtragem é visual e mantém os dados da visão compartilhada e os comandos disponíveis.
