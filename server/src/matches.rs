@@ -1,3 +1,4 @@
+mod balance;
 mod clock;
 mod starting_units;
 
@@ -957,23 +958,7 @@ impl MatchManager {
     }
 
     pub fn load_record(&self, mut record: MatchRecord, start_ticks: bool) -> Arc<MatchRoom> {
-        // Tempos de construção são regras de balanceamento do servidor e devem
-        // acompanhar a configuração atual também nas partidas restauradas.
-        let current_config = self.config.read().unwrap();
-        for (kind, stats) in &mut record.state.config.buildings {
-            if let Some(current) = current_config.buildings.get(kind) {
-                stats.build_ticks = current.build_ticks;
-            }
-        }
-        // Atualiza a árvore sem alterar os IDs já pesquisados.
-        record.state.config.techs = current_config.techs.clone();
-        record.state.config.embark_ticks = current_config.embark_ticks;
-        record.state.config.air_sortie_ticks = current_config.air_sortie_ticks;
-        record.state.config.aggressive_air_patrol = current_config.aggressive_air_patrol;
-        record.state.config.refining.barrels_per_cycle = current_config.refining.barrels_per_cycle;
-        record.state.config.air_centers = current_config.air_centers.clone();
-        record.state.config.road_territories = Arc::clone(&current_config.road_territories);
-        drop(current_config);
+        self.restore_current_config(&mut record);
         let room = MatchRoom::from_record(record);
         if start_ticks {
             room.start_loop(self.accounts.clone(), self.metrics.clone());
@@ -1089,14 +1074,6 @@ impl MatchManager {
     /// Partidas em andamento preservam a configuração com que foram iniciadas.
     pub fn replace_config(&self, config: GameConfig) {
         *self.config.write().unwrap() = config;
-    }
-
-    pub fn upsert_unit_definition(&self, definition: UnitDefinition) {
-        self.config
-            .write()
-            .unwrap()
-            .unit_definitions
-            .insert(definition.id.clone(), definition);
     }
 
     pub fn upsert_unit_model(

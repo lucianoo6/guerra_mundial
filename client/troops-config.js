@@ -9,9 +9,39 @@
   const num=(card,name)=>Number(card.querySelector(`[name="${name}"]`).value);
   const field=(name,label,value,min=0,step=1)=>`<label>${label}<input name="${name}" type="number" min="${min}" step="${step}" value="${value}"></label>`;
   const effectiveStats=troop=>structuredClone(troop.stats||baseUnits[categoryKinds[troop.category]]||{});
+  function renderSpecial(grid, troop) {
+    const fields = {
+      speed_km_per_hour: 'Velocidade (km/h)',
+      damage: 'Dano em unidades (HP)',
+      damage_radius_km: 'Raio de dano (km)',
+    };
+    const card = document.createElement('article');
+    card.className = 'config-card';
+    const stats = troop.special_stats || {};
+    card.innerHTML = `<h3></h3><div class="stat-grid">${Object.entries(fields).map(([key, label]) =>
+      field(key, label, stats[key], key === 'speed_km_per_hour' ? 1 : 0)).join('')}</div>
+      <div class="config-actions"><button>Salvar atributos</button></div>`;
+    card.querySelector('h3').textContent = troop.name;
+    card.querySelector('button').onclick = async () => {
+      const values = Object.fromEntries(Object.keys(fields).map(key => [key, num(card, key)]));
+      try {
+        const response = await fetch('/api/admin/troops/' + encodeURIComponent(troop.id) + '/stats', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
+        });
+        const saved = await response.json();
+        if (!response.ok) throw new Error(saved.error);
+        troop.special_stats = saved.special_stats;
+        status('Atributos salvos para as próximas partidas.', false);
+      } catch (error) {
+        status(error.message, true);
+      }
+    };
+    grid.append(card);
+  }
   function render(){
     const grid=document.querySelector('#configGrid');grid.innerHTML='';
     for(const troop of troops.filter(item => item.id === selectedId)){
+      if (troop.category === "special") { renderSpecial(grid, troop); continue; }
       const data=effectiveStats(troop);if(!data.cost||!data.upkeep)continue;
       const card=document.createElement('article');card.className='config-card';
       const fuel = data.fuel_milliliters_per_km == null ? (data.fuel_liters_per_km || data.upkeep.oil || 0) : data.fuel_milliliters_per_km / 1000;
@@ -22,9 +52,10 @@
       const bOpts=buildings.map(value=>`<option value="${value}" ${data.required_building===value?'selected':''}>${value||'Nenhuma'}</option>`).join('');
       const tOpts=['<option value="">Nenhuma</option>',...technologies.map(tech=>`<option value="${tech.id}" ${data.required_tech===tech.id?'selected':''}>${tech.name} (${tech.id})</option>`)].join('');
       const flightProfile = troop.category === "aircraft" ? `<label>Perfil de voo<select name="low_flight"><option value="false" ${!data.low_flight ? "selected" : ""}>Voo alto</option><option value="true" ${data.low_flight ? "selected" : ""}>Voo baixo</option></select></label>` : "";
+      const launcher = `<label>Habilitar lançamento de míssil<input type="checkbox" name="can_launch_missile" ${data.can_launch_missile ? "checked" : ""}></label>`;
       const bombs = troop.category === 'aircraft' ? `<label>Habilitar bombardeio<input type="checkbox" name="can_bombard" ${data.bombing_radius_km > 0 ? 'checked' : ''}></label>${field('bombing_radius_km','Raio do bombardeio (km)',data.bombing_radius_km || 0)}` : '';
       const sOpts=`<option value="false" ${!data.stealth?'selected':''}>Não</option><option value="true" ${data.stealth?'selected':''}>Sim (Furtivo)</option>`;
-      card.innerHTML=`<h3></h3><p>${categoryLabels[troop.category]||troop.category} · ${troop.stats?'Configuração própria':'Herdando a categoria'}</p><fieldset class="config-section"><legend>Combate e movimento</legend><div class="stat-grid">${stats}${flightProfile}${bombs}${salvoStats}</div></fieldset><fieldset class="config-section"><legend>Produção e manutenção</legend><div class="stat-grid">${costs}${upkeep}</div></fieldset><fieldset class="config-section"><legend>Requisitos e bônus</legend><div class="stat-grid"><label>Furtivo (stealth)<select name="stealth">${sOpts}</select></label><label>Construção exigida<select name="required_building">${bOpts}</select></label><label class="config-wide">Tecnologia exigida<select name="required_tech">${tOpts}</select></label><label class="config-wide">Bônus contra categorias (JSON)<textarea class="bonus-box" name="bonus_vs">${JSON.stringify(data.bonus_vs||{},null,2)}</textarea></label></div></fieldset><div class="config-actions"><small></small><button>Salvar atributos</button></div>`;
+      card.innerHTML=`<h3></h3><p>${categoryLabels[troop.category]||troop.category} · ${troop.stats?'Configuração própria':'Herdando a categoria'}</p><fieldset class="config-section"><legend>Combate e movimento</legend><div class="stat-grid">${stats}${flightProfile}${bombs}${launcher}${salvoStats}</div></fieldset><fieldset class="config-section"><legend>Produção e manutenção</legend><div class="stat-grid">${costs}${upkeep}</div></fieldset><fieldset class="config-section"><legend>Requisitos e bônus</legend><div class="stat-grid"><label>Furtivo (stealth)<select name="stealth">${sOpts}</select></label><label>Construção exigida<select name="required_building">${bOpts}</select></label><label class="config-wide">Tecnologia exigida<select name="required_tech">${tOpts}</select></label><label class="config-wide">Bônus contra categorias (JSON)<textarea class="bonus-box" name="bonus_vs">${JSON.stringify(data.bonus_vs||{},null,2)}</textarea></label></div></fieldset><div class="config-actions"><small></small><button>Salvar atributos</button></div>`;
       card.querySelector('h3').textContent=troop.name;
       card.querySelector('.config-actions small').textContent='ID: '+troop.id;
       card.querySelector('button').onclick=()=>save(card,troop,data);grid.append(card);
@@ -36,6 +67,7 @@
     try{const [cfgResponse,troopResponse]=await Promise.all([fetch('/api/admin/unit-config'),fetch('/api/troops')]);const cfg=await cfgResponse.json();if(!cfgResponse.ok)throw new Error(cfg.error||`HTTP ${cfgResponse.status}`);if(!troopResponse.ok)throw new Error(`Catálogo: HTTP ${troopResponse.status}`);baseUnits=cfg.units;technologies=cfg.techs||[];troops=await troopResponse.json();render();document.querySelector('#configStatus').textContent=''}catch(error){status(error.message,true)}
   }
   async function save(card,troop,data){
+    data.can_launch_missile = card.querySelector('[name=can_launch_missile]').checked;
     if(troop.category!=='aircraft')for(const [key] of salvoFields)data[key]=num(card,key);
     data.low_flight=card.querySelector('[name="low_flight"]')?.value==='true';
     const bombRadius = card.querySelector('[name="bombing_radius_km"]');

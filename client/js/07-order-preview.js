@@ -1,9 +1,46 @@
 // Pré-visualização de ordens no mapa e atualização das rotas/posições das tropas em movimento.
 
+let guidedMissileHover = null;
+let guidedReticleMarker = null;
+
+function setGuidedMissileReticle(marker, blocked = false) {
+  if (guidedReticleMarker !== marker) {
+    guidedReticleMarker?.classList.remove('guided-target', 'guided-target-blocked');
+    guidedReticleMarker = marker;
+  }
+  marker?.classList.add('guided-target');
+  marker?.classList.toggle('guided-target-blocked', blocked);
+}
+
+function guidedMissileMode() {
+  return orderMode === 'missile' && missileFromProv != null && selArmy != null;
+}
+
+function updateGuidedMissileHover(id, event) {
+  if (!guidedMissileMode()) return;
+  const rect = map.getCanvas().getBoundingClientRect();
+  guidedMissileHover = { id, point: { x: event.clientX - rect.left, y: event.clientY - rect.top } };
+  refreshGuidedMissileAim();
+}
+
+function refreshGuidedMissileAim() {
+  if (!updateOrderPreview(null, null)) clearOrderPreview();
+}
+
 function updateOrderPreview(targetId, pt) {
   const tip = $('orderPreviewTip');
   const src = map && mapReady ? map.getSource('preview-route') : null;
-  if (!state || !mapReady || !src || targetId == null) return false;
+  if (!state || !mapReady || !src) return false;
+  const guided = guidedMissileMode();
+  const target = guided ? state.armies?.[guidedMissileHover?.id] : null;
+  const targetPosition = target && !isAlliedOrSelf(target.owner)
+    ? getArmyPosition(target, performance.now()) : null;
+  if (guided) {
+    if (!targetPosition) return false;
+    targetId = target.location;
+    pt = guidedMissileHover.point;
+  }
+  if (targetId == null) return false;
 
   const isMissile = orderMode === 'missile' && missileFromProv != null;
   const army = !isMissile && selArmy != null ? state.armies?.[selArmy] : null;
@@ -44,9 +81,9 @@ function updateOrderPreview(targetId, pt) {
 
   const pv = state.provinces?.[targetId];
   const meta = provMeta[targetId] || {};
-  const dstName = pv?.name || meta.name || `#${targetId}`;
-  const dstTerrain = pv?.is_sea || meta.isSea ? t('seaHint') : terrainLabel(pv?.terrain || meta.terrain || 'Plains');
-  let dstCoord = centroids[targetId];
+  const dstName = guided ? t('guidedMissileTarget', { id: target.id }) : (pv?.name || meta.name || `#${targetId}`);
+  const dstTerrain = guided ? '' : (pv?.is_sea || meta.isSea ? t('seaHint') : terrainLabel(pv?.terrain || meta.terrain || 'Plains'));
+  let dstCoord = targetPosition || centroids[targetId];
   const hasEnemyUnit = Object.values(state.armies || {}).some(a => a.location === targetId && !isAlliedOrSelf(a.owner));
   const isEnemyProv = Boolean((pv?.owner != null && !isAlliedOrSelf(pv.owner)) || hasEnemyUnit);
 
@@ -65,19 +102,17 @@ function updateOrderPreview(targetId, pt) {
 
   if (isMissile) {
     modeKey = 'missile';
-    actionLabel = '🚀 LANÇAR MÍSSIL';
+    actionLabel = t('btnMissile');
     tipCls = 'is-attack';
     cursorCls = 'cursor-attack';
     color = '#ef4444';
     isAttack = true;
-    const fromC = centroids[missileFromProv];
-    const maxR = state.config?.missile_range || 4;
-    const d = bfsGraphDist(missileFromProv, targetId, maxR + 2);
+    const launcher = state.armies?.[selArmy];
+    const fromC = launcher ? getArmyPosition(launcher, performance.now()) : centroids[missileFromProv];
     if (fromC && dstCoord) coords = [fromC, dstCoord];
-    if (targetId === missileFromProv || d > maxR) {
-      blockedReason = `Fora de alcance (máx ${maxR})`;
-    } else {
-      metaText = `Alcance ${d}/${maxR} · Impacto imediato`;
+    const reachKm = state.config?.missile_max_km;
+    if (launcher && fromC && dstCoord && reachKm != null && haversineKm(fromC, dstCoord) > reachKm) {
+      blockedReason = t('missileOutOfRange', { km: reachKm });
     }
   } else {
     currentNext = army.movement?.path?.length && orderMode !== 'route' ? army.movement.path[0] : null;
@@ -271,7 +306,7 @@ function updateOrderPreview(targetId, pt) {
       geometry: { type: 'LineString', coordinates: coords },
     });
   }
-  if (dstCoord) {
+  if (dstCoord && !guided) {
     features.push({
       type: 'Feature',
       properties: { role: 'target', color, isAttack },
@@ -279,16 +314,20 @@ function updateOrderPreview(targetId, pt) {
     });
     if (isAttack) features.push(...buildReticleFeatures(dstCoord, color));
   }
+  setGuidedMissileReticle(guided ? armyMarkers.get(target.id)?.wrap ?? null : null, Boolean(blockedReason));
   src.setData({ type: 'FeatureCollection', features });
   setMapCursorClass(cursorCls);
   setMaritimePreviewArmy(maritimeOrder && !blockedReason ? army?.id ?? null : null);
 
   if (tip && pt) {
+    const missileStock = isMissile && state.config?.ordnance
+      ? t('missileStockHint', { count: state.players?.[me()]?.ordnance?.missiles ?? 0 })
+      : '';
     tip.className = tipCls;
     tip.innerHTML =
       `<div class="opt-act">${escHtml(actionLabel)}</div>` +
-      `<div class="opt-dst">${escHtml(dstName)} <span style="color:#94a3b8;font-weight:400">· ${escHtml(dstTerrain)}</span></div>` +
-      (metaText ? `<div class="opt-meta">${escHtml(metaText)}</div>` : '');
+      `<div class="opt-dst">${escHtml(dstName)}${dstTerrain ? ` <span style="color:#94a3b8;font-weight:400">· ${escHtml(dstTerrain)}</span>` : ''}</div>` +
+      [missileStock, metaText].filter(Boolean).map(line => `<div class="opt-meta">${escHtml(line)}</div>`).join('');
     const wrap = $('mapWrap');
     const maxW = wrap ? wrap.clientWidth : window.innerWidth;
     const maxH = wrap ? wrap.clientHeight : window.innerHeight;
@@ -443,23 +482,20 @@ function updateRoutesAndPositions(now) {
     });
   }
 
+  updateMissileSprites(now, viewport);
   // Trajetórias de mísseis táticos em voo (J8)
   for (const ms of (state.missiles || [])) {
-    const fromC = centroids[ms.from];
-    const toC = centroids[ms.target];
+    const fromC = missileOrigin(ms);
+    const toC = missileDestination(ms);
     if (!fromC || !toC || !viewport.line([fromC, toC])) continue;
     anyMoving = true;
-    const total = Math.max(1, ms.ticks_total || ms.ticks_left || 1);
-    const elapsed = Math.max(0, total - (ms.ticks_left || 0));
-    const subTick = matchPaused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
-    const frac = Math.max(0, Math.min(1, (elapsed + subTick) / total));
-    const curPos = interpLonLat(fromC, toC, frac);
+    const curPos = missilePosition(ms, fromC, toC, now);
     features.push({
       type: 'Feature',
       properties: { color: '#ef4444', selected: true },
       geometry: { type: 'LineString', coordinates: [curPos, toC] },
     });
-    features.push({
+    if (!missileSpriteMarkers.get(ms.id)?.ready) features.push({
       type: 'Feature',
       properties: { color: '#fca5a5', selected: true },
       geometry: { type: 'Point', coordinates: curPos },
@@ -500,6 +536,7 @@ function updateRoutesAndPositions(now) {
 }
 
 function updateMovingMarkersOnly(now) {
+  if (state.missiles?.length) updateMissileSprites(now);
   for (const [id, marker] of armyMarkers) {
     const army = state.armies?.[id];
     const mv = army?.movement;

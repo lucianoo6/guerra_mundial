@@ -35,6 +35,7 @@
   "spy_morale_drop": 12,
   "missile_cost": { "money": 1500, "metal": 200, "oil": 120 },
   "missile_max_km": 2200,
+  "missile_sprite_id": "exocet-am39",
   "missile_speed_km_per_hour": 1800,
   "missile_unit_damage": 45,
   "ordnance": {"cycle_ticks":600,"bombs_per_cycle":1,"bomb_building_damage":60,"missiles_per_cycle":1,"stockpile_limit":20,"bomb_research":"aerial_bombs","missile_research":"tactical_missiles"},

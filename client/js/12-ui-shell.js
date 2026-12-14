@@ -318,6 +318,15 @@ $('btnSpySabotage').onclick = () => {
   if (selProv == null) return;
   send({ type: 'DeploySpy', target_province: selProv, mission: 'Sabotage' });
 };
+$('btnArmyMissile').onclick = () => {
+  const army = state?.armies?.[selArmy];
+  if (!canOrderArmyMissile(army)) return;
+  orderMode = orderMode === 'missile' ? 'idle' : 'missile';
+  missileFromProv = orderMode === 'missile' ? army.location : null;
+  guidedMissileHover = null;
+  clearOrderPreview();
+  render();
+};
 $('btnMissileMode').onclick = () => {
   if (orderMode === 'missile') {
     orderMode = 'idle';

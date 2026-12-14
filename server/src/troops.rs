@@ -25,6 +25,24 @@ pub struct TroopManifest {
     pub transforms: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stats: Option<UnitStats>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special_stats: Option<SpecialStats>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecialStats {
+    pub speed_km_per_hour: u32,
+    pub damage: i32,
+    pub damage_radius_km: u32,
+}
+
+impl SpecialStats {
+    pub fn apply(self, config: &mut GameConfig) {
+        config.missile_speed_km_per_hour = self.speed_km_per_hour;
+        config.missile_unit_damage = self.damage;
+        config.missile_blast_radius_km = self.damage_radius_km;
+    }
 }
 
 /// Item retornado por `GET /api/troops`, informando se há máscara de equipe disponível no disco.
@@ -183,13 +201,53 @@ impl TroopStore {
             .collect()
     }
 
+    pub fn apply_missile_model(&self, config: &mut GameConfig) {
+        let Some(id) = config.missile_sprite_id.as_deref() else {
+            return;
+        };
+        let Ok(entries) = self.entries.read() else {
+            return;
+        };
+        if let Some(stats) = entries
+            .iter()
+            .find(|entry| entry.id == id && entry.category == "special")
+            .and_then(|entry| entry.special_stats)
+        {
+            stats.apply(config);
+        }
+    }
+
+    pub fn update_special_stats(
+        &self,
+        id: &str,
+        stats: SpecialStats,
+    ) -> Result<TroopManifest, String> {
+        if stats.speed_km_per_hour == 0 || stats.damage < 0 {
+            return Err("Informe velocidade maior que zero e dano não negativo.".into());
+        }
+        let mut entries = self.entries.write().map_err(|_| "registro indisponível")?;
+        let mut updated = entries.clone();
+        let troop = updated
+            .iter_mut()
+            .find(|entry| entry.id == id && entry.category == "special")
+            .ok_or("objeto especial não encontrado")?;
+        troop.special_stats = Some(stats);
+        let result = troop.clone();
+        let json = serde_json::to_string_pretty(&updated).map_err(|error| error.to_string())?;
+        fs::write(self.root.join("registry.json"), format!("{json}\n"))
+            .map_err(|error| format!("falha ao salvar registro: {error}"))?;
+        *entries = updated;
+        Ok(result)
+    }
+
     pub fn update_stats(&self, id: &str, mut stats: UnitStats) -> Result<TroopManifest, String> {
         let mut entries = self.entries.write().map_err(|_| "registro indisponível")?;
         let troop = entries
             .iter_mut()
             .find(|troop| troop.id == id)
             .ok_or("tropa não encontrada")?;
-        if category_kind(&troop.category) != Some(UnitKind::Aircraft) {
+        let kind = category_kind(&troop.category).ok_or("o item é um recurso visual")?;
+        if kind != UnitKind::Aircraft {
             stats.flight_range_km = 0;
             stats.low_flight = false;
         }
@@ -297,6 +355,7 @@ impl TroopStore {
             images: paths,
             transforms,
             stats: None,
+            special_stats: None,
         };
         entries.push(manifest.clone());
         entries.sort_by_key(|a| a.name.to_lowercase());
@@ -395,7 +454,9 @@ pub fn with_troop_catalog(
     mut config: GameConfig,
     root: impl Into<PathBuf>,
 ) -> Result<GameConfig, String> {
-    config.unit_definitions = TroopStore::load(root)?.definitions(&config);
+    let store = TroopStore::load(root)?;
+    config.unit_definitions = store.definitions(&config);
+    store.apply_missile_model(&mut config);
     Ok(config)
 }
 
@@ -526,6 +587,7 @@ mod tests {
                 images: BTreeMap::from([("leste".into(), "com/leste.png".into())]),
                 transforms: BTreeMap::new(),
                 stats: None,
+                special_stats: None,
             },
             TroopManifest {
                 id: "sem-mask".into(),
@@ -535,6 +597,7 @@ mod tests {
                 images: BTreeMap::from([("leste".into(), "sem/leste.png".into())]),
                 transforms: BTreeMap::new(),
                 stats: None,
+                special_stats: None,
             },
         ];
         fs::write(

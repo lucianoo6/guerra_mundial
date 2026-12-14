@@ -233,3 +233,31 @@ pub(super) fn default_capture_damage_pct() -> u32 {
 pub(super) fn default_morale_recovery_per_interval() -> u8 {
     5
 }
+
+pub(super) fn default_missile_cost() -> Resources {
+    Resources {
+        money: 350,
+        metal: 60,
+        oil: 40,
+    }
+}
+
+pub(super) fn default_missile_max_km() -> u32 {
+    2200
+}
+
+pub(super) fn default_missile_speed_km_per_hour() -> u32 {
+    700
+}
+
+pub(super) fn default_missile_unit_damage() -> i32 {
+    45
+}
+
+pub(super) fn default_missile_building_damage() -> i32 {
+    60
+}
+
+pub(super) fn default_missile_morale_drop() -> u8 {
+    15
+}

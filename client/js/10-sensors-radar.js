@@ -370,6 +370,15 @@ function renderArmies() {
       inner.appendChild(etaEl);
       wrap.appendChild(inner);
       const aid = army.id;
+      wrap.addEventListener('pointerenter', event => updateGuidedMissileHover(aid, event));
+      wrap.addEventListener('pointermove', event => {
+        if (guidedMissileMode() && guidedMissileHover?.id !== aid) updateGuidedMissileHover(aid, event);
+      });
+      wrap.addEventListener('pointerleave', () => {
+        if (guidedMissileHover?.id !== aid) return;
+        guidedMissileHover = null;
+        if (guidedMissileMode()) clearOrderPreview();
+      });
       wrap.addEventListener('click', ev => {
         const selected = state?.armies?.[selArmy];
         if (selected?.owner === me()) {
@@ -659,7 +668,16 @@ function onArmyClick(armyId, groupIds = [armyId]) {
   const army = state?.armies?.[armyId];
   if (!army) return;
   if (orderMode === 'missile' && missileFromProv != null) {
-    onProvince(army.location);
+    if (selArmy == null) {
+      onProvince(army.location);
+      return;
+    }
+    if (isAlliedOrSelf(army.owner)) return;
+    send({ type: 'LaunchGuidedMissile', army: selArmy, target_army: armyId });
+    orderMode = 'idle';
+    missileFromProv = null;
+    clearOrderPreview();
+    render();
     return;
   }
   if (army.owner !== me()) {

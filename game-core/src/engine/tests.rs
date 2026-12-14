@@ -3411,6 +3411,9 @@ fn audit_fow_oculta_origem_missil_e_bombard_target() {
     let mut s = GameState::demo();
     // Míssil de J2 lançado da província 4 (fora da visão de J1) rumo à província 2 (visível a J1).
     s.missiles.push(MissileFlight {
+        launch_position: None,
+        target_army: None,
+        target_position: None,
         id: 1,
         owner: 2,
         from: 4,
@@ -4641,4 +4644,93 @@ fn editar_rota_preserva_destino_posicao_e_pausa() {
     );
     assert_eq!(state.units[&1].movement.as_ref().unwrap().path, edited.path);
     assert!(state.armies[&army].paused);
+}
+
+#[test]
+fn missil_guiado_acerta_o_exercito_selecionado_apos_mudar_de_provincia() {
+    let mut state = GameState::demo();
+    state.config.air_centers = BTreeMap::from([(1, [0, 0]), (2, [100_000, 0]), (3, [200_000, 0])]);
+    state.config.antiair_intercept_chance_percent = 0;
+    state.config.missile_unit_damage = 20;
+    state.config.missile_max_km = 100;
+    state.config.missile_blast_radius_km = 0;
+    state.provinces.get_mut(&3).unwrap().owner = Some(1);
+    let make_unit = |id, location| Unit {
+        id,
+        owner: 2,
+        kind: UnitKind::Infantry,
+        hp: 100,
+        location,
+        movement: None,
+        supplied: true,
+    };
+    let target = state.spawn_army_for_unit(make_unit(905, 3));
+    state.spawn_army_for_unit(make_unit(906, 2));
+    state.missiles.push(MissileFlight {
+        id: 1,
+        owner: 1,
+        from: 1,
+        target: 2,
+        target_army: Some(target),
+        target_position: Some([100_000, 0]),
+        launch_position: Some([0, 0]),
+        ticks_left: 1,
+        ticks_total: 1,
+        hp: 100,
+    });
+    missiles(&mut state);
+    assert_eq!(state.units[&905].hp, 80);
+    assert_eq!(state.units[&906].hp, 100);
+}
+
+#[test]
+fn missil_sem_contato_cai_na_ultima_posicao_e_so_atinge_inimigos_no_raio() {
+    let mut state = GameState::demo();
+    state.config.air_centers = BTreeMap::from([
+        (1, [0, 0]),
+        (2, [100_000, 0]),
+        (3, [200_000, 0]),
+        (4, [110_000, 0]),
+    ]);
+    state.config.missile_unit_damage = 20;
+    state.config.missile_blast_radius_km = 2;
+    state.config.missile_max_km = 100;
+    let spawn = |state: &mut GameState, id, owner, location| {
+        state.spawn_army_for_unit(Unit {
+            id,
+            owner,
+            kind: UnitKind::Infantry,
+            hp: 100,
+            location,
+            movement: None,
+            supplied: true,
+        })
+    };
+    let target = spawn(&mut state, 907, 2, 3);
+    spawn(&mut state, 908, 2, 4);
+    spawn(&mut state, 909, 1, 4);
+    state.missiles.push(MissileFlight {
+        id: 1,
+        owner: 1,
+        from: 1,
+        target: 2,
+        target_army: Some(target),
+        target_position: Some([100_000, 0]),
+        launch_position: Some([0, 0]),
+        ticks_left: 2,
+        ticks_total: 2,
+        hp: 100,
+    });
+    for province in state.provinces.values_mut() {
+        province.owner = Some(2);
+        province.neighbors.clear();
+    }
+    assert!(!state.visible_for(1).armies.contains_key(&target));
+    missiles(&mut state);
+    assert_eq!(state.missiles[0].target_army, None);
+    assert_eq!(state.missiles[0].target_position, Some([100_000, 0]));
+    missiles(&mut state);
+    assert_eq!(state.units[&907].hp, 100);
+    assert_eq!(state.units[&908].hp, 80);
+    assert_eq!(state.units[&909].hp, 100);
 }

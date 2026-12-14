@@ -9,7 +9,10 @@ pub use ordnance::{BuildingStats, OrdnanceConfig, OrdnanceStock};
 mod territory;
 pub use defaults::{default_buildings, default_techs};
 use defaults::{
-    default_capture_damage_pct, default_conquest_initial_morale, default_occupation_duration_ticks,
+    default_capture_damage_pct, default_conquest_initial_morale, default_missile_building_damage,
+    default_missile_cost, default_missile_max_km, default_missile_morale_drop,
+    default_missile_speed_km_per_hour, default_missile_unit_damage,
+    default_occupation_duration_ticks,
 };
 pub(crate) use territory::land_position_province;
 pub use territory::{RoadTerritories, ROAD_PROGRESS_SCALE};
@@ -267,34 +270,6 @@ fn default_spy_morale_drop() -> u8 {
     12
 }
 
-fn default_missile_cost() -> Resources {
-    Resources {
-        money: 350,
-        metal: 60,
-        oil: 40,
-    }
-}
-
-fn default_missile_max_km() -> u32 {
-    2200
-}
-
-fn default_missile_speed_km_per_hour() -> u32 {
-    700
-}
-
-fn default_missile_unit_damage() -> i32 {
-    45
-}
-
-fn default_missile_building_damage() -> i32 {
-    60
-}
-
-fn default_missile_morale_drop() -> u8 {
-    15
-}
-
 fn default_antiair_intercept_chance_percent() -> u32 {
     45
 }
@@ -389,14 +364,16 @@ pub struct UnitStats {
     pub fuel_milliliters_per_km: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombing_radius_km: Option<u32>,
-    /// Alcance máximo de ataque à distância em quilômetros. Zero desativa.
+    #[serde(default)]
+    pub can_launch_missile: bool,
+    /// Alcance de ataque à distância em quilômetros. Zero desativa.
     #[serde(default)]
     pub attack_range_km: u32,
     #[serde(default)]
     pub projectile_speed_km_per_hour: u32,
     #[serde(default)]
     pub salvo_interval_ticks: u32,
-    /// Distância máxima de voo a partir da base, em quilômetros. Usado apenas por aeronaves.
+    /// Distância máxima de voo a partir da base, em quilômetros.
     #[serde(default)]
     pub flight_range_km: u32,
     /// Identifica forças de superfície no alcance visual de voo baixo.
@@ -603,36 +580,34 @@ pub struct GameConfig {
     /// Chance base (%) de sucesso de espionagem (J8).
     #[serde(default = "default_spy_success_percent")]
     pub spy_success_percent: u32,
-    /// Duração (ticks) da revelação de inteligência por espionagem (J8).
     #[serde(default = "default_spy_intel_duration_ticks")]
     pub spy_intel_duration_ticks: u32,
-    /// Dano de sabotagem a uma construção inimiga (J8).
     #[serde(default = "default_spy_sabotage_damage")]
     pub spy_sabotage_damage: i32,
-    /// Queda de moral causada por sabotagem bem-sucedida (J8).
     #[serde(default = "default_spy_morale_drop")]
     pub spy_morale_drop: u8,
-    /// Custo de lançamento de um míssil tático convencional (J8).
+    /// Custo de lançamento de um míssil tático convencional.
     #[serde(default = "default_missile_cost")]
     pub missile_cost: Resources,
-    /// Alcance máximo (km) de mísseis táticos convencionais (J8).
+    /// Alcance máximo em quilômetros.
     #[serde(default = "default_missile_max_km")]
     pub missile_max_km: u32,
-    /// Velocidade (km/tick) do míssil tático em voo (J8).
+    #[serde(default)]
+    pub missile_sprite_id: Option<String>,
+    #[serde(default)]
+    pub missile_blast_radius_km: u32,
+    /// Velocidade em quilômetros por hora.
     #[serde(default = "default_missile_speed_km_per_hour")]
     #[serde(alias = "missile_speed_km_per_tick")]
     pub missile_speed_km_per_hour: u32,
-    /// Dano do míssil tático em unidades hostis no alvo (J8).
     #[serde(default = "default_missile_unit_damage")]
     pub missile_unit_damage: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ordnance: Option<OrdnanceConfig>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub boss_policies: BTreeMap<crate::PlayerId, BotPolicy>,
-    /// Dano do míssil tático em construções no alvo (J8).
     #[serde(default = "default_missile_building_damage")]
     pub missile_building_damage: i32,
-    /// Queda de moral causada pelo impacto do míssil tático (J8).
     #[serde(default = "default_missile_morale_drop")]
     pub missile_morale_drop: u8,
     /// Chance (%) de interceptação por unidade Antiaérea no alvo (J8).
@@ -788,6 +763,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 1,
                 fuel_milliliters_per_km: None,
                 bombing_radius_km: None,
+                can_launch_missile: false,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -824,6 +800,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 4,
                 fuel_milliliters_per_km: None,
                 bombing_radius_km: None,
+                can_launch_missile: false,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -864,6 +841,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 7,
                 fuel_milliliters_per_km: None,
                 bombing_radius_km: None,
+                can_launch_missile: false,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -904,6 +882,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 4,
                 fuel_milliliters_per_km: None,
                 bombing_radius_km: None,
+                can_launch_missile: false,
                 attack_range_km: 250,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -944,6 +923,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 4,
                 fuel_milliliters_per_km: None,
                 bombing_radius_km: None,
+                can_launch_missile: false,
                 attack_range_km: 0,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -980,6 +960,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 5,
                 fuel_milliliters_per_km: None,
                 bombing_radius_km: None,
+                can_launch_missile: false,
                 attack_range_km: 900,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -1020,6 +1001,7 @@ impl Default for GameConfig {
                 fuel_liters_per_km: 40,
                 fuel_milliliters_per_km: None,
                 bombing_radius_km: None,
+                can_launch_missile: false,
                 attack_range_km: 450,
                 projectile_speed_km_per_hour: 0,
                 salvo_interval_ticks: 0,
@@ -1083,6 +1065,8 @@ impl Default for GameConfig {
             spy_morale_drop: default_spy_morale_drop(),
             missile_cost: default_missile_cost(),
             missile_max_km: default_missile_max_km(),
+            missile_sprite_id: None,
+            missile_blast_radius_km: 0,
             missile_speed_km_per_hour: default_missile_speed_km_per_hour(),
             missile_unit_damage: default_missile_unit_damage(),
             ordnance: None,

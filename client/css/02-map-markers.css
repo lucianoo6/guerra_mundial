@@ -583,3 +583,25 @@
   }
   h3 { font-family: var(--font-display); letter-spacing: 0.1em; color: #bdc8d2; }
 
+
+
+  .army-marker.guided-target { z-index: 12; }
+  .guided-target { --guided-reticle-color: var(--green); }
+  .guided-target.guided-target-blocked { --guided-reticle-color: var(--gold); }
+  .guided-target:not(.sprite-mode) .army-badge-wrap::after,
+  .guided-target.sprite-mode .army-sprite-lift::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    transform: translate(-50%, -50%);
+    border: 1.5px solid var(--guided-reticle-color);
+    border-radius: 50%;
+    z-index: 3;
+    pointer-events: none;
+    color: var(--guided-reticle-color);
+    background: radial-gradient(circle, currentColor 0 2px, transparent 2px);
+    box-shadow: 0 0 0 1px var(--panel);
+  }

@@ -550,3 +550,22 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - A aba Bots pode especializar um perfil no Brasil ou na Argentina. Os candidatos jogam só pelo país escolhido contra os pesos do perfil base.
 - A validação compara o candidato e o perfil inicial no mesmo lado, contra o mesmo adversário e com sementes reservadas para essa etapa. Cada especialista tem seu próprio arquivo JSON.
+
+
+## 14/12/2026 — Operações especiais e mísseis no mapa
+
+- O Exocet AM39 foi registrado em Operações especiais para uso visual, sem entrada na produção de tropas.
+- O míssil tático existente pode usar o sprite direcional durante o voo.
+- O painel de atributos permite habilitar o disparo por modelo. Aeronaves disparam em voo e lançadores terrestres ou navais disparam parados. O motor valida alvo, alcance, pesquisa e estoque.
+
+## 14/12/2026 — Configuração e alvo dos mísseis guiados
+
+- Objetos especiais têm atributos de velocidade, dano em HP e raio de dano em quilômetros no painel.
+- O disparo por aeronave ou lançador usa uma tropa inimiga visível como alvo. O impacto acompanha a tropa selecionada e aplica o raio configurado a outras tropas hostis próximas.
+- Lançamentos de instalações continuam mirando a província.
+
+- A mira do míssil guiado acompanha a posição da tropa inimiga sob o cursor e desaparece quando ela deixa de ser alvo.
+
+- A mira verde de alvo válido aparece na frente do sprite da tropa.
+
+- Ao perder a trava do alvo, o míssil cai no último ponto observado e só atinge forças hostis dentro do raio.

@@ -1,6 +1,7 @@
 //! Mísseis em voo e combate nas províncias.
 
 use super::*;
+mod guidance;
 mod salvo;
 pub(super) use salvo::ranged_salvo_damage;
 use salvo::{aggressive_patrol_salvos, ranged_salvo_timing};
@@ -16,10 +17,11 @@ fn salvo_position(army: &Army) -> (ProvinceId, ProvinceId, u16) {
 }
 
 pub(super) fn missiles(state: &mut GameState) {
-    for m in state.missiles.iter_mut() {
+    let mut flights = std::mem::take(&mut state.missiles);
+    guidance::refresh_targets(state, &mut flights);
+    for m in &mut flights {
         m.ticks_left = m.ticks_left.saturating_sub(1);
     }
-    let flights = std::mem::take(&mut state.missiles);
     let (arrived, pending): (Vec<_>, Vec<_>) = flights.into_iter().partition(|m| m.ticks_left == 0);
     state.missiles = pending;
 
@@ -65,6 +67,11 @@ pub(super) fn missiles(state: &mut GameState) {
                     format!("Bateria Antiaérea interceptou míssil inimigo em {target_name}!"),
                 );
             }
+            continue;
+        }
+
+        if let Some(point) = m.target_position {
+            guidance::impact(state, &m, point);
             continue;
         }
 

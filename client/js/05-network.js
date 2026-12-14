@@ -96,6 +96,7 @@ async function joinSelectedMatch() {
     unifiedEvents = [];
     unreadEvents = 0;
     updateEventBadges();
+    clearMissileSprites();
     armyMarkers.forEach(m => m.marker.remove());
     armyMarkers.clear();
     radarBlipMarkers.forEach(m => m.marker.remove());

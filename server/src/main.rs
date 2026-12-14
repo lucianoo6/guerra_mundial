@@ -219,6 +219,7 @@ async fn main() {
     let troops = Arc::new(TroopStore::load(troops_dir).expect("falha ao carregar tropas"));
     let mut config: GameConfig = load_config("data/config.json", "data/techs.json");
     config.unit_definitions = troops.definitions(&config);
+    troops.apply_missile_model(&mut config);
     let world_geojson = read_text("data/world.geojson");
     let geo: serde_json::Value = serde_json::from_str(&world_geojson).expect("GeoJSON inválido");
     config.air_centers = map_geometry::air_centers(&geo);

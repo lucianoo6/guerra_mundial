@@ -74,11 +74,18 @@ pub(crate) async fn admin_update_troop(
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum TroopStatsUpdate {
+    Special(troops::SpecialStats),
+    Unit(Box<UnitStats>),
+}
+
 pub(crate) async fn admin_update_troop_stats(
     headers: HeaderMap,
     Path(id): Path<String>,
     State(s): State<AppState>,
-    Json(stats): Json<UnitStats>,
+    Json(update): Json<TroopStatsUpdate>,
 ) -> impl IntoResponse {
     if !check_admin(&headers, s.admin_token.as_ref()) {
         return (
@@ -87,6 +94,22 @@ pub(crate) async fn admin_update_troop_stats(
         )
             .into_response();
     }
+    let stats = match update {
+        TroopStatsUpdate::Unit(stats) => *stats,
+        TroopStatsUpdate::Special(stats) => {
+            return match s.troops.update_special_stats(&id, stats) {
+                Ok(troop) => {
+                    s.matches.upsert_missile_stats(&id, stats);
+                    (StatusCode::OK, Json(serde_json::json!(troop))).into_response()
+                }
+                Err(error) => (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error":error})),
+                )
+                    .into_response(),
+            };
+        }
+    };
     if let Err(error) = validate_unit_stats(&stats) {
         return (
             StatusCode::BAD_REQUEST,

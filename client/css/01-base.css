@@ -673,3 +673,6 @@
     font-family: var(--font-mono);
   }
 
+
+.missile-sprite { pointer-events: none; }
+.missile-sprite img { display: block; object-fit: contain; }

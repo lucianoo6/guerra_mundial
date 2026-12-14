@@ -843,9 +843,11 @@ impl GameState {
             .filter(|m| self.are_allied(m.owner, viewer) || visible_set.contains(&m.target))
             .map(|m| {
                 let mut cloned = m.clone();
-                // Não vaza a província de lançamento inimiga se ela estiver na Névoa de Guerra.
-                if !self.are_allied(m.owner, viewer) && !visible_set.contains(&m.from) {
-                    cloned.from = cloned.target;
+                if !self.are_allied(m.owner, viewer) {
+                    cloned.redact_guidance();
+                    if !visible_set.contains(&m.from) {
+                        cloned.from = cloned.target;
+                    }
                 }
                 cloned
             })

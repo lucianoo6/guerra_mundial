@@ -639,7 +639,7 @@ async function init() {
     });
 
     map.on('click', 'route-hit', e => {
-      if (routeEditor) return;
+      if (routeEditor || orderMode === 'missile') return;
       if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];
@@ -768,7 +768,7 @@ async function init() {
     });
     map.on('mouseleave', 'route-hit', () => { map.getCanvas().style.cursor = ''; clearRouteStopPreview(); });
     map.on('click', 'prov-fill', e => {
-      if (e.originalEvent?.__routeStopHandled || e.originalEvent?.__propHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
+      if (e.originalEvent?.__routeStopHandled || e.originalEvent?.__propHandled || (orderMode !== 'missile' && map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length)) return;
       selBldgKind = null;
       onProvince(Number(e.features[0].properties.id), e.lngLat);
     });

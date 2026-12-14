@@ -75,6 +75,10 @@ function armyScreenDirection(army, now = performance.now()) {
     const progress = landing ? 1 : (boarding ? 0 : armyMoveFraction(army, now));
     if (leg) ({ from, to } = alongLine(leg, progress));
   }
+  return screenSpriteDirection(from, to);
+}
+
+function screenSpriteDirection(from, to) {
   let toLon = to[0];
   if (toLon - from[0] > 180) toLon -= 360;
   else if (from[0] - toLon > 180) toLon += 360;
@@ -223,3 +227,88 @@ function applyArmySprite(m, sprite) {
   m.spriteCanvas.style.transform = m.spriteTransform || '';
 }
 
+
+const missileSpriteMarkers = new Map();
+
+function armyHasMissileLauncher(army) {
+  return (army?.units || []).some(id => {
+    const unit = state.units?.[id];
+    const definition = state.unit_definitions?.[id];
+    const stats = state.config?.unit_definitions?.[definition]?.stats ?? state.config?.units?.[unit?.kind];
+    return unit?.hp > 0 && stats?.can_launch_missile;
+  });
+}
+
+function canOrderArmyMissile(army) {
+  if (!army || army.owner !== me() || !armyHasMissileLauncher(army) || armyUsesTransport(army)) return false;
+  const research = state.config?.ordnance?.missile_research ?? 'tactical_missiles';
+  const player = state.players?.[me()];
+  if (!player?.researched_techs?.includes(research) || (state.config?.ordnance && !(player.ordnance?.missiles > 0))) return false;
+  return armyIsPureAir(army) ? Boolean(army.air_mission) : !army.movement?.path?.length;
+}
+
+function missileOrigin(missile) {
+  return missile.launch_position?.map(value => value / 1e6) || centroids[missile.from];
+}
+
+function missileDestination(missile) {
+  return missile.target_position?.map(value => value / 1e6) || centroids[missile.target];
+}
+
+function missilePosition(missile, from, to, now) {
+  const total = Math.max(1, missile.ticks_total || missile.ticks_left || 1);
+  const elapsed = Math.max(0, total - (missile.ticks_left || 0));
+  const progress = matchPaused ? 0 : Math.max(0, Math.min(0.98, (now - lastTickAt) / Math.max(50, matchTickMs)));
+  return interpLonLat(from, to, Math.min(1, (elapsed + progress) / total));
+}
+
+function clearMissileSprites() {
+  for (const entry of missileSpriteMarkers.values()) entry.marker.remove();
+  missileSpriteMarkers.clear();
+}
+
+function updateMissileSprites(now, viewport = tacticalViewport()) {
+  const model = troopById[state.config?.missile_sprite_id];
+  if (model?.category !== 'special') {
+    clearMissileSprites();
+    return;
+  }
+  const visible = new Set();
+  for (const missile of state.missiles || []) {
+    const from = missileOrigin(missile);
+    const to = missileDestination(missile);
+    if (!from || !to) continue;
+    const pos = missilePosition(missile, from, to, now);
+    if (!viewport.point(pos)) continue;
+    visible.add(missile.id);
+    const dir = closestSpriteDirection(model.images, screenSpriteDirection(from, to) || SPRITE_DEFAULT_DIR);
+    let entry = missileSpriteMarkers.get(missile.id);
+    if (!entry) {
+      const container = document.createElement('span');
+      container.className = 'missile-sprite';
+      const image = document.createElement('img');
+      image.alt = '';
+      container.append(image);
+      const marker = new maplibregl.Marker({ element: container }).setLngLat(pos).addTo(map);
+      entry = { marker, image, dir: null, ready: false };
+      image.onload = () => { entry.ready = true; };
+      image.onerror = () => { entry.ready = false; };
+      missileSpriteMarkers.set(missile.id, entry);
+    }
+    if (entry.dir !== dir && model.images?.[dir]) {
+      entry.dir = dir;
+      const transform = model.transforms?.[dir];
+      entry.image.style.transform = SPRITE_SAFE_TRANSFORMS.has(transform) ? transform : '';
+      entry.image.src = variantUrls(`/troops/${encodeURIComponent(model.id)}/${dir}`, true, model.image_revision ?? '0').baseUrl;
+    }
+    const px = SPRITE_MIN_PX * troopScaleFactor(model.scale_level);
+    entry.image.width = px;
+    entry.image.height = px;
+    entry.marker.setLngLat(pos);
+  }
+  for (const [id, entry] of missileSpriteMarkers) {
+    if (visible.has(id)) continue;
+    entry.marker.remove();
+    missileSpriteMarkers.delete(id);
+  }
+}

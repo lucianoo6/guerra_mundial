@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 const MAX_AIR_PATROL_POINTS: usize = 17;
 
 pub(crate) mod air_missions;
+mod missile_orders;
 mod route_orders;
 mod routing;
 use route_orders::{edit_army_route, move_army_route};
@@ -146,6 +147,14 @@ pub enum Command {
         mission: SpyMission,
     },
     /// J8: Lança míssil tático convencional (interceptável por Antiaérea no alvo).
+    LaunchGuidedMissile {
+        army: ArmyId,
+        target_army: ArmyId,
+    },
+    LaunchUnitMissile {
+        army: ArmyId,
+        target_province: ProvinceId,
+    },
     LaunchTacticalMissile {
         from_province: ProvinceId,
         target_province: ProvinceId,
@@ -1623,80 +1632,14 @@ pub fn apply(state: &mut GameState, player: PlayerId, cmd: Command) -> Result<()
         Command::LaunchTacticalMissile {
             from_province,
             target_province,
-        } => {
-            let ordnance = state.config.ordnance.as_ref();
-            let research = ordnance.map_or("tactical_missiles", |config| {
-                config.missile_research.as_str()
-            });
-            let has_tech = state
-                .players
-                .get(&player)
-                .is_some_and(|pl| pl.researched_techs.contains(research));
-            if !has_tech {
-                return Err(CommandError::TechRequired);
-            }
-            if from_province == target_province {
-                return Err(CommandError::InvalidTarget);
-            }
-            let from_p = state
-                .provinces
-                .get(&from_province)
-                .ok_or(CommandError::UnknownProvince)?;
-            if from_p.owner != Some(player) {
-                return Err(CommandError::NotYourProvince);
-            }
-            let can_launch = from_p.has_operational_building(BuildingKind::Factory)
-                || from_p.has_operational_building(BuildingKind::Airbase);
-            if !can_launch {
-                return Err(CommandError::BuildingRequired);
-            }
-            let target_p = state
-                .provinces
-                .get(&target_province)
-                .ok_or(CommandError::UnknownProvince)?;
-            if target_p.is_sea || target_p.owner.is_some_and(|o| state.are_allied(o, player)) {
-                return Err(CommandError::InvalidTarget);
-            }
-            let dist_km = shortest_distance_km(&state.provinces, from_province, target_province)
-                .ok_or(CommandError::NoPath)?;
-            if dist_km > state.config.missile_max_km {
-                return Err(CommandError::OutOfRange);
-            }
-            let cost = state.config.missile_cost;
-            {
-                let pl = state
-                    .players
-                    .get_mut(&player)
-                    .ok_or(CommandError::UnknownPlayer)?;
-                if !pl.resources.can_afford(&cost) {
-                    return Err(CommandError::NotEnoughResources);
-                }
-                if ordnance.is_some() {
-                    pl.ordnance.missiles = pl
-                        .ordnance
-                        .missiles
-                        .checked_sub(1)
-                        .ok_or(CommandError::NotEnoughOrdnance)?;
-                }
-                pl.resources.sub(&cost);
-            }
-            let speed = state.config.missile_speed_km_per_hour.max(100) as u64;
-            let scaled_km =
-                (dist_km as u64).saturating_mul(state.config.travel_time_scale.max(1) as u64);
-            let ticks = scaled_km.div_ceil(speed).clamp(1, u32::MAX as u64) as u32;
-            let mid = state.next_missile_id.max(1);
-            state.next_missile_id = mid + 1;
-            state.missiles.push(MissileFlight {
-                id: mid,
-                owner: player,
-                from: from_province,
-                target: target_province,
-                ticks_left: ticks,
-                ticks_total: ticks,
-                hp: state.config.missile_hp.max(1),
-            });
-            Ok(())
+        } => missile_orders::launch(state, player, from_province, target_province, None),
+        Command::LaunchGuidedMissile { army, target_army } => {
+            missile_orders::guide(state, player, army, target_army)
         }
+        Command::LaunchUnitMissile {
+            army,
+            target_province,
+        } => missile_orders::launch_from_army(state, player, army, target_province),
         Command::ProposeAlliance { target } => {
             if target == player || !state.players.contains_key(&target) {
                 return Err(CommandError::InvalidTarget);

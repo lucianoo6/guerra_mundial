@@ -31,6 +31,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 5,
+      "can_launch_missile": false,
       "attack_range_km": 70,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
@@ -86,6 +87,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 4,
+      "can_launch_missile": false,
       "attack_range_km": 60,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 15,
@@ -141,6 +143,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 40,
+      "can_launch_missile": false,
       "attack_range_km": 450,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 200,
@@ -193,6 +196,7 @@
       },
       "fuel_liters_per_km": 0,
       "fuel_milliliters_per_km": 800,
+      "can_launch_missile": false,
       "attack_range_km": 0,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 150,
@@ -244,6 +248,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 7,
+      "can_launch_missile": false,
       "attack_range_km": 0,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 150,
@@ -265,6 +270,32 @@
         "AntiAir": 140
       },
       "stealth": false
+    }
+  },
+  {
+    "id": "exocet-am39",
+    "name": "Exocet AM39",
+    "category": "special",
+    "scale_level": 1,
+    "images": {
+      "leste": "custom/exocet-am39/leste.png",
+      "nordeste": "custom/exocet-am39/nordeste.png",
+      "noroeste": "custom/exocet-am39/nordeste.png",
+      "norte": "custom/exocet-am39/norte.png",
+      "oeste": "custom/exocet-am39/leste.png",
+      "sudeste": "custom/exocet-am39/sudeste.png",
+      "sudoeste": "custom/exocet-am39/sudeste.png",
+      "sul": "custom/exocet-am39/sul.png"
+    },
+    "transforms": {
+      "noroeste": "scaleX(-1)",
+      "oeste": "scaleX(-1)",
+      "sudoeste": "scaleX(-1)"
+    },
+    "special_stats": {
+      "speed_km_per_hour": 40800,
+      "damage": 90,
+      "damage_radius_km": 0
     }
   },
   {
@@ -299,6 +330,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 5,
+      "can_launch_missile": false,
       "attack_range_km": 900,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
@@ -354,6 +386,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 5,
+      "can_launch_missile": false,
       "attack_range_km": 200,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
@@ -406,6 +439,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 8,
+      "can_launch_missile": false,
       "attack_range_km": 1150,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
@@ -463,6 +497,7 @@
       },
       "fuel_liters_per_km": 0,
       "fuel_milliliters_per_km": 250,
+      "can_launch_missile": false,
       "attack_range_km": 0,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 150,
@@ -517,6 +552,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 7,
+      "can_launch_missile": false,
       "attack_range_km": 0,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 150,
@@ -568,6 +604,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 2,
+      "can_launch_missile": false,
       "attack_range_km": 900,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
@@ -621,6 +658,7 @@
       "fuel_liters_per_km": 0,
       "fuel_milliliters_per_km": 9000,
       "bombing_radius_km": 250,
+      "can_launch_missile": true,
       "attack_range_km": 200,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
@@ -676,6 +714,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 4,
+      "can_launch_missile": false,
       "attack_range_km": 40,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 150,
@@ -731,6 +770,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 4,
+      "can_launch_missile": false,
       "attack_range_km": 250,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 150,
@@ -786,6 +826,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 5,
+      "can_launch_missile": false,
       "attack_range_km": 900,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,
@@ -841,6 +882,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 40,
+      "can_launch_missile": false,
       "attack_range_km": 0,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 200,
@@ -896,6 +938,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 40,
+      "can_launch_missile": false,
       "attack_range_km": 450,
       "projectile_speed_km_per_hour": 7200,
       "salvo_interval_ticks": 200,
@@ -951,6 +994,7 @@
         "oil": 0
       },
       "fuel_liters_per_km": 5,
+      "can_launch_missile": false,
       "attack_range_km": 50,
       "projectile_speed_km_per_hour": 0,
       "salvo_interval_ticks": 0,

@@ -1,7 +1,9 @@
 use crate::config::GameConfig;
 use serde::{Deserialize, Serialize};
 mod air_feedback;
+mod missile;
 pub use air_feedback::AirFeedback;
+pub use missile::MissileFlight;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 mod movement;
@@ -268,20 +270,6 @@ pub struct SalvoVisual {
     pub to: (ProvinceId, ProvinceId, u16),
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinates: Option<[[i32; 2]; 2]>,
-}
-
-/// Míssil tático convencional em voo (J8, interceptável por Antiaérea com HP próprio).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MissileFlight {
-    pub id: MissileId,
-    pub owner: PlayerId,
-    pub from: ProvinceId,
-    pub target: ProvinceId,
-    pub ticks_left: u32,
-    #[serde(default = "default_one_u32")]
-    pub ticks_total: u32,
-    #[serde(default = "default_missile_hp")]
-    pub hp: i32,
 }
 
 /// Bioma/terreno predominante de uma província (afeta defesa e velocidade terrestre).

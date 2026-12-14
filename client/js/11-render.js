@@ -27,6 +27,10 @@ function updateArmyActionButtons() {
   $('btnSendRoute').style.display = orderMode === 'route' && routeWaypoints.length > 0 ? 'inline-block' : 'none';
 
   const bombing = isAircraftArmy && Boolean(state.config?.ordnance);
+  const launcher = $('btnArmyMissile');
+  launcher.hidden = !isOwnArmy || !armyHasMissileLauncher(curArmy);
+  launcher.disabled = !canOrderArmyMissile(curArmy);
+  launcher.classList.toggle('active-mode', orderMode === 'missile' && selArmy != null);
   $('btnAttackMode').disabled = !isOwnArmy || armyUsesTransport(curArmy) || (bombing && !armyBombingRadiusKm(curArmy));
   $('btnAttackMode').textContent = t(bombing ? 'btnBombard' : 'btnAttack');
   $('btnAttackMode').classList.toggle('active-mode', orderMode === 'attack');
@@ -331,7 +335,9 @@ function render() {
       map.setFilter('country-sel', ['==', ['get', 'iso'], nextCountryFilter]);
       lastFilterCountry = nextCountryFilter;
     }
-    if (hoverProvId != null && hoverPoint) {
+    if (guidedMissileMode()) {
+      refreshGuidedMissileAim();
+    } else if (hoverProvId != null && hoverPoint) {
       if (!updateOrderPreview(hoverProvId, hoverPoint)) clearOrderPreview();
     } else if (selArmy == null && orderMode !== 'missile') {
       clearOrderPreview();
@@ -391,7 +397,7 @@ function render() {
       parts.push(t('clickMoveHint'));
     }
   } else if (orderMode === 'missile' && missileFromProv != null) {
-    parts.push(t('clickMissileHint', { p: state.provinces[missileFromProv]?.name || missileFromProv }));
+    parts.push(selArmy == null ? t('clickMissileHint', { p: state.provinces[missileFromProv]?.name || missileFromProv }) : t('clickGuidedMissileHint'));
   }
   $('sel').textContent = parts.length ? parts.join(' — ') : t('selArmyHint');
   if (activeTab === 'army') renderRoster();
@@ -426,6 +432,7 @@ function render() {
 function onProvince(id, lngLat = null) {
   if (routeEditor) return;
   if (orderMode === 'missile' && missileFromProv != null) {
+    if (id == null || selArmy != null) return;
     send({ type: 'LaunchTacticalMissile', from_province: missileFromProv, target_province: id });
     orderMode = 'idle';
     missileFromProv = null;

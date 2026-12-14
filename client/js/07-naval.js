@@ -360,6 +360,7 @@ function setMaritimePreviewArmy(id) {
 }
 
 function clearOrderPreview() {
+  setGuidedMissileReticle(null);
   setMaritimePreviewArmy(null);
   hoverProvId = null;
   hoverPoint = null;
