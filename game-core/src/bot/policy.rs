@@ -10,12 +10,18 @@ pub struct BotPolicy {
     pub defended_vp: i32,
     pub min_attack_ratio_pct: i32,
     pub distance_penalty: i32,
+    #[serde(default = "default_supply_cut_weight")]
+    pub supply_cut_weight: i32,
     #[serde(default = "default_fuel_reserve")]
     pub ground_reserve_pct: i32,
     #[serde(default = "default_fuel_reserve")]
     pub aviation_reserve_pct: i32,
     #[serde(default = "default_refine_revenue")]
     pub refine_revenue_pct: i32,
+}
+
+const fn default_supply_cut_weight() -> i32 {
+    15
 }
 
 const fn default_fuel_reserve() -> i32 {
@@ -34,6 +40,7 @@ impl Default for BotPolicy {
             defended_vp: 20,
             min_attack_ratio_pct: 110,
             distance_penalty: 0,
+            supply_cut_weight: default_supply_cut_weight(),
             ground_reserve_pct: default_fuel_reserve(),
             aviation_reserve_pct: default_fuel_reserve(),
             refine_revenue_pct: default_refine_revenue(),
@@ -49,6 +56,7 @@ impl BotPolicy {
             self.neutral_bonus,
             self.defended_vp,
             self.distance_penalty,
+            self.supply_cut_weight,
         ]
         .into_iter()
         .all(|value| (0..=200).contains(&value))

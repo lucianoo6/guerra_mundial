@@ -30,6 +30,10 @@ pub(super) fn resolve_air_mission_arrival(state: &mut GameState, aid: ArmyId, mi
                 if let Some(player) = state.players.get_mut(&owner) {
                     player.fuel_aviation = player.fuel_aviation.saturating_add(refund);
                 }
+                if let Some(report) = state.boss_air_feedback(owner) {
+                    report.fuel_refunded_liters =
+                        report.fuel_refunded_liters.saturating_add(refund);
+                }
             }
             if let Some(a) = state.armies.get_mut(&aid) {
                 a.air_mission = None;

@@ -5,14 +5,15 @@
       verdicts: { better: 'O perfil final foi melhor neste teste.', equal: 'Os dois perfis tiveram o mesmo desempenho neste teste.',
         worse: 'O perfil final foi pior neste teste.' },
       equalWeights: 'Os pesos não mudaram durante o treino.',
-      comparable: 'Mesmos lados, sementes e limite de ticks, contra o mesmo bot padrão. Vitórias declaradas têm prioridade no comparativo.',
+      comparable: 'Mesmos lados, sementes e limite de ticks, contra o mesmo adversário. Vitórias declaradas têm prioridade no comparativo.',
       declaredWins: 'Vitórias declaradas', declaredLosses: 'Derrotas declaradas', pointsWins: 'Primeiro no placar no limite de ticks',
       averageMargin: 'Saldo médio de PV',
       candidates: 'Candidatos testados', incumbent: 'Perfil de entrada da época', candidate: 'Candidato',
       selectedCandidate: 'Selecionado', sameCandidate: 'Nenhum peso mudou',
       candidateComparison: { better: 'Melhor que o perfil de entrada', equal: 'Empatou com o perfil de entrada', worse: 'Pior que o perfil de entrada' },
-      candidateTieRule: 'Em caso de empate na classificação, a preferência é do perfil testado primeiro.',
-      strategyEpoch: 'Estratégia da época', strategyFinal: 'Estratégia na validação',
+      candidateTieRule: 'A ordem é vitórias declaradas, margem de PV, tempo nas vitórias em comum e saldo de HP. Em empate completo, prevalece o perfil testado primeiro.',
+      rankingCriteria: { declared_wins: 'Vitórias declaradas', vp: 'Margem de PV', time: 'Tempo de vitória', hp: 'Saldo de HP restante' },
+      reconTargets: 'Locais de reconhecimento', supplyLosses: 'Inimigos que perderam suprimento após conquista', strategyEpoch: 'Estratégia da época', strategyFinal: 'Estratégia na validação',
       weights: 'Pesos do perfil', produced: 'Tropas que ficaram prontas', orders: 'Ordens aceitas',
       refusals: 'Ordens recusadas', targets: 'Províncias atacadas', remaining: 'Tropas restantes (chefe × adversário)',
       match: 'Partida', brazil: 'Brasil', argentina: 'Argentina', win: 'Vitória', draw: 'Empate', loss: 'Derrota',
@@ -20,10 +21,12 @@
       simulatedMatch: 'Tempo dentro do jogo', meanWinTime: 'Tempo médio para vencer',
       noDeclaredWins: 'Nenhuma vitória declarada',
       endReason: 'Como terminaram', elapsedMatch: 'Tempo real da simulação', ticksMatch: 'Ticks simulados', noneUsed: 'Nenhuma',
+      aviationDamage: 'Aviação · HP inimigo retirado', aviationLoss: 'Aviação · HP perdido',
+      aviationFuel: 'Aviação · QAV líquido (L)', aviationIntel: 'Aviação · Inimigos identificados',
       weightNames: { ground_reserve_pct: 'Reserva terrestre (%)', aviation_reserve_pct: 'Reserva de QAV (%)', refine_revenue_pct: 'Prioridade de receita do refino (%)', open_vp: 'PV sem defesa', enemy_bonus: 'Preferência por território inimigo',
         neutral_bonus: 'Preferência por território neutro', defended_vp: 'PV com defesa',
-        min_attack_ratio_pct: 'Força mínima para atacar (%)', distance_penalty: 'Penalidade por distância' },
-      orderNames: { produce: 'Produzir', patrol: 'Patrulhar', ferry: 'Transferir aeronave', attack: 'Atacar', move: 'Mover', merge: 'Agrupar', fortify: 'Fortificar',
+        min_attack_ratio_pct: 'Força mínima para atacar (%)', distance_penalty: 'Penalidade por distância', supply_cut_weight: 'Prioridade para cortar suprimento' },
+      orderNames: { produce: 'Produzir', patrol: 'Patrulhar', recon: 'Reconhecer', ferry: 'Transferir aeronave', attack: 'Atacar', move: 'Mover', merge: 'Agrupar', fortify: 'Fortificar',
         retreat: 'Recuar', build: 'Construir', research: 'Pesquisar', refine: 'Ajustar refino', other: 'Outras' },
       reasonNames: { NotEnoughResources: 'Recursos insuficientes', NoPath: 'Sem rota',
         InvalidTarget: 'Alvo inválido', BuildingRequired: 'Construção exigida', TechRequired: 'Pesquisa exigida',
@@ -64,14 +67,15 @@
       verdicts: { better: 'The final profile performed better in this test.', equal: 'Both profiles performed equally in this test.',
         worse: 'The final profile performed worse in this test.' },
       equalWeights: 'The weights did not change during training.',
-      comparable: 'Same sides, seeds and tick cap, against the same default bot. Declared victories take priority in the comparison.',
+      comparable: 'Same sides, seeds and tick cap, against the same opponent. Declared victories take priority in the comparison.',
       declaredWins: 'Declared wins', declaredLosses: 'Declared losses', pointsWins: 'Ahead on points at tick limit',
       averageMargin: 'Mean VP margin',
       candidates: 'Candidates tested', incumbent: 'Epoch starting profile', candidate: 'Candidate',
       selectedCandidate: 'Selected', sameCandidate: 'No weight changed',
       candidateComparison: { better: 'Better than the starting profile', equal: 'Tied with the starting profile', worse: 'Worse than the starting profile' },
-      candidateTieRule: 'Tied profiles are ranked in the order they were tested.',
-      strategyEpoch: 'Epoch strategy', strategyFinal: 'Validation strategy',
+      candidateTieRule: 'Ranking uses declared wins, VP margin, time in shared wins, and net remaining HP. A complete tie favors the first profile tested.',
+      rankingCriteria: { declared_wins: 'Declared wins', vp: 'VP margin', time: 'Time to win', hp: 'Net remaining HP' },
+      reconTargets: 'Recon locations', supplyLosses: 'Enemies losing supply after capture', strategyEpoch: 'Epoch strategy', strategyFinal: 'Validation strategy',
       weights: 'Profile weights', produced: 'Units completed', orders: 'Accepted orders',
       refusals: 'Rejected orders', targets: 'Provinces attacked', remaining: 'Units remaining (boss vs opponent)',
       match: 'Match', brazil: 'Brazil', argentina: 'Argentina', win: 'Win', draw: 'Draw', loss: 'Loss',
@@ -79,10 +83,12 @@
       simulatedMatch: 'In-game time', meanWinTime: 'Average time to win',
       noDeclaredWins: 'No declared wins',
       endReason: 'End conditions', elapsedMatch: 'Real simulation time', ticksMatch: 'Simulated ticks', noneUsed: 'None',
+      aviationDamage: 'Aviation · Enemy HP removed', aviationLoss: 'Aviation · HP lost',
+      aviationFuel: 'Aviation · Net jet fuel (L)', aviationIntel: 'Aviation · Enemies identified',
       weightNames: { ground_reserve_pct: 'Ground reserve (%)', aviation_reserve_pct: 'Jet fuel reserve (%)', refine_revenue_pct: 'Refining revenue priority (%)', open_vp: 'Undefended VP', enemy_bonus: 'Enemy territory preference',
         neutral_bonus: 'Neutral territory preference', defended_vp: 'Defended VP',
-        min_attack_ratio_pct: 'Minimum attack strength (%)', distance_penalty: 'Distance penalty' },
-      orderNames: { produce: 'Produce', patrol: 'Patrol', ferry: 'Ferry aircraft', attack: 'Attack', move: 'Move', merge: 'Group', fortify: 'Fortify',
+        min_attack_ratio_pct: 'Minimum attack strength (%)', distance_penalty: 'Distance penalty', supply_cut_weight: 'Supply cut priority' },
+      orderNames: { produce: 'Produce', patrol: 'Patrol', recon: 'Recon', ferry: 'Ferry aircraft', attack: 'Attack', move: 'Move', merge: 'Group', fortify: 'Fortify',
         retreat: 'Retreat', build: 'Build', research: 'Research', refine: 'Adjust refining', other: 'Other' },
       reasonNames: { NotEnoughResources: 'Insufficient resources', NoPath: 'No route',
         InvalidTarget: 'Invalid target', BuildingRequired: 'Building required', TechRequired: 'Research required',
@@ -250,8 +256,129 @@
     if (!save.disabled) update({ scenario: scenario.value, country: country.value, profile });
   });
   disable.addEventListener('click', () => update(null));
+  const duelText = document.documentElement.lang.startsWith('en') ? {
+    title: 'Boss vs Boss', hint: 'Choose two exported profiles. They play twice with the same seed and swap countries.',
+    first: 'Profile A (JSON)', second: 'Profile B (JSON)', limit: 'Match limit (ticks)',
+    start: 'Start duel', running: 'Duel running…', completed: 'Duel completed.',
+    failed: 'The duel could not finish.', invalid: 'Choose two valid JSON profiles.',
+    columns: ['Match', 'Profile A', 'Profile B', 'Result', 'End', 'Simulated time', 'Remaining HP margin (A − B)'],
+    countries: ['Brazil', 'Argentina'], declared: 'Declared by game', tickLimit: 'Tick limit · score',
+    verdict: 'Duel verdict', draw: 'Draw', wins: 'wins', points: 'total VP',
+  } : {
+    title: 'Chefe × Chefe', hint: 'Escolha dois perfis exportados. São duas partidas com a mesma semente e troca de países.',
+    first: 'Perfil A (JSON)', second: 'Perfil B (JSON)', limit: 'Limite por partida (ticks)',
+    start: 'Iniciar duelo', running: 'Duelo em andamento…', completed: 'Duelo concluído.',
+    failed: 'O duelo não pôde ser concluído.', invalid: 'Escolha dois perfis JSON válidos.',
+    columns: ['Partida', 'Perfil A', 'Perfil B', 'Resultado', 'Término', 'Tempo simulado', 'Saldo de HP restante (A − B)'],
+    countries: ['Brasil', 'Argentina'], declared: 'Declarado pelo jogo', tickLimit: 'Limite de ticks · placar',
+    verdict: 'Resultado do duelo', draw: 'Empate', wins: 'vitórias', points: 'PV no total',
+  };
+
+  for (const [id, key] of Object.entries({
+    duelTitle: 'title', duelHint: 'hint', duelFirstLabel: 'first', duelSecondLabel: 'second',
+    duelLimitLabel: 'limit', duelStart: 'start',
+  })) get(id).textContent = duelText[key];
+
+  let duelPending = false;
+  let duelTimer = null;
+
+  function duelCell(tag, value) {
+    const cell = document.createElement(tag);
+    cell.textContent = value;
+    return cell;
+  }
+
+  function renderDuelResults(report) {
+    const games = report.matches;
+    const labels = report.names.map((name, i) => ['A', 'B'][i] + ' · ' + name);
+    const describe = (label, wins, vp) => label + ' · ' + wins + ' ' + duelText.wins + ' · ' + vp + ' ' + duelText.points;
+    get('duelSummary').textContent = [
+      describe(labels[0], games.filter(game => game.outcome > 0).length,
+        games.reduce((total, game) => total + game.victory_points, 0)),
+      describe(labels[1], games.filter(game => game.outcome < 0).length,
+        games.reduce((total, game) => total + game.opponent_victory_points, 0)),
+    ].join(' | ');
+    const decision = report.decision;
+    get('duelSummary').textContent += ' · ' + duelText.verdict + ' — ' + (decision
+      ? labels[decision.winner] + ' (' + text.rankingCriteria[decision.criterion] + ')'
+      : duelText.draw);
+    get('duelColumns').replaceChildren(...duelText.columns.map(title => duelCell('th', title)));
+    get('duelRows').replaceChildren(...games.map((game, index) => {
+      const row = document.createElement('tr');
+      row.append(...[
+        index + 1,
+        duelText.countries[game.side] + ' · ' + game.victory_points,
+        duelText.countries[1 - game.side] + ' · ' + game.opponent_victory_points,
+        game.outcome === 0 ? duelText.draw : labels[game.outcome > 0 ? 0 : 1],
+        game.finished ? duelText.declared : duelText.tickLimit,
+        simulatedTime(game.ticks),
+        game.hp_margin.toLocaleString(document.documentElement.lang),
+      ].map(value => duelCell('td', value)));
+      return row;
+    }));
+    get('duelResults').hidden = false;
+  }
+
+  async function duelRequest(options) {
+    if (duelPending) return;
+    clearTimeout(duelTimer);
+    duelPending = true;
+    get('duelStart').disabled = true;
+    let running = false;
+    try {
+      const report = await request(options, '/duel');
+      running = report?.status === 'running';
+      get('duelResults').hidden = report?.status !== 'completed';
+      if (report?.status === 'completed') renderDuelResults(report);
+      get('duelStatus').textContent = running ? duelText.running : report?.status === 'completed'
+        ? duelText.completed : report?.message || (report?.status === 'failed' ? duelText.failed : '');
+    } catch (error) {
+      get('duelStatus').textContent = error.message;
+    } finally {
+      duelPending = false;
+      get('duelStart').disabled = running;
+      if (running) duelTimer = setTimeout(() => duelRequest(), 1500);
+    }
+  }
+
+  get('duelForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (duelPending || get('duelStart').disabled) return;
+    get('duelStart').disabled = true;
+    let profiles;
+    try {
+      profiles = await Promise.all(['duelFirst', 'duelSecond'].map(async id => {
+        const file = get(id).files[0];
+        if (!file || file.size > 16 * 1024) throw new Error();
+        return JSON.parse(await file.text());
+      }));
+    } catch {
+      get('duelStatus').textContent = duelText.invalid;
+      get('duelStart').disabled = false;
+      return;
+    }
+    await duelRequest({ method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profiles, ticks: Number(get('duelLimit').value) }) });
+  });
+
   const trainForm = get('trainingForm');
   const trainingSource = get('trainingSource');
+  const trainingMode = get('trainingMode');
+  const specialistText = document.documentElement.lang.startsWith('en') ? {
+    label: 'Training mode', general: 'General · both countries', brazil: 'Specialist · Brazil',
+    argentina: 'Specialist · Argentina', needBase: 'Import a base profile above to start.',
+    hint: 'The selected profile plays the chosen country against the base profile. Validation uses new seeds.',
+    seeds: 'Seeds per profile', seedHint: 'One match per seed on the selected country.', start: 'Train specialist',
+  } : {
+    label: 'Tipo de treino', general: 'Geral · dois países', brazil: 'Especialista · Brasil',
+    argentina: 'Especialista · Argentina', needBase: 'Importe um perfil base acima para começar.',
+    hint: 'O candidato joga pelo país escolhido contra o perfil base. A validação usa sementes novas.',
+    seeds: 'Sementes por perfil', seedHint: 'Uma partida por semente no país escolhido.', start: 'Treinar especialista',
+  };
+  get('trainingModeLabel').textContent = specialistText.label;
+  trainingMode.options[0].textContent = specialistText.general;
+  trainingMode.options[1].textContent = specialistText.brazil;
+  trainingMode.options[2].textContent = specialistText.argentina;
   const trainStart = get('trainingStart');
   const trainCancel = get('trainingCancel');
   const trainStatus = get('trainingStatus');
@@ -276,6 +403,7 @@
   }
 
   for (const field of trainForm.querySelectorAll('input, select')) {
+    if (field === trainingMode) continue;
     const key = field.name || 'source';
     const label = field.closest('label');
     const hint = document.createElement('small');
@@ -305,12 +433,20 @@
 
   function renderTrainingSource() {
     const previous = trainingSource.value;
-    const sources = [new Option(text.fresh, 'fresh')];
+    const specialized = trainingMode.value !== '';
+    const sources = specialized ? [] : [new Option(text.fresh, 'fresh')];
     if (profile) sources.push(new Option(text.selected + ' · ' + profile.name, 'selected'));
     if (report?.result) sources.push(new Option(text.last + ' · ' + report.result.profile.name, 'last'));
     trainingSource.replaceChildren(...sources);
-    trainingSource.value = sources.some(option => option.value === previous) ? previous : 'fresh';
-    trainStart.textContent = trainingSource.value === 'fresh' ? text.trainStart : text.resume;
+    trainingSource.value = sources.some(option => option.value === previous) ? previous : sources[0]?.value ?? '';
+    get('trainingModeHint').textContent = specialized
+      ? (sources.length ? specialistText.hint : specialistText.needBase) : '';
+    get('trainingPairsLabel').textContent = specialized ? specialistText.seeds : text.pairs;
+    get('training-tip-pairs').textContent = specialized ? specialistText.seedHint : text.help.pairs;
+    trainStart.textContent = specialized ? specialistText.start
+      : trainingSource.value === 'fresh' ? text.trainStart : text.resume;
+    trainStart.disabled = trainingBusy || ['running', 'cancelling'].includes(report?.status)
+      || (specialized && !trainingSource.value);
   }
 
   function appendStatistic(container, label, content) {
@@ -377,6 +513,17 @@
     appendStatistic(details, text.orders, formatCounts(strategy.orders, orderName));
     appendStatistic(details, text.refusals, formatCounts(strategy.rejections, rejectionName));
     appendStatistic(details, text.targets, formatCounts(strategy.targets));
+    if (strategy.recon_targets) appendStatistic(details, text.reconTargets, formatCounts(strategy.recon_targets));
+    if (Number.isFinite(strategy.enemy_units_losing_supply_after_capture)) {
+      appendStatistic(details, text.supplyLosses, String(strategy.enemy_units_losing_supply_after_capture));
+    }
+    if (strategy.aviation) {
+      const air = strategy.aviation;
+      appendStatistic(details, text.aviationDamage, String(air.enemy_hp_lost));
+      appendStatistic(details, text.aviationLoss, String(air.own_hp_lost));
+      appendStatistic(details, text.aviationFuel, String(air.fuel_reserved_liters - air.fuel_refunded_liters));
+      appendStatistic(details, text.aviationIntel, String(air.identified_units));
+    }
     appendStatistic(details, text.remaining, match.units_left + ' × ' + match.opponent_units_left);
     return details;
   }
@@ -392,6 +539,7 @@
       const overview = [label, m.wins + ' ' + text.wins, m.draws + ' ' + text.draws,
         m.losses + ' ' + text.losses, text.margin + ' ' + m.mean_vp_margin];
       if (candidate.index) overview.push(text.candidateComparison[candidate.comparison]);
+      if (candidate.criterion) overview.push(text.rankingCriteria[candidate.criterion]);
       if (candidate.selected) overview.push(text.selectedCandidate);
       const entry = createDetails(epochKey + ':candidate:' + candidate.index, overview.join(' · '), open);
       const changes = Object.entries(candidate.changes).map(([key, [from, to]]) =>
@@ -434,7 +582,8 @@
     section.hidden = !comparison;
     if (!comparison) return;
     get('trainingComparisonTitle').textContent = text.comparisonTitle;
-    get('trainingVerdict').textContent = text.verdicts[comparison.verdict];
+    get('trainingVerdict').textContent = text.verdicts[comparison.verdict]
+      + (comparison.criterion ? ' · ' + text.rankingCriteria[comparison.criterion] : '');
     get('trainingComparisonNote').textContent = comparison.same_weights
       ? text.equalWeights + ' ' + text.comparable : text.comparable;
     const headers = [text.metric, text.initialProfile, text.finalProfile].map(label => {
@@ -451,6 +600,7 @@
       [text.pointsWins, summary => summary.wins - summary.declared_wins],
       [text.averageMargin, summary => summary.mean_vp_margin.toLocaleString(document.documentElement.lang)],
       [text.meanWinTime, summary => summary.mean_win_ticks == null ? '–' : simulatedTime(summary.mean_win_ticks)],
+      [text.rankingCriteria.hp, summary => summary.mean_hp_margin?.toLocaleString(document.documentElement.lang) ?? '–'],
     ];
     get('trainingComparisonRows').replaceChildren(...fields.map(([label, value]) => {
       const row = document.createElement('tr');
@@ -472,7 +622,6 @@
     const inProgress = status === 'running' || status === 'cancelling';
     const history = report?.history || [];
     renderTrainingSource();
-    trainStart.disabled = inProgress || trainingBusy;
     trainCancel.disabled = status !== 'running' || trainingBusy;
     for (const input of trainForm.querySelectorAll('input, select')) input.disabled = inProgress;
     progress.hidden = !report;
@@ -535,9 +684,14 @@
     const settings = Object.fromEntries([...new FormData(trainForm)].map(([key, value]) => [key, Number(value)]));
     if (trainingSource.value === 'selected') settings.seed_profile = profile;
     if (trainingSource.value === 'last') settings.seed_profile = report?.result?.profile;
+    if (trainingMode.value !== '') {
+      if (!settings.seed_profile) return;
+      settings.specialist_side = Number(trainingMode.value);
+    }
     trainingRequest({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
   });
   trainingSource.addEventListener('change', renderTrainingSource);
+  trainingMode.addEventListener('change', renderTrainingSource);
   trainCancel.addEventListener('click', () => trainingRequest({ method: 'DELETE' }));
   get('trainingUse').addEventListener('click', () => {
     if (!report?.result) return;
@@ -552,7 +706,8 @@
     const url = URL.createObjectURL(new Blob([JSON.stringify(report.result.profile, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'boss-policy.json';
+    const side = report.result.specialist_side;
+    link.download = side === 0 ? 'boss-brasil.json' : side === 1 ? 'boss-argentina.json' : 'boss-policy.json';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
@@ -560,5 +715,6 @@
   document.querySelector('[data-section="botsPanel"]').addEventListener('click', () => {
     load();
     trainingRequest();
+    duelRequest();
   });
 })();

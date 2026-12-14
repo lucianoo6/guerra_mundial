@@ -1,3 +1,5 @@
+mod duel;
+
 use super::{error, require_admin, ApiError, Metrics, Profile};
 use crate::AppState;
 use axum::{
@@ -28,11 +30,15 @@ struct Settings {
     ticks: u32,
     validation_ticks: u32,
     seed_profile: Option<Profile>,
+    specialist_side: Option<u8>,
 }
 
 impl Settings {
     fn valid(&self) -> bool {
         self.seed_profile.as_ref().is_none_or(Profile::is_valid)
+            && self
+                .specialist_side
+                .is_none_or(|side| side <= 1 && self.seed_profile.is_some())
             && (1..=12).contains(&self.epochs)
             && (2..=8).contains(&self.population)
             && (1..=4).contains(&self.pairs)
@@ -41,7 +47,7 @@ impl Settings {
             && u64::from(self.epochs)
                 * u64::from(self.population)
                 * u64::from(self.pairs)
-                * 2
+                * if self.specialist_side.is_some() { 1 } else { 2 }
                 * u64::from(self.ticks)
                 <= 6_000_000
     }
@@ -76,6 +82,8 @@ struct Candidate {
     index: u32,
     selected: bool,
     comparison: Verdict,
+    #[serde(default)]
+    criterion: Option<String>,
     changes: std::collections::BTreeMap<String, [i32; 2]>,
     metrics: Metrics,
     matches: Vec<CandidateMatch>,
@@ -97,6 +105,8 @@ struct ComparisonSide {
     declared_wins: u32,
     declared_losses: u32,
     tick_limits: u32,
+    #[serde(default)]
+    mean_hp_margin: Option<f64>,
     mean_win_ticks: Option<f64>,
 }
 
@@ -114,12 +124,16 @@ struct Comparison {
     #[serde(rename = "final")]
     final_profile: ComparisonSide,
     verdict: Verdict,
+    #[serde(default)]
+    criterion: Option<String>,
     same_weights: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 struct ResultData {
     profile: Profile,
+    #[serde(default)]
+    specialist_side: Option<u8>,
     total: u32,
     accepted: u64,
     rejected: u64,
@@ -134,7 +148,7 @@ struct ResultData {
 #[serde(tag = "event", rename_all = "snake_case")]
 enum Event {
     Epoch(Epoch),
-    Done(ResultData),
+    Done(Box<ResultData>),
     Cancelled,
 }
 
@@ -151,6 +165,7 @@ struct Report {
 struct Training {
     report: Option<Report>,
     cancel: Option<oneshot::Sender<()>>,
+    duel: Option<duel::Report>,
 }
 
 fn report_path() -> PathBuf {
@@ -166,6 +181,7 @@ fn training() -> &'static Mutex<Training> {
         Mutex::new(Training {
             report,
             cancel: None,
+            duel: None,
         })
     })
 }
@@ -192,7 +208,7 @@ fn unavailable() -> ApiError {
     )
 }
 
-fn prepare(settings: &Settings) -> Result<Command, ApiError> {
+fn simulator_executable() -> Result<PathBuf, ApiError> {
     let executable = std::env::var_os("BOT_TRAIN_SIMULATOR")
         .map_or_else(
             || {
@@ -209,6 +225,11 @@ fn prepare(settings: &Settings) -> Result<Command, ApiError> {
             "Compile o executável bot_sim ao lado do servidor.",
         ));
     }
+    Ok(executable)
+}
+
+fn prepare(settings: &Settings) -> Result<Command, ApiError> {
+    let executable = simulator_executable()?;
     let python = std::env::var_os("BOT_TRAIN_PYTHON").unwrap_or_else(|| {
         if cfg!(windows) {
             "python".into()
@@ -239,6 +260,9 @@ fn prepare(settings: &Settings) -> Result<Command, ApiError> {
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .kill_on_drop(true);
+    if let Some(side) = settings.specialist_side {
+        command.args(["--specialist-side", &side.to_string()]);
+    }
     #[cfg(windows)]
     command.creation_flags(0x0800_0000 | 0x0000_4000); // Sem janela, prioridade abaixo da normal.
     Ok(command)
@@ -328,7 +352,7 @@ async fn observe(
                 let Ok(Some(line)) = line else { break };
                 match serde_json::from_str::<Event>(&line) {
                     Ok(Event::Epoch(epoch)) => record_epoch(epoch),
-                    Ok(Event::Done(done)) if done.profile.is_valid() => result = Some(done),
+                    Ok(Event::Done(done)) if done.profile.is_valid() => result = Some(*done),
                     _ => {}
                 }
             }
@@ -383,6 +407,12 @@ async fn start(
             "Já existe um treino em andamento.",
         ));
     }
+    if job.duel.as_ref().is_some_and(duel::Report::running) {
+        return Err(error(
+            StatusCode::CONFLICT,
+            "Já existe um duelo em andamento.",
+        ));
+    }
     let child = prepare(&settings)?.spawn().map_err(|err| {
         error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -420,10 +450,12 @@ async fn cancel(
 }
 
 pub(super) fn routes() -> Router<AppState> {
-    Router::new().route(
-        "/api/admin/bots/training",
-        get(get_report).post(start).delete(cancel),
-    )
+    Router::new()
+        .route(
+            "/api/admin/bots/training",
+            get(get_report).post(start).delete(cancel),
+        )
+        .merge(duel::routes())
 }
 
 #[cfg(test)]
@@ -439,6 +471,7 @@ mod tests {
             ticks: 10000,
             validation_ticks: 20000,
             seed_profile: None,
+            specialist_side: None,
         };
         assert!(settings.valid());
         settings.epochs = 12;

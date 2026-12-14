@@ -9,7 +9,7 @@ mod air;
 mod air_intercept;
 mod combat;
 mod conquest;
-mod economy;
+pub(crate) mod economy;
 mod movement;
 mod ordnance;
 #[cfg(test)]
@@ -231,6 +231,7 @@ pub fn tick(state: &mut GameState) {
     missiles(state);
     combat(state);
     capture(state);
+    state.sample_boss_air_detection();
     check_victory(state);
 }
 
@@ -380,14 +381,16 @@ fn apply_combat_damage(
     let hp_lost = hp_before - hp_after.max(0);
     let owner = unit.owner;
     let lethal = hp_after <= 0;
-    let attackers: BTreeSet<_> = if lethal {
-        attackers
-            .into_iter()
-            .filter(|(attacker, _)| !state.are_allied(*attacker, owner))
-            .collect()
+    let mut hostile = attackers
+        .into_iter()
+        .filter(|(attacker, _)| !state.are_allied(*attacker, owner));
+    let source = hostile.next();
+    let attackers = if lethal {
+        source.into_iter().chain(hostile).collect::<BTreeSet<_>>()
     } else {
         BTreeSet::new()
     };
+    let air_source = source.and_then(|(player, army)| Some((player, army?)));
     let army = if lethal {
         state.army_of_unit(unit_id)
     } else {
@@ -423,6 +426,7 @@ fn apply_combat_damage(
         }
         state.push_intel_report(owner, province, "Baixa Própria", false, identified);
     }
+    state.record_air_damage(unit_id, hp_lost as u64, air_source);
     if let Some(unit) = state.units.get_mut(&unit_id) {
         unit.hp = hp_after;
     }

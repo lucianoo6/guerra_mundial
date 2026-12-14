@@ -1,5 +1,7 @@
 use crate::config::GameConfig;
 use serde::{Deserialize, Serialize};
+mod air_feedback;
+pub use air_feedback::AirFeedback;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 mod movement;
@@ -618,25 +620,24 @@ pub struct GameState {
     /// Estado interno do PRNG determinístico (xorshift64*).
     #[serde(default)]
     pub rng_state: u64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub air_feedback: BTreeMap<PlayerId, AirFeedback>,
 }
 
 impl GameState {
     pub fn unit_definition_id(&self, unit_id: UnitId) -> Option<&str> {
         self.unit_definitions.get(&unit_id).map(String::as_str)
     }
-
     pub fn stats_for_unit(&self, unit: &Unit) -> &crate::config::UnitStats {
         self.config
             .definition_stats(self.unit_definition_id(unit.id), unit.kind)
     }
-
     pub fn army_of_unit(&self, unit: UnitId) -> Option<ArmyId> {
         self.armies
             .values()
             .find(|a| a.units.contains(&unit))
             .map(|a| a.id)
     }
-
     pub fn spawn_army_for_unit(&mut self, unit: Unit) -> ArmyId {
         let uid = unit.id;
         let owner = unit.owner;
@@ -675,7 +676,6 @@ impl GameState {
         );
         aid
     }
-
     /// Classifica a aresta `from -> to` como `Road`, `SeaLane` ou `AmphibiousLink`.
     pub fn edge_type(&self, from: ProvinceId, to: ProvinceId) -> Option<EdgeType> {
         let a = self.provinces.get(&from)?;

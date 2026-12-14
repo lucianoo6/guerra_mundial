@@ -15,7 +15,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 INITIAL = {
     "open_vp": 30, "enemy_bonus": 25, "neutral_bonus": 15,
-    "defended_vp": 20, "min_attack_ratio_pct": 110, "distance_penalty": 0,
+    "defended_vp": 20, "min_attack_ratio_pct": 110, "distance_penalty": 0, "supply_cut_weight": 15,
     "ground_reserve_pct": 125, "aviation_reserve_pct": 125, "refine_revenue_pct": 100,
 }
 
@@ -36,11 +36,6 @@ class Trial:
                 sum(r["vp_margin"] for r in self.results) / len(outcomes), 3
             ),
         }
-
-    def rank(self):
-        m = self.metrics()
-        return m["wins"] - m["losses"], m["mean_vp_margin"]
-
 
 class TrainingCancelled(Exception):
     """O operador cancelou o treino."""
@@ -74,11 +69,12 @@ def simulator_output(executable, runs, cancel):
                 process.communicate()
 
 
-def simulate(executable, weights, seeds, ticks, cancel):
+def simulate(executable, weights, seeds, ticks, cancel, specialist_side=None, opponent=None):
     runs = [
-        {"weights": weights, "seed": seed, "side": side, "max_ticks": ticks}
+        {"weights": weights, "seed": seed, "side": side, "max_ticks": ticks,
+         "opponent_weights": opponent}
         for seed in seeds
-        for side in (0, 1)
+        for side in ((0, 1) if specialist_side is None else (specialist_side,))
     ]
     return Trial(weights, simulator_output(executable, runs, cancel))
 
@@ -114,6 +110,7 @@ def validation_summary(trial):
         **trial.metrics(),
         "declared_wins": len(declared_wins),
         "declared_losses": len(declared_losses),
+        "mean_hp_margin": sum(r["hp_margin"] for r in trial.results) / len(trial.results),
         "tick_limits": sum(not r["finished"] for r in trial.results),
         "mean_win_ticks": (
             sum(r["ticks"] for r in declared_wins) / len(declared_wins)
@@ -122,44 +119,43 @@ def validation_summary(trial):
     }
 
 
-def compare_validation(initial, final):
-    previous = validation_summary(initial)
-    current = validation_summary(final)
-
-    def rank(summary):
-        return (
-            summary["declared_wins"], -summary["declared_losses"],
-            summary["wins"] - summary["losses"], summary["mean_vp_margin"],
-        )
-
-    changes = [
-        new["ticks"] - old["ticks"]
+def compare_trials(initial, final):
+    before = validation_summary(initial)
+    after = validation_summary(final)
+    time_saved = sum(
+        old["ticks"] - new["ticks"]
         for old, new in zip(initial.results, final.results, strict=True)
         if old["finished"] and new["finished"] and old["outcome"] == new["outcome"] == 1
-    ]
-    # Duração só desempata em partidas vencidas pelos dois perfis no mesmo lado e semente.
-    before_rank, after_rank = rank(previous), rank(current)
-    verdict = (
-        "better" if after_rank > before_rank or (after_rank == before_rank and sum(changes) < 0)
-        else "worse" if after_rank < before_rank or sum(changes) > 0
-        else "equal"
     )
+    for criterion, difference in (
+        ("declared_wins", after["declared_wins"] - before["declared_wins"]),
+        ("vp", after["mean_vp_margin"] - before["mean_vp_margin"]),
+        ("time", time_saved),
+        ("hp", after["mean_hp_margin"] - before["mean_hp_margin"]),
+    ):
+        if difference:
+            return ("better" if difference > 0 else "worse"), criterion
+    return "equal", None
+
+
+def compare_validation(initial, final):
+    verdict, criterion = compare_trials(initial, final)
     return {
-        "initial": previous, "final": current, "verdict": verdict,
+        "initial": validation_summary(initial), "final": validation_summary(final),
+        "verdict": verdict, "criterion": criterion,
         "same_weights": initial.weights == final.weights,
     }
 
 
 def describe_candidates(trials, best):
     baseline = trials[0]
-    baseline_rank = baseline.rank()
     rows = []
     for index, trial in enumerate(trials):
-        rank = trial.rank()
+        verdict, criterion = compare_trials(baseline, trial)
         rows.append({
             "index": index,
             "selected": trial is best,
-            "comparison": "better" if rank > baseline_rank else "worse" if rank < baseline_rank else "equal",
+            "comparison": verdict, "criterion": criterion,
             "changes": {key: [baseline.weights[key], value] for key, value in trial.weights.items()
                         if baseline.weights[key] != value},
             "metrics": trial.metrics(),
@@ -174,6 +170,15 @@ def train(args, cancel, source):
     weights = source["weights"].copy() if source else INITIAL.copy()
     initial_weights = weights.copy()
     name = args.name or (source["name"] if source else "Chefe treinado")
+    if args.specialist_side is not None:
+        suffix = " · " + ("Brasil", "Argentina")[args.specialist_side]
+        if not name.endswith(suffix):
+            name = name[:80 - len(suffix)].rstrip() + suffix
+
+    def evaluate(weights, seeds, ticks):
+        opponent = initial_weights if args.specialist_side is not None else None
+        return simulate(args.simulator, weights, seeds, ticks, cancel, args.specialist_side, opponent)
+
     total = 0
     start = time.monotonic()
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
@@ -182,10 +187,13 @@ def train(args, cancel, source):
             seeds = [rng.getrandbits(63) for _ in range(args.pairs)]
             candidates = [weights] + [mutate(weights, rng) for _ in range(args.population - 1)]
             trials = list(pool.map(
-                lambda w: simulate(args.simulator, w, seeds, args.ticks, cancel),
+                lambda w: evaluate(w, seeds, args.ticks),
                 candidates,
             ))
-            best = max(trials, key=Trial.rank)
+            best = trials[0]
+            for candidate in trials[1:]:
+                if compare_trials(best, candidate)[0] == "better":
+                    best = candidate
             simulated_ticks = sum(result["ticks"] for trial in trials for result in trial.results)
             # Em 1× o jogo executa um tick por segundo.
             speed_x = round(simulated_ticks / (time.monotonic() - epoch_start), 1)
@@ -206,10 +214,10 @@ def train(args, cancel, source):
                 )
 
     seeds = [rng.getrandbits(63) for _ in range(args.pairs)]
-    trial = simulate(args.simulator, weights, seeds, args.validation_ticks, cancel)
+    trial = evaluate(weights, seeds, args.validation_ticks)
     starting_trial = trial
     if initial_weights != weights:
-        starting_trial = simulate(args.simulator, initial_weights, seeds, args.validation_ticks, cancel)
+        starting_trial = evaluate(initial_weights, seeds, args.validation_ticks)
         total += len(starting_trial.results)
     comparison = compare_validation(starting_trial, trial)
     validation = trial.metrics()
@@ -218,7 +226,7 @@ def train(args, cancel, source):
     accepted = sum(r["accepted"] for r in trial.results)
     rejected = sum(r["rejected"] for r in trial.results)
     if args.json_events:
-        emit("done", profile=profile, total=total, accepted=accepted, rejected=rejected,
+        emit("done", profile=profile, specialist_side=args.specialist_side, total=total, accepted=accepted, rejected=rejected,
              strategy={"weights": trial.weights, "matches": trial.results}, comparison=comparison,
              elapsed=round(time.monotonic() - start, 2))
     else:
@@ -248,7 +256,7 @@ def validate_source(profile):
     weights = profile.get("weights")
     if not isinstance(name, str) or not name.strip() or len(name) > 80 or not name.isprintable():
         raise ValueError("Nome do perfil inválido.")
-    if not isinstance(weights, dict) or not INITIAL.keys() - FUEL_WEIGHTS <= weights.keys() <= INITIAL.keys():
+    if not isinstance(weights, dict) or not INITIAL.keys() - FUEL_WEIGHTS - {"supply_cut_weight"} <= weights.keys() <= INITIAL.keys():
         raise ValueError("O perfil precisa conter todos os pesos esperados.")
     for key, value in weights.items():
         low, high = weight_bounds(key)
@@ -270,6 +278,7 @@ def main():
     parser.add_argument("--validation-ticks", type=positive, default=20000)
     parser.add_argument("--workers", type=positive, default=2)
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--specialist-side", choices=(0, 1), type=int, help="0 Brasil, 1 Argentina")
     parser.add_argument("--json-events", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     args.simulator = args.simulator.resolve()
@@ -282,6 +291,8 @@ def main():
         source = validate_source(json.loads(raw))
     except (OSError, ValueError) as error:
         parser.error(str(error))
+    if args.specialist_side is not None and source is None:
+        parser.error("Escolha um perfil base para especializar.")
     cancel = threading.Event()
     if args.json_events:
         threading.Thread(target=stop_on_input, args=(cancel,), daemon=True).start()

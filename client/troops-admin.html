@@ -68,10 +68,31 @@ button:hover:not(:disabled){border-color:var(--gold)}:focus-visible{outline:2px 
     </div>
   </form>
   <p id="bossStatus" class="status" role="status"></p>
+  <section class="config-section" aria-labelledby="duelTitle">
+    <h3 id="duelTitle">Chefe × Chefe</h3>
+    <p id="duelHint" class="config-note"></p>
+    <form id="duelForm">
+      <div class="fields">
+        <label><span id="duelFirstLabel">Perfil A</span><input id="duelFirst" type="file" accept=".json,application/json" required></label>
+        <label><span id="duelSecondLabel">Perfil B</span><input id="duelSecond" type="file" accept=".json,application/json" required></label>
+        <label><span id="duelLimitLabel">Limite por partida (ticks)</span><input id="duelLimit" type="number" min="500" max="100000" value="52000" required></label>
+      </div>
+      <div class="actions"><button id="duelStart" type="submit">Iniciar duelo</button></div>
+    </form>
+    <p id="duelStatus" class="status" role="status"></p>
+    <div id="duelResults" class="training-results" hidden>
+      <p id="duelSummary"></p>
+      <table>
+        <thead><tr id="duelColumns"></tr></thead>
+        <tbody id="duelRows"></tbody>
+      </table>
+    </div>
+  </section>
   <section class="config-section" aria-labelledby="trainingTitle">
     <h3 id="trainingTitle">Treinar bot</h3>
     <form id="trainingForm">
       <div class="fields">
+        <label><span id="trainingModeLabel">Tipo de treino</span><select id="trainingMode"><option value="">Geral</option><option value="0">Brasil</option><option value="1">Argentina</option></select></label>
         <label><span id="trainingSourceLabel">Perfil inicial</span><select id="trainingSource"></select></label>
         <label><span id="trainingEpochsLabel">Épocas</span><input name="epochs" type="number" min="1" max="12" value="2" required></label>
         <label><span id="trainingPopulationLabel">Perfis por época</span><input name="population" type="number" min="2" max="8" value="3" required></label>
@@ -79,6 +100,7 @@ button:hover:not(:disabled){border-color:var(--gold)}:focus-visible{outline:2px 
         <label><span id="trainingTicksLabel">Limite por partida de treino (ticks)</span><input name="ticks" type="number" min="500" max="50000" value="4500" required></label>
         <label><span id="trainingValidationTicksLabel">Limite por partida de teste final (ticks)</span><input name="validation_ticks" type="number" min="500" max="100000" value="6500" required></label>
       </div>
+      <p id="trainingModeHint" class="config-note"></p>
       <div class="actions">
         <button id="trainingStart" type="submit">Iniciar treino</button>
         <button id="trainingCancel" type="button" class="edit-btn" disabled>Cancelar</button>

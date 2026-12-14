@@ -36,6 +36,9 @@ pub(super) fn launch(
         .ok_or(CommandError::NotEnoughResources)?;
     pl.fuel_aviation -= fuel;
     pl.ordnance.bombs -= bombs;
+    if let Some(report) = state.boss_air_feedback(player) {
+        report.fuel_reserved_liters = report.fuel_reserved_liters.saturating_add(fuel);
+    }
     if let Some(a) = state.armies.get_mut(&army) {
         a.stance = ArmyStance::Normal;
         a.paused = false;

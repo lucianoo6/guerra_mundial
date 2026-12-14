@@ -8,6 +8,16 @@ pub(super) fn supplied_provinces(
     player: PlayerId,
     contested: &BTreeSet<ProvinceId>,
 ) -> BTreeSet<ProvinceId> {
+    supply_network(state, player, contested, None)
+}
+
+pub(crate) fn supply_network(
+    state: &GameState,
+    player: PlayerId,
+    contested: &BTreeSet<ProvinceId>,
+    visible_buildings: Option<&BTreeSet<ProvinceId>>,
+) -> BTreeSet<ProvinceId> {
+    let knows_buildings = |id| visible_buildings.is_none_or(|known| known.contains(&id));
     let mut seeds: Vec<ProvinceId> = state
         .players
         .get(&player)
@@ -28,7 +38,7 @@ pub(super) fn supplied_provinces(
 
     // Depósitos de suprimento operacionais (J5) atuam como centros avançados de abastecimento.
     for p in state.provinces.values() {
-        if p.owner == Some(player) && !contested.contains(&p.id) {
+        if p.owner == Some(player) && !contested.contains(&p.id) && knows_buildings(p.id) {
             let has_hub = p
                 .buildings
                 .values()
@@ -65,7 +75,8 @@ pub(super) fn supplied_provinces(
         let Some(p) = state.provinces.get(&cur) else {
             continue;
         };
-        let cur_has_port = !p.is_sea && p.has_operational_building(BuildingKind::Port);
+        let cur_has_port =
+            !p.is_sea && knows_buildings(p.id) && p.has_operational_building(BuildingKind::Port);
         for nb in &p.neighbors {
             let nb_idx = nb.id as usize;
             if nb_idx > max_id || visited[nb_idx] || contested.contains(&nb.id) {
@@ -80,6 +91,7 @@ pub(super) fn supplied_provinces(
             } else if p.is_sea {
                 // Do mar para terra: exige província aliada com Porto operacional.
                 np.owner.is_some_and(|o| state.are_allied(player, o))
+                    && knows_buildings(np.id)
                     && np.has_operational_building(BuildingKind::Port)
             } else {
                 // Entroncamentos conectam os trechos entre províncias aliadas.
@@ -94,6 +106,17 @@ pub(super) fn supplied_provinces(
         }
     }
     reached
+}
+
+pub(crate) fn location_has_supply(
+    provinces: &BTreeMap<ProvinceId, Province>,
+    network: &BTreeSet<ProvinceId>,
+    location: ProvinceId,
+) -> bool {
+    network.contains(&location)
+        || provinces
+            .get(&location)
+            .is_some_and(|p| p.neighbors.iter().any(|nb| network.contains(&nb.id)))
 }
 
 pub(crate) fn province_income_and_unit_upkeep(
@@ -240,12 +263,7 @@ pub(super) fn economy_and_supply(state: &mut GameState) {
 
     let is_supplied = |owner: PlayerId, loc: ProvinceId| -> bool {
         if let Some(net) = supply_nets.get(&owner) {
-            let in_net = net.contains(&loc);
-            let adj_to_net = state
-                .provinces
-                .get(&loc)
-                .is_some_and(|p| p.neighbors.iter().any(|nb| net.contains(&nb.id)));
-            in_net || adj_to_net
+            location_has_supply(&state.provinces, net, loc)
         } else {
             false
         }

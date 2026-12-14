@@ -10,6 +10,7 @@ mod aviation;
 mod policy;
 mod recruitment;
 mod refining;
+mod supply;
 pub use policy::{active_bot, BotPolicy};
 
 const TECH_PRIORITY: &[&str] = &[
@@ -36,7 +37,8 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
 
     let boss_policy = state.config.boss_policies.get(&player).copied();
     let policy = boss_policy.unwrap_or_default();
-    let visible_units = boss_policy.map(|_| state.visible_for(player).units);
+    let view = boss_policy.map(|_| state.visible_for(player));
+    let visible_units = view.as_ref().map(|view| &view.units);
     let mut cmds = Vec::new();
     let mut res = me.resources;
 
@@ -87,6 +89,8 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
             contested_provs.insert(pid);
         }
     }
+
+    let mut supply_targets = supply::Targets::new(state, player, view.as_ref(), &contested_provs);
 
     // 2) Diplomacia: aceitar/propor/romper alianças (sem nunca travar vitória final).
     decide_diplomacy(state, player, &my_provs, &mut cmds);
@@ -202,7 +206,7 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
         .filter(|o| o.owner == player)
         .count();
     let max_queue = (my_provs.len() / 4).clamp(1, 3);
-    if let Some(visible) = &visible_units {
+    if let Some(visible) = visible_units {
         recruitment::recruit(
             state,
             me,
@@ -352,11 +356,24 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
                 .get(id)
                 .is_some_and(|unit| unit.kind == UnitKind::Aircraft)
         }) {
-            let combat_order = visible_units.as_ref().and_then(|visible| {
+            let combat_order = visible_units.and_then(|visible| {
                 aviation::combat_order(state, army, visible, aviation_fuel, bombs)
             });
-            let flight =
-                combat_order.or_else(|| aviation::order(state, army, &frontier, aviation_fuel));
+            let is_recon_helicopter = view.is_some()
+                && army.units.iter().all(|id| {
+                    state
+                        .units
+                        .get(id)
+                        .is_some_and(|u| state.stats_for_unit(u).low_flight)
+                });
+            let flight = combat_order.or_else(|| {
+                if is_recon_helicopter {
+                    let provinces = &view.as_ref()?.provinces;
+                    aviation::reconnaissance_order(state, army, &frontier, provinces, aviation_fuel)
+                } else {
+                    aviation::order(state, army, &frontier, aviation_fuel)
+                }
+            });
             if let Some((order, fuel)) = flight {
                 if matches!(order, Command::BombardPoint { .. }) {
                     bombs -= army.units.len() as u32;
@@ -428,6 +445,12 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
         let mut best_target: Option<(i64, ProvinceId, bool)> = None; // (score, id, is_enemy)
         let mut threatened_by_stronger = false;
 
+        let can_capture = army.units.iter().any(|id| {
+            state
+                .units
+                .get(id)
+                .is_some_and(|unit| unit.kind == UnitKind::Infantry)
+        });
         for nb in &cur_prov.neighbors {
             if state.edge_type(army.location, nb.id).is_none() {
                 continue;
@@ -445,6 +468,11 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
             let is_enemy = np.owner.is_some();
             let distance = i64::from(nb.km) * i64::from(policy.distance_penalty) / 100;
             let vp = i64::from(np.victory_points);
+            let supply_bonus = if can_capture && policy.supply_cut_weight > 0 {
+                supply_targets.score(nb.id) * i64::from(policy.supply_cut_weight)
+            } else {
+                0
+            };
             if foe_hp == 0 {
                 // Província indefesa: prioriza províncias-chave (alto VP) e inimigas!
                 let score = vp * i64::from(policy.open_vp)
@@ -453,7 +481,8 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
                     } else {
                         policy.neutral_bonus
                     })
-                    - distance;
+                    - distance
+                    + supply_bonus;
                 if best_target.is_none_or(|(bs, _, _)| score > bs) {
                     best_target = Some((score, nb.id, is_enemy));
                 }
@@ -463,7 +492,8 @@ pub fn decide_bot_commands(state: &GameState, player: PlayerId) -> Vec<Command> 
                 // Ataque em vantagem (>= 1.1x HP do defensor).
                 let score = vp * i64::from(policy.defended_vp)
                     + (i64::from(army_hp) - i64::from(foe_hp)) / 10
-                    - distance;
+                    - distance
+                    + supply_bonus;
                 if best_target.is_none_or(|(bs, _, _)| score > bs) {
                     best_target = Some((score, nb.id, true));
                 }

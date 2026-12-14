@@ -31,7 +31,7 @@
     "game-core/src/commands.rs": 1863,
     "game-core/src/config.rs": 1122,
     "game-core/src/model.rs": 1377,
-    "game-core/src/view.rs": 1195,
+    "game-core/src/view.rs": 1113,
     "server/src/main.rs": 1412,
     "server/src/matches.rs": 1157
   }

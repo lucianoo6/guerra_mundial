@@ -78,6 +78,84 @@ pub(super) fn order(
         })
 }
 
+/// O reconhecimento acompanha os corredores de avanço e evita repetir o último sobrevoo.
+pub(super) fn reconnaissance_order(
+    state: &GameState,
+    army: &Army,
+    frontier: &BTreeSet<ProvinceId>,
+    visible_provinces: &BTreeMap<ProvinceId, crate::view::ProvinceView>,
+    fuel_available: i64,
+) -> Option<(Command, i64)> {
+    if army.refuel_ticks_left > 0 {
+        return None;
+    }
+    let home = state.provinces.get(&army.location)?;
+    let origin = *state.config.air_centers.get(&home.id)?;
+    let player = state.players.get(&army.owner)?;
+    let mut corridors = frontier.clone();
+    corridors.extend(
+        state
+            .armies
+            .values()
+            .filter(|a| a.owner == army.owner && a.id != army.id)
+            .filter(|a| {
+                a.units.iter().any(|id| {
+                    state
+                        .units
+                        .get(id)
+                        .is_some_and(|u| u.kind == UnitKind::Infantry)
+                })
+            })
+            .filter_map(|a| a.movement.as_ref()?.path.back().copied()),
+    );
+    let recent: BTreeMap<_, _> = player
+        .intel_reports
+        .iter()
+        .filter(|report| report.category == "Reconhecimento Aéreo")
+        .map(|report| (report.province, report.tick))
+        .collect();
+    let mut targets = BTreeSet::new();
+    for site in corridors {
+        let Some(province) = state.provinces.get(&site) else {
+            continue;
+        };
+        for id in std::iter::once(site).chain(province.neighbors.iter().map(|n| n.id)) {
+            let Some(p) = visible_provinces.get(&id) else {
+                continue;
+            };
+            if p.is_sea || state.road_junctions.contains(&id) || id == home.id {
+                continue;
+            }
+            let Some(&point) = state.config.air_centers.get(&id) else {
+                continue;
+            };
+            targets.insert((
+                p.owner
+                    .is_some_and(|owner| state.are_allied(army.owner, owner)),
+                state
+                    .air_feedback
+                    .get(&army.owner)
+                    .and_then(|report| report.losses_by_target.get(&id))
+                    .copied()
+                    .unwrap_or(0),
+                recent.get(&id).copied(),
+                p.visible,
+                air_point_distance_km(origin, point),
+                id,
+            ));
+        }
+    }
+    targets.into_iter().find_map(|(_, _, _, _, _, target)| {
+        let order = Command::FlyToPoint {
+            army: army.id,
+            point: *state.config.air_centers.get(&target)?,
+            patrol: false,
+        };
+        let fuel = planned_fuel(state, army.owner, &order).ok()?;
+        (fuel <= fuel_available).then_some((order, fuel))
+    })
+}
+
 /// O chefe considera alvos identificados e usa as mesmas validações do jogador.
 pub(super) fn combat_order(
     state: &GameState,
@@ -226,5 +304,75 @@ mod tests {
             state.armies[&id].air_mission.as_ref().unwrap().kind,
             AirMissionKind::Patrol
         );
+    }
+    #[test]
+    fn reconhecimento_muda_de_alvo_depois_de_sobrevoar() {
+        let mut state = GameState::demo();
+        state.config.air_centers =
+            BTreeMap::from([(1, [0, 0]), (2, [100_000, 0]), (3, [200_000, 0])]);
+        state
+            .config
+            .units
+            .get_mut(&UnitKind::Aircraft)
+            .unwrap()
+            .flight_range_km = 300;
+        state.players.get_mut(&1).unwrap().fuel_aviation = 100_000;
+        state.provinces.get_mut(&1).unwrap().buildings.insert(
+            BuildingKind::Airbase,
+            BuildingInstance {
+                kind: BuildingKind::Airbase,
+                hp: 100,
+                max_hp: 100,
+            },
+        );
+        for target in [2, 3] {
+            state.provinces.get_mut(&target).unwrap().owner = Some(2);
+        }
+        let army = state.spawn_army_for_unit(Unit {
+            id: 900,
+            owner: 1,
+            kind: UnitKind::Aircraft,
+            hp: 100,
+            location: 1,
+            movement: None,
+            supplied: true,
+        });
+        let frontier = BTreeSet::from([2, 3]);
+        let target = |state: &GameState| {
+            reconnaissance_order(
+                state,
+                &state.armies[&army],
+                &frontier,
+                &state.visible_for(1).provinces,
+                100_000,
+            )
+            .unwrap()
+            .0
+        };
+        let Command::FlyToPoint {
+            point: first,
+            patrol: false,
+            ..
+        } = target(&state)
+        else {
+            panic!("esperava reconhecimento")
+        };
+        let surveyed = state
+            .config
+            .air_centers
+            .iter()
+            .find(|(_, point)| **point == first)
+            .unwrap()
+            .0;
+        state.push_intel_report(1, *surveyed, "Reconhecimento Aéreo", true, String::new());
+        let Command::FlyToPoint {
+            point: second,
+            patrol: false,
+            ..
+        } = target(&state)
+        else {
+            panic!("esperava reconhecimento")
+        };
+        assert_ne!(first, second);
     }
 }

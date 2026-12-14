@@ -521,3 +521,32 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 
 - O cliente desenha marcadores de tropas, contatos de radar e rotas que alcançam a área visível do mapa, com folga nas bordas.
 - Radares e rotas que cruzam a área continuam aparecendo mesmo com a tropa fora da tela. A filtragem é visual e mantém os dados da visão compartilhada e os comandos disponíveis.
+
+## 13/12/2026 — Reconhecimento e suprimento no treino do chefe
+
+- O chefe estima se uma conquista pode cortar o suprimento de tropas inimigas identificadas. O peso dessa prioridade pode evoluir com o treino.
+- Aeronaves de voo baixo podem reconhecer diferentes pontos da frente e dos caminhos das tropas. As missões usam a validação de alcance, base e combustível do jogo.
+- O painel registra os locais de reconhecimento e as unidades inimigas que passaram a ficar sem suprimento após uma conquista.
+
+
+## 13/12/2026 — Resultados das missões aéreas do chefe
+
+- O motor registra dano causado e recebido pela aviação do chefe, QAV reservado e devolvido e unidades inimigas identificadas pelos sensores aéreos próprios.
+- O treinador exibe os totais da aviação por partida. O chefe considera as perdas observadas ao escolher os próximos pontos de reconhecimento.
+
+
+## 13/12/2026 — Duelo Chefe × Chefe
+
+- A aba Bots aceita dois perfis exportados e compara os dois em duas partidas com a mesma semente, trocando Brasil e Argentina na revanche.
+- O placar informa os PV de cada perfil, o tempo simulado e se o jogo declarou um vencedor ou terminou no limite de ticks.
+
+
+## 13/12/2026 — Critérios de desempate dos perfis de chefe
+
+- Treino, validação e duelo comparam vitórias declaradas, margem de PV, tempo de vitória comparável e saldo de HP restante, nessa ordem.
+- No treino e na validação, o tempo só entra quando os perfis venceram pelo mesmo lado e com a mesma semente. No duelo, compara a vitória e a revanche quando os dois venceram pelo mesmo país.
+
+## 14/12/2026 — Treino especializado por país
+
+- A aba Bots pode especializar um perfil no Brasil ou na Argentina. Os candidatos jogam só pelo país escolhido contra os pesos do perfil base.
+- A validação compara o candidato e o perfil inicial no mesmo lado, contra o mesmo adversário e com sementes reservadas para essa etapa. Cada especialista tem seu próprio arquivo JSON.

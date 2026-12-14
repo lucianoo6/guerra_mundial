@@ -25,6 +25,8 @@ use std::{
 #[serde(deny_unknown_fields)]
 struct Run {
     weights: BotPolicy,
+    #[serde(default)]
+    opponent_weights: Option<BotPolicy>,
     side: u8,
     seed: u64,
     max_ticks: u64,
@@ -36,6 +38,9 @@ struct ResultMetrics {
     elapsed_real_ms: u64,
     outcome: i8,
     vp_margin: i64,
+    hp_margin: i64,
+    victory_points: u32,
+    opponent_victory_points: u32,
     accepted: u64,
     rejected: u64,
     units_left: usize,
@@ -69,7 +74,13 @@ fn play(initial: &GameState, run: Run) -> Result<ResultMetrics, String> {
     let [first, second] = players.as_slice() else {
         return Err("O treino exige um cenário com dois países.".into());
     };
-    if !run.weights.is_valid() || run.side > 1 || run.max_ticks == 0 {
+    if !run.weights.is_valid()
+        || run
+            .opponent_weights
+            .is_some_and(|weights| !weights.is_valid())
+        || run.side > 1
+        || run.max_ticks == 0
+    {
         return Err("Ensaio inválido.".into());
     }
     let (boss, other) = if run.side == 0 {
@@ -80,11 +91,16 @@ fn play(initial: &GameState, run: Run) -> Result<ResultMetrics, String> {
     let start = Instant::now();
     let mut game = initial.clone().with_seed(run.seed);
     game.config.boss_policies.insert(boss, run.weights);
+    if let Some(weights) = run.opponent_weights {
+        game.config.boss_policies.insert(other, weights);
+    }
     let (mut accepted, mut rejected) = (0, 0);
     let mut strategy = Strategy::default();
+    strategy.track_supply(&game, boss);
     while !game.finished && game.tick < run.max_ticks {
         let next_unit = game.next_unit_id;
         tick(&mut game);
+        strategy.track_supply(&game, boss);
         strategy.record_births(&game, boss, next_unit);
         let Some(player) = active_bot(game.tick, &players).filter(|_| !game.finished) else {
             continue;
@@ -94,7 +110,7 @@ fn play(initial: &GameState, run: Run) -> Result<ResultMetrics, String> {
                 let _ = apply(&mut game, player, order);
                 continue;
             }
-            let label = Strategy::describe(&order);
+            let label = Strategy::describe(&game, &order);
             match apply(&mut game, player, order) {
                 Ok(()) => {
                     accepted += 1;
@@ -107,8 +123,9 @@ fn play(initial: &GameState, run: Run) -> Result<ResultMetrics, String> {
             }
         }
     }
-    let vp_margin =
-        i64::from(game.player_victory_points(boss)) - i64::from(game.player_victory_points(other));
+    let victory_points = game.player_victory_points(boss);
+    let opponent_victory_points = game.player_victory_points(other);
+    let vp_margin = i64::from(victory_points) - i64::from(opponent_victory_points);
     let outcome = game.winner.map_or(vp_margin.signum() as i8, |winner| {
         if winner == boss {
             1
@@ -116,11 +133,27 @@ fn play(initial: &GameState, run: Run) -> Result<ResultMetrics, String> {
             -1
         }
     });
+    let hp_margin = game
+        .units
+        .values()
+        .map(|unit| {
+            let hp = i64::from(unit.hp.max(0));
+            if unit.owner == boss {
+                hp
+            } else {
+                -hp
+            }
+        })
+        .sum();
+    strategy.finish_aviation(&game, boss);
     Ok(ResultMetrics {
         ticks: game.tick,
         elapsed_real_ms: start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
         outcome,
         vp_margin,
+        hp_margin,
+        victory_points,
+        opponent_victory_points,
         accepted,
         rejected,
         side: run.side,
