@@ -639,7 +639,7 @@ async function init() {
     });
 
     map.on('click', 'route-hit', e => {
-      if (routeEditor || orderMode === 'missile') return;
+      if (routeEditor || orderMode !== 'move') return;
       if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];
@@ -735,7 +735,7 @@ async function init() {
       render();
     });
     map.on('mousemove', 'route-hit', e => {
-      if (map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
+      if (orderMode !== 'move' || map.queryRenderedFeatures(e.point, { layers: ['preview-free-hit'] }).length) return;
       const armyId = Number(e.features?.[0]?.properties?.armyId);
       const army = state?.armies?.[armyId];
       if (!army || army.owner !== me() || armyId !== selArmy || armyHasOnlyAircraft(army)) return;
@@ -768,19 +768,19 @@ async function init() {
     });
     map.on('mouseleave', 'route-hit', () => { map.getCanvas().style.cursor = ''; clearRouteStopPreview(); });
     map.on('click', 'prov-fill', e => {
-      if (e.originalEvent?.__routeStopHandled || e.originalEvent?.__propHandled || (orderMode !== 'missile' && map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length)) return;
+      if (e.originalEvent?.__routeStopHandled || e.originalEvent?.__propHandled || (orderMode === 'move' && map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length)) return;
       selBldgKind = null;
       onProvince(Number(e.features[0].properties.id), e.lngLat);
     });
     map.on('click', 'sea-fill', e => {
-      if (e.originalEvent?.__routeStopHandled || map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length) return;
+      if (e.originalEvent?.__routeStopHandled || (orderMode === 'move' && map.queryRenderedFeatures(e.point, { layers: ['route-hit', 'preview-free-hit'] }).length)) return;
       if (map.queryRenderedFeatures(e.point, { layers: ['prov-fill'] }).length) return;
       onProvince(Number(e.features[0].properties.id), e.lngLat);
     });
     map.on('click', e => {
       if (e.originalEvent?.__routeStopHandled ||
           map.queryRenderedFeatures(e.point, { layers: ['prov-fill', 'sea-fill'] }).length) return;
-      if ((['idle', 'move', 'air_recon', 'route'].includes(orderMode) || (orderMode === 'attack' && state?.config?.ordnance)) && armyIsPureAir(state?.armies?.[selArmy])) {
+      if ((['move', 'air_recon', 'route'].includes(orderMode) || (orderMode === 'attack' && state?.config?.ordnance)) && armyIsPureAir(state?.armies?.[selArmy])) {
         onProvince(null, e.lngLat);
       }
     });

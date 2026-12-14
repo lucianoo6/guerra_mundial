@@ -1254,7 +1254,7 @@ $('waMove')?.addEventListener('click', () => {
   orderMode = orderMode === 'move' ? 'idle' : 'move';
   routeWaypoints = [];
   if (orderMode === 'move') showShortcutFeedback(t('actMove'));
-  else clearOrderPreview();
+  else { clearOrderPreview(); clearRouteStopPreview(); }
   render();
 });
 $('waAttack')?.addEventListener('click', () => { focusArmyTab(); $('btnAttackMode')?.click(); });

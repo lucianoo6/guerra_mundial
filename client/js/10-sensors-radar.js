@@ -385,11 +385,6 @@ function renderArmies() {
           // Deixa o mapa receber as coordenadas originais do clique.
           if (orderMode === 'move' || orderMode === 'attack' || orderMode === 'air_recon' ||
               (orderMode === 'route' && armyIsPureAir(selected))) return;
-          if (orderMode === 'idle') {
-            const rect = map.getCanvas().getBoundingClientRect();
-            const point = [ev.clientX - rect.left, ev.clientY - rect.top];
-            if (map.queryRenderedFeatures(point, { layers: ['preview-free-hit', 'route-hit'] }).length) return;
-          }
         }
         ev.stopPropagation();
         const ids = (wrap.dataset.groupArmyIds || String(aid)).split(',').map(Number).filter(Number.isFinite);

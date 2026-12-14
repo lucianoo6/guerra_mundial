@@ -44,8 +44,7 @@ function updateOrderPreview(targetId, pt) {
 
   const isMissile = orderMode === 'missile' && missileFromProv != null;
   const army = !isMissile && selArmy != null ? state.armies?.[selArmy] : null;
-  const freeMovePreview = army && army.owner === me() && orderMode === 'idle' && !armyHasOnlyAircraft(army) && !isNavyArmy(army);
-  const activeFriendly = army && army.owner === me() && (orderMode !== 'idle' || freeMovePreview);
+  const activeFriendly = army && army.owner === me() && orderMode !== 'idle';
   if (!isMissile && !activeFriendly) {
     setMaritimePreviewArmy(null);
     if (tip) tip.style.display = 'none';
@@ -54,7 +53,7 @@ function updateOrderPreview(targetId, pt) {
   }
 
   if (army && !armyHasOnlyAircraft(army) && !isNavyArmy(army) && !isSeaProvince(army.location)
-      && (freeMovePreview || orderMode === 'move' || orderMode === 'attack')) {
+      && (orderMode === 'move' || orderMode === 'attack')) {
     const road = roadUnderCursor(pt);
     const plan = road && previewRoadFromArmy(army, road);
     if (plan) {
@@ -74,7 +73,7 @@ function updateOrderPreview(targetId, pt) {
   }
 
   const localRoad = army && targetId === army.location && !army.movement?.path?.length
-    && (freeMovePreview || orderMode === 'move') && state.provinces?.[targetId]?.owner === me()
+    && orderMode === 'move' && state.provinces?.[targetId]?.owner === me()
     && !armyHasOnlyAircraft(army) && !isNavyArmy(army)
     ? localRoadDestination(army, pt) : null;
   if (localRoad != null) targetId = localRoad;
@@ -87,7 +86,7 @@ function updateOrderPreview(targetId, pt) {
   const hasEnemyUnit = Object.values(state.armies || {}).some(a => a.location === targetId && !isAlliedOrSelf(a.owner));
   const isEnemyProv = Boolean((pv?.owner != null && !isAlliedOrSelf(pv.owner)) || hasEnemyUnit);
 
-  let modeKey = freeMovePreview ? 'free_move' : orderMode;
+  let modeKey = orderMode;
   let actionLabel = '➔ MOVER';
   let tipCls = 'is-move';
   let cursorCls = 'cursor-move';
@@ -120,7 +119,7 @@ function updateOrderPreview(targetId, pt) {
     let maritimeReturn = false;
     let maritimePlan = null;
     if (currentNext != null && !army.movement.retreating && pv?.is_sea && !isSeaProvince(army.location) && !isSeaProvince(currentNext)
-        && !armyHasOnlyAircraft(army) && !isNavyArmy(army) && (freeMovePreview || orderMode === 'move')) {
+        && !armyHasOnlyAircraft(army) && !isNavyArmy(army) && orderMode === 'move') {
       const forward = computePreviewPath(army, currentNext, targetId);
       const back = computePreviewPath(army, army.location, targetId);
       const remaining = army.movement.ticks_left;
@@ -224,10 +223,10 @@ function updateOrderPreview(targetId, pt) {
         cursorCls = 'cursor-attack';
         color = '#ef4444';
       } else {
-        actionLabel = freeMovePreview ? '◇ PARAR NESTE PONTO' : '➔ MOVER';
+        actionLabel = '➔ MOVER';
         tipCls = 'is-move';
         cursorCls = 'cursor-move';
-        color = freeMovePreview ? '#f8fafc' : '#38bdf8';
+        color = '#38bdf8';
       }
 
       if (targetId === startId && reverseCurrent && startCoord && dstCoord) {
@@ -290,7 +289,7 @@ function updateOrderPreview(targetId, pt) {
     const routePointSelectable = Boolean(
       army && army.owner === me() && !blockedReason
       && !armyHasOnlyAircraft(army) && !isNavyArmy(army)
-      && (freeMovePreview || orderMode === 'move' || orderMode === 'attack')
+      && (orderMode === 'move' || orderMode === 'attack')
     );
     const rawCurrentProgress = army?.movement ? armyMoveFraction(army, performance.now()) : 0;
     features.push({
@@ -396,7 +395,7 @@ function updateRoutesAndPositions(now) {
       const isSelected = army.id === selArmy;
       const currentProgress = armyMoveFraction(army, now);
       const originCoord = armyAnchor(army.location, mv.path[0], false);
-      if (isSelected && army.owner === me() && !armyHasOnlyAircraft(army) && originCoord && currentProgress > 0.001) {
+      if (isSelected && orderMode === 'move' && army.owner === me() && !armyHasOnlyAircraft(army) && originCoord && currentProgress > 0.001) {
         features.push({
           type: 'Feature',
           properties: { armyId: army.id, color: '#f8fafc', selected: true, reverse: true, currentProgress },
@@ -421,7 +420,7 @@ function updateRoutesAndPositions(now) {
           if (from && to) {
             const frac = Math.max(0, Math.min(1, (mv.stop.progress_per_mille || 0) / 1000));
             const stopCoord = interpLonLat(from, to, frac);
-            if (isSelected && army.owner === me() && stopLeg === 0 && !armyHasOnlyAircraft(army)) {
+            if (isSelected && orderMode === 'move' && army.owner === me() && stopLeg === 0 && !armyHasOnlyAircraft(army)) {
               features.push({ type: 'Feature', properties: { armyId: army.id, color: '#f8fafc', selected: true },
                 geometry: { type: 'LineString', coordinates: [stopCoord, to] } });
             }

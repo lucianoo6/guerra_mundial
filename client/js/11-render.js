@@ -452,7 +452,7 @@ function onProvince(id, lngLat = null) {
     render();
     return;
   }
-  if (lngLat && pureAir && ['idle', 'move', 'air_recon', 'route'].includes(orderMode)) {
+  if (lngLat && pureAir && ['move', 'air_recon', 'route'].includes(orderMode)) {
     const [lon, lat] = wrapLonLat([lngLat.lng, lngLat.lat]);
     const point = [Math.round(lon * 1e6), Math.round(lat * 1e6)];
     const base = airTransferTarget(id, lngLat);

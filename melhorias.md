@@ -569,3 +569,5 @@ Este arquivo registra as correções aplicadas ao projeto, com uma descrição s
 - A mira verde de alvo válido aparece na frente do sprite da tropa.
 
 - Ao perder a trava do alvo, o míssil cai no último ponto observado e só atinge forças hostis dentro do raio.
+
+- Selecionar uma tropa deixa o mapa em modo de seleção. Prévia e ordens de movimento exigem o comando Mover, inclusive para aeronaves.
