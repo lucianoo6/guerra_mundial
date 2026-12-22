@@ -27,7 +27,11 @@ Formas: cantos retos; modal com chanfro `clip-path` de 12px; borda-esquerda de 2
 em alertas e launchers; estado ativo com `box-shadow: inset 0 -2px var(--accent)`; grade tática
 de fundo; ícones de linha 24×24 com `stroke-width 1.7` e `linecap square`.
 
-## 2. Mapa Figma → jogo (implementado)
+## 2. Direção visual do mapa (proposta aprovada)
+
+O mapa deve comunicar **teatro de operações**, não serviço de navegação. A base usa cartografia vetorial própria sobre `world.geojson`, sem imagens de satélite externas: oceano azul profundo com grade discreta, terrenos em paleta tática dessaturada e relevo procedural sutil. Fronteiras, névoa, rotas, seleção e camadas de jogo permanecem legíveis acima dessa base. A textura não deve competir com unidades ou informação operacional. O globo continua disponível como projeção, mas a identidade visual não depende de fotografia real.
+
+## 3. Mapa Figma → jogo (implementado)
 
 | Elemento do Figma | No client | Dado ou comando real |
 |---|---|---|
@@ -65,7 +69,7 @@ de fundo; ícones de linha 24×24 com `stroke-width 1.7` e `linecap square`.
 Atalhos: `M` mover, `A` atacar, `R` rota, `H` fortificar, `S` dividir, `P` pausar, `X` parar,
 `B` recuar, `O` ordem de batalha, `ESC` fecha overlays.
 
-## 3. Elementos do Figma **não** implementados (sem backend)
+## 4. Elementos do Figma **não** implementados (sem backend)
 
 Ficaram fora para não virar placeholder:
 
@@ -75,7 +79,7 @@ Ficaram fora para não virar placeholder:
   nem nota de desempenho. (O gráfico por turno virou a aba Campanha, com VP real — S8.)
 - **Operações de inteligência com % de progresso** (Nightglass etc.): espionagem é instantânea (`DeploySpy`).
 
-## 4. Telas e botões sugeridos
+## 5. Telas e botões sugeridos
 
 S1–S9 já foram implementados (ver §2). Novas telas entram aqui como proposta antes de serem feitas.
 Ordenados por valor para o jogador. Cada um diz o que precisaria de backend.
@@ -92,7 +96,7 @@ Ordenados por valor para o jogador. Cada um diz o que precisaria de backend.
 | S8 | ~~Gráfico de campanha~~ | **implementado** (`/vp_history`) | — |
 | S9 | ~~Configurações~~ | **implementado** | — |
 
-## 5. Convenções de UX, Notificações e Atualização por Tick
+## 6. Convenções de UX, Notificações e Atualização por Tick
 
 Ajustes e regras consolidadas em `client/index.html` para manter a HUD legível e responsiva em velocidades altas (`5x`/`10x`):
 

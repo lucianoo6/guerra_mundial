@@ -95,25 +95,6 @@ async function init() {
     const relief = makeSmoothReliefImage();
     map.addImage('land-relief', relief, { pixelRatio: 2 });
 
-    map.addSource('satellite-lowres', {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      maxzoom: 5,
-      attribution: 'Tiles © Esri — World Imagery (Low-Res)',
-    });
-    map.addLayer({
-      id: 'satellite-base',
-      type: 'raster',
-      source: 'satellite-lowres',
-      paint: {
-        'raster-resampling': 'linear',
-        'raster-saturation': -0.20,
-        'raster-brightness-max': 0.88,
-        'raster-contrast': 0.10,
-      },
-    });
-
     map.addSource('sea', { type: 'geojson', data: seaGeo, promoteId: 'id' });
     map.addSource('prov', { type: 'geojson', data: landGeo, promoteId: 'id' });
     map.addSource('countries', { type: 'geojson', data: countriesGeo });
@@ -124,8 +105,8 @@ async function init() {
       type: 'fill',
       source: 'sea',
       paint: {
-        'fill-color': ['case', ['boolean', ['feature-state', 'visible'], false], '#0ea5e9', '#0a1c30'],
-        'fill-opacity': ['case', ['boolean', ['feature-state', 'visible'], false], 0.14, 0.24],
+        'fill-color': ['case', ['boolean', ['feature-state', 'visible'], false], '#0e7490', '#0a1c30'],
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'visible'], false], 0.12, 0.20],
       },
     });
     map.addLayer({
@@ -151,7 +132,7 @@ async function init() {
       filter: ['==', ['get', 'id'], -1],
     });
 
-    // 1) Camada de terreno transparente para exibir o relevo real (hillshade) por baixo
+    // 1) Base vetorial estilizada: cores de terreno no lugar de imagens de satélite.
     map.addLayer({
       id: 'prov-terrain',
       type: 'fill',
@@ -166,17 +147,17 @@ async function init() {
           'Tundra',   TERRAIN_INFO.Tundra.color,
           TERRAIN_INFO.Plains.color,
         ],
-        'fill-opacity': 0.0,
+        'fill-opacity': 0.82,
       },
     });
-    // 2) Relevo procedural desligado (substituído pelo hillshade topográfico real)
+    // 2) Relevo procedural sutil para dar textura de mapa de campanha, sem fotografia.
     map.addLayer({
       id: 'prov-relief',
       type: 'fill',
       source: 'prov',
-      paint: { 'fill-pattern': 'land-relief', 'fill-opacity': 0.0 },
+      paint: { 'fill-pattern': 'land-relief', 'fill-opacity': 0.16 },
     });
-    // 3) Sobreposição tática (próprio, conquista, aliado, inimigo) preservando o satélite por baixo
+    // 3) Sobreposição tática (próprio, conquista, aliado, inimigo) sobre a base cartográfica.
     map.addLayer({
       id: 'prov-fill',
       type: 'fill',

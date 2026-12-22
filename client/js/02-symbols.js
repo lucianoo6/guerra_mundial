@@ -68,12 +68,12 @@ const BUILDING_LABELS = {
 };
 
 const TERRAIN_INFO = {
-  Plains:   { label: 'Planície', color: '#272e36', def: '+0', mov: '100%' },
-  Forest:   { label: 'Floresta', color: '#222930', def: '+2', mov: '125%' },
-  Jungle:   { label: 'Selva',    color: '#1d242b', def: '+3', mov: '140%' },
-  Desert:   { label: 'Deserto',  color: '#303740', def: '+0', mov: '120%' },
-  Mountain: { label: 'Montanha', color: '#3a424c', def: '+4', mov: '160%' },
-  Tundra:   { label: 'Tundra',   color: '#343d47', def: '+1', mov: '135%' },
+  Plains:   { label: 'Planície', color: '#46513e', def: '+0', mov: '100%' },
+  Forest:   { label: 'Floresta', color: '#344738', def: '+2', mov: '125%' },
+  Jungle:   { label: 'Selva',    color: '#29463c', def: '+3', mov: '140%' },
+  Desert:   { label: 'Deserto',  color: '#746344', def: '+0', mov: '120%' },
+  Mountain: { label: 'Montanha', color: '#62645a', def: '+4', mov: '160%' },
+  Tundra:   { label: 'Tundra',   color: '#596663', def: '+1', mov: '135%' },
 };
 
 // Paleta de facções com 16 cores distintas + 4 formas (suporte a 50 nações e daltonismo) e emblemas originais
